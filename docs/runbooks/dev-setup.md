@@ -21,7 +21,7 @@
 
 ```
 gh auth login
-gh repo clone <владелец>/MicroMart
+gh repo clone IgorLeshin/MicroMart
 cd MicroMart
 node --test ".claude/hooks/__tests__/*.test.js"   # 17 тестов должны пройти
 ```
