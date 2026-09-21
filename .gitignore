@@ -1,0 +1,15 @@
+bin/
+obj/
+node_modules/
+.vs/
+.idea/
+*.user
+.env
+.env.*
+!.env.example
+*.log
+dist/
+coverage/
+
+# Prompt journal: raw capture is local only
+docs/prompts/.raw/
