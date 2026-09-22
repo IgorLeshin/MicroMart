@@ -8,6 +8,28 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
 {
     public async Task<ProductPage> ListAsync(int page, int pageSize, Guid? categoryId, CancellationToken cancellationToken)
     {
+        // Defense in depth: ListProductsQueryValidator already enforces these bounds,
+        // but that validator is invoked explicitly by the Api endpoint (no MediatR
+        // pipeline, ADR-0017), so nothing here guarantees this is the only caller.
+        if (page < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(page), page, "Page must be at least 1.");
+        }
+
+        if (pageSize < PaginationLimits.MinPageSize || pageSize > PaginationLimits.MaxPageSize)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(pageSize), pageSize, $"PageSize must be between {PaginationLimits.MinPageSize} and {PaginationLimits.MaxPageSize}.");
+        }
+
+        // (page - 1) * pageSize as plain int arithmetic can overflow for a large
+        // enough page; compute in long first and reject before casting back to int.
+        var skip = (long)(page - 1) * pageSize;
+        if (skip > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(page), page, "Page is too large for the given pageSize.");
+        }
+
         var query = context.Products.AsNoTracking();
         if (categoryId is not null)
         {
@@ -17,7 +39,7 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
         var total = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderBy(p => p.Name)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)skip)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

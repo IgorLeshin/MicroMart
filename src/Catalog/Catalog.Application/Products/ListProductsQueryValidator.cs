@@ -9,6 +9,6 @@ public sealed class ListProductsQueryValidator : AbstractValidator<ListProductsQ
     public ListProductsQueryValidator()
     {
         RuleFor(q => q.Page).GreaterThanOrEqualTo(1);
-        RuleFor(q => q.PageSize).InclusiveBetween(1, 100);
+        RuleFor(q => q.PageSize).InclusiveBetween(PaginationLimits.MinPageSize, PaginationLimits.MaxPageSize);
     }
 }

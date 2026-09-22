@@ -4,8 +4,10 @@ namespace Catalog.Infrastructure.Tests;
 
 public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
 {
-    [Fact]
-    public async Task ListAsync_FiltersByCategoryAndPaginates()
+    [Theory]
+    [InlineData(1, "Mug A")]
+    [InlineData(2, "Mug B")]
+    public async Task ListAsync_FiltersByCategoryAndPaginates(int page, string expectedName)
     {
         await using var context = CreateContext();
         var mugs = Category.Create("Mugs");
@@ -18,11 +20,29 @@ public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
         await context.SaveChangesAsync();
 
         var repository = new ProductRepository(context);
-        var page = await repository.ListAsync(page: 1, pageSize: 1, categoryId: mugs.Id, CancellationToken.None);
+        var result = await repository.ListAsync(page, pageSize: 1, categoryId: mugs.Id, CancellationToken.None);
 
-        page.Total.ShouldBe(2);
-        page.Items.Count.ShouldBe(1);
-        page.Items[0].Name.ShouldBe("Mug A");
+        result.Total.ShouldBe(2);
+        result.Items.Count.ShouldBe(1);
+        result.Items[0].Name.ShouldBe(expectedName);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WithExistingId_ReturnsProduct()
+    {
+        var category = Category.Create("Mugs");
+        var product = Product.Create("Mug", "A mug.", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", category.Id);
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var result = await repository.GetByIdAsync(product.Id, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.Name.ShouldBe("Mug");
     }
 
     [Fact]
@@ -34,5 +54,25 @@ public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
         var result = await repository.GetByIdAsync(Guid.CreateVersion7(), CancellationToken.None);
 
         result.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ListAsync_WithPageBelowOne_Throws()
+    {
+        await using var context = CreateContext();
+        var repository = new ProductRepository(context);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => repository.ListAsync(0, 20, null, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(101)]
+    public async Task ListAsync_WithPageSizeOutOfRange_Throws(int pageSize)
+    {
+        await using var context = CreateContext();
+        var repository = new ProductRepository(context);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => repository.ListAsync(1, pageSize, null, CancellationToken.None));
     }
 }
