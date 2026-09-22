@@ -7,4 +7,9 @@ public static class PaginationLimits
 {
     public const int MinPageSize = 1;
     public const int MaxPageSize = 100;
+
+    // Not in the contract - a safety cap so (Page - 1) * MaxPageSize can never
+    // overflow int, so a well-formed request can never reach the repository's
+    // own overflow guard and turn into a 500 instead of a clean 400.
+    public const int MaxPage = 1_000_000;
 }

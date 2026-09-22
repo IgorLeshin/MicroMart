@@ -32,4 +32,12 @@ public class ListProductsQueryValidatorTests
 
         result.ShouldHaveValidationErrorFor(q => q.PageSize);
     }
+
+    [Fact]
+    public void Validate_WithPageAboveMaxPage_HasErrorForPage()
+    {
+        var result = _validator.TestValidate(new ListProductsQuery(Page: PaginationLimits.MaxPage + 1));
+
+        result.ShouldHaveValidationErrorFor(q => q.Page);
+    }
 }

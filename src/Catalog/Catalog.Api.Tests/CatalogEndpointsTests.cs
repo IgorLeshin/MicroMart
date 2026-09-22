@@ -40,6 +40,36 @@ public sealed class CatalogEndpointsTests(CatalogApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task GetProducts_WithNonNumericPage_ReturnsValidationProblemInsteadOfDefaulting()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/api/v1/products?page=abc");
+
+        // Regression guard: int?/Guid? Minimal API parameters silently bind to null
+        // on a parse failure, which would otherwise fall back to page=1 (200 OK)
+        // instead of rejecting the malformed request.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task GetProducts_WithMalformedCategoryId_ReturnsValidationProblemInsteadOfIgnoringFilter()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/api/v1/products?categoryId=not-a-guid");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task GetProducts_WithPageBeyondMaxPage_ReturnsValidationProblemInsteadOf500()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.GetAsync("/api/v1/products?page=2000000000&pageSize=100");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task GetProductById_WithUnknownId_ReturnsNotFoundProblemWithCode()
     {
         using var client = factory.CreateClient();

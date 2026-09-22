@@ -16,14 +16,50 @@ public static class ProductEndpoints
     }
 
     private static async Task<IResult> ListProducts(
-        int? page,
-        int? pageSize,
-        Guid? categoryId,
+        string? page,
+        string? pageSize,
+        string? categoryId,
         ListProductsHandler handler,
         IValidator<ListProductsQuery> validator,
         CancellationToken cancellationToken)
     {
-        var query = new ListProductsQuery(page ?? 1, pageSize ?? 20, categoryId);
+        // Bound as strings and parsed explicitly, not as int?/Guid?: ASP.NET Core
+        // binds a nullable query parameter to null when parsing fails, silently -
+        // "page=abc" would become the default 1 instead of a 400, and a malformed
+        // categoryId would silently mean "no filter" instead of a rejected request.
+        var parseErrors = new Dictionary<string, string[]>();
+
+        var parsedPage = 1;
+        if (page is not null && !int.TryParse(page, out parsedPage))
+        {
+            parseErrors["page"] = ["'page' must be an integer."];
+        }
+
+        var parsedPageSize = 20;
+        if (pageSize is not null && !int.TryParse(pageSize, out parsedPageSize))
+        {
+            parseErrors["pageSize"] = ["'pageSize' must be an integer."];
+        }
+
+        Guid? parsedCategoryId = null;
+        if (categoryId is not null)
+        {
+            if (Guid.TryParse(categoryId, out var value))
+            {
+                parsedCategoryId = value;
+            }
+            else
+            {
+                parseErrors["categoryId"] = ["'categoryId' must be a GUID."];
+            }
+        }
+
+        if (parseErrors.Count > 0)
+        {
+            return Results.ValidationProblem(parseErrors);
+        }
+
+        var query = new ListProductsQuery(parsedPage, parsedPageSize, parsedCategoryId);
         var validationResult = await validator.ValidateAsync(query, cancellationToken);
         if (!validationResult.IsValid)
         {
