@@ -1,0 +1,16 @@
+<Project>
+
+  <!--
+    Central package management (ADR-0017): every project references a package
+    without a version; the version is pinned once, here. Add an entry when a
+    project first references a new package, after checking its license.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+</Project>
