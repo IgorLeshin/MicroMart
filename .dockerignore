@@ -4,3 +4,7 @@
 .git/
 .vs/
 .idea/
+.env
+.env.*
+*.user
+*.log

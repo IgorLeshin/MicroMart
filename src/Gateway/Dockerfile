@@ -6,5 +6,8 @@ RUN dotnet publish src/Gateway/Gateway.csproj -c Release -o /app/publish --no-se
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
+# The base image creates a non-root "app" user but doesn't switch to it by
+# default - without this, the process runs as root (uid 0).
+USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Gateway.dll"]
