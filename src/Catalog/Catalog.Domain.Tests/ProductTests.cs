@@ -40,11 +40,12 @@ public class ProductTests
         Should.Throw<ArgumentException>(() => Product.Create("Mug", "d", ValidPrice, "https://example.test/x.png", Guid.Empty));
     }
 
-    [Fact]
-    public void Create_WithNullDescription_UsesEmptyString()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Create_WithBlankDescription_Throws(string? description)
     {
-        var product = Product.Create("Mug", null!, ValidPrice, "https://example.test/x.png", Guid.CreateVersion7());
-
-        product.Description.ShouldBe(string.Empty);
+        Should.Throw<ArgumentException>(() => Product.Create("Mug", description!, ValidPrice, "https://example.test/x.png", Guid.CreateVersion7()));
     }
 }

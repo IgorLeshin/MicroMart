@@ -26,6 +26,11 @@ public sealed class Product
             throw new ArgumentException("Product name is required.", nameof(name));
         }
 
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            throw new ArgumentException("Product description is required.", nameof(description));
+        }
+
         if (string.IsNullOrWhiteSpace(imageUrl))
         {
             throw new ArgumentException("Product image URL is required.", nameof(imageUrl));
@@ -36,7 +41,7 @@ public sealed class Product
             throw new ArgumentException("Product must belong to a category.", nameof(categoryId));
         }
 
-        return new Product(Guid.CreateVersion7(), name.Trim(), description?.Trim() ?? string.Empty, price, imageUrl.Trim(), categoryId);
+        return new Product(Guid.CreateVersion7(), name.Trim(), description.Trim(), price, imageUrl.Trim(), categoryId);
     }
 
     public static Product FromExisting(Guid id, string name, string description, Money price, string imageUrl, Guid categoryId) =>

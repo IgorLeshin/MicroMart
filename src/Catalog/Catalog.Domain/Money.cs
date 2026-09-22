@@ -18,11 +18,12 @@ public sealed record Money
             throw new ArgumentOutOfRangeException(nameof(amount), amount, "Money amount cannot be negative.");
         }
 
-        if (string.IsNullOrWhiteSpace(currency) || currency.Length != 3)
+        var trimmedCurrency = currency?.Trim() ?? string.Empty;
+        if (trimmedCurrency.Length != 3 || !trimmedCurrency.All(char.IsAsciiLetter))
         {
             throw new ArgumentException("Currency must be a 3-letter ISO 4217 code.", nameof(currency));
         }
 
-        return new Money(amount, currency.ToUpperInvariant());
+        return new Money(amount, trimmedCurrency.ToUpperInvariant());
     }
 }
