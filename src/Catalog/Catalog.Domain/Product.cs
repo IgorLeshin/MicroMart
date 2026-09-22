@@ -19,6 +19,18 @@ public sealed class Product
         CategoryId = categoryId;
     }
 
+    // Used only by EF Core to materialize rows via backing-field access (Product has
+    // no setters); application code always goes through Create/FromExisting below.
+    private Product()
+    {
+        Id = Guid.Empty;
+        Name = null!;
+        Description = null!;
+        Price = null!;
+        ImageUrl = null!;
+        CategoryId = Guid.Empty;
+    }
+
     public static Product Create(string name, string description, Money price, string imageUrl, Guid categoryId)
     {
         if (string.IsNullOrWhiteSpace(name))

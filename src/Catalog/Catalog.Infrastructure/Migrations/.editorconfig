@@ -1,0 +1,4 @@
+# EF Core's migration scaffolding always generates block-scoped namespaces;
+# these files are generated/reviewed as SQL diffs, not hand-edited style.
+[*.cs]
+csharp_style_namespace_declarations = block_scoped:none

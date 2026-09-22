@@ -11,6 +11,14 @@ public sealed class Category
         Name = name;
     }
 
+    // Used only by EF Core to materialize rows via backing-field access (Category has
+    // no setters); application code always goes through Create/FromExisting below.
+    private Category()
+    {
+        Id = Guid.Empty;
+        Name = null!;
+    }
+
     public static Category Create(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
