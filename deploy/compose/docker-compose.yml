@@ -52,6 +52,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 10
     depends_on:
       catalog-seeder:
         condition: service_completed_successfully
@@ -66,7 +72,11 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - catalog-api
+      catalog-api:
+        # Waits for Kestrel to actually be listening and DB-reachable
+        # (Catalog.Api's own /health/ready), not just for the container
+        # process to start - avoids transient 502s right after startup.
+        condition: service_healthy
 
 volumes:
   catalog-db-data:

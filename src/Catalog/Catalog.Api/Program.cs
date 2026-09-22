@@ -35,6 +35,13 @@ var app = builder.Build();
 // migrations via an explicit, deliberate invocation is the point; only
 // --seed keeps the Development check, since seeding must stay dev-only
 // (FR-CAT-05) regardless of how it's invoked.
+if (args.Contains("--migrate") && args.Contains("--seed"))
+{
+    // --migrate returns before --seed is even checked, so combining them
+    // would silently run only the migration - fail loud instead.
+    throw new InvalidOperationException("--migrate and --seed cannot be combined; run them as separate invocations.");
+}
+
 if (args.Contains("--migrate"))
 {
     using var scope = app.Services.CreateScope();
