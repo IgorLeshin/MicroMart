@@ -30,6 +30,20 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+if (app.Environment.IsDevelopment())
+{
+    // Local dev-loop convenience only (e.g. `dotnet run` without Compose):
+    // migrations still run as a separate job everywhere else (ADR-0017,
+    // NFR-OPS-04 only exempts non-production). Seeding is FR-CAT-05: dev-only,
+    // idempotent.
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+    await db.Database.MigrateAsync();
+
+    var seeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
+    await seeder.SeedAsync(CancellationToken.None);
+}
+
 app.MapGet("/health/live", () => Results.Ok());
 app.MapGet("/health/ready", async (CatalogDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok() : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
