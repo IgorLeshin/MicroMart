@@ -9,10 +9,14 @@ public sealed class CatalogDbContextFactory : IDesignTimeDbContextFactory<Catalo
 {
     public CatalogDbContext CreateDbContext(string[] args)
     {
-        // dev-only fallback: matches the local Postgres container in docker-compose,
-        // never connected to for `migrations add` (only the model is read).
+        // `dotnet ef` only needs to know the provider to read the model - it never
+        // opens this connection - so fail fast instead of embedding a working
+        // dev credential in source (avoids it being copy-pasted into real config
+        // later, and avoids tripping secret scanners on a checked-in password).
         var connectionString = Environment.GetEnvironmentVariable("CATALOG_DB_CONNECTION")
-            ?? "Host=localhost;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only";
+            ?? throw new InvalidOperationException(
+                "Set CATALOG_DB_CONNECTION before running `dotnet ef` " +
+                "(e.g. Host=localhost;Port=5432;Database=catalog;Username=catalog;Password=<local-dev-value>).");
 
         var optionsBuilder = new DbContextOptionsBuilder<CatalogDbContext>()
             .UseNpgsql(connectionString)
