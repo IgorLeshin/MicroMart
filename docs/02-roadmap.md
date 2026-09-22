@@ -29,8 +29,8 @@
 | 1 | Контракты до кода | [ADR-0012](adr/0012-contract-first.md) | contract-first — **принято** |
 | 1 | Данные между сервисами | [ADR-0013](adr/0013-cross-service-data.md) | ID-ссылки + снимок при оформлении — **принято** |
 | 1 | Gateway | [ADR-0004](adr/0004-api-gateway-yarp.md) | YARP — **принято** |
-| 1 | Структура сервиса и .NET-стек | [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md) | minimal API, слои, EF Core, без MediatR/AutoMapper |
-| 1 | Стек фронтенда | [ADR-0018](adr/0018-frontend-stack.md) | Vite + React + TS, TanStack Query, клиент из OpenAPI |
+| 1 | Структура сервиса и .NET-стек | [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md) | minimal API, слои, EF Core, без MediatR/AutoMapper — **принято** |
+| 1 | Стек фронтенда | [ADR-0018](adr/0018-frontend-stack.md) | Vite + React + TS, TanStack Query, клиент из OpenAPI — **принято** |
 | 2 | Вход SPA и вызовы между сервисами | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) | BFF в Gateway |
 | 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка |
 | 4 | Бэкенд телеметрии локально | новый ADR | Aspire Dashboard |
