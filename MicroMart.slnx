@@ -2,6 +2,7 @@
   <Folder Name="/src/" />
   <Folder Name="/src/Catalog/">
     <Project Path="src/Catalog/Catalog.Api/Catalog.Api.csproj" />
+    <Project Path="src/Catalog/Catalog.Application.Tests/Catalog.Application.Tests.csproj" />
     <Project Path="src/Catalog/Catalog.Application/Catalog.Application.csproj" />
     <Project Path="src/Catalog/Catalog.ArchitectureTests/Catalog.ArchitectureTests.csproj" />
     <Project Path="src/Catalog/Catalog.Domain.Tests/Catalog.Domain.Tests.csproj" />
