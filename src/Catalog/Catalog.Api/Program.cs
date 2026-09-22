@@ -30,16 +30,25 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+// Two independent gates, deliberately not one shared `if`: migrate and seed
+// are different concerns with different risk if this is ever widened past
+// Development (e.g. to a shared Staging env). Migrating on startup with no
+// cross-replica coordination is the anti-pattern ADR-0017/NFR-OPS-04 avoids
+// via a separate migrator job; seeding is harmless even if run twice
+// (idempotent - see CatalogSeeder), but should stay just as narrowly scoped.
 if (app.Environment.IsDevelopment())
 {
     // Local dev-loop convenience only (e.g. `dotnet run` without Compose):
-    // migrations still run as a separate job everywhere else (ADR-0017,
-    // NFR-OPS-04 only exempts non-production). Seeding is FR-CAT-05: dev-only,
-    // idempotent.
+    // migrations still run as a separate job everywhere else.
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
     await db.Database.MigrateAsync();
+}
 
+if (app.Environment.IsDevelopment())
+{
+    // FR-CAT-05: dev-only, idempotent initial data.
+    using var scope = app.Services.CreateScope();
     var seeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
     await seeder.SeedAsync(CancellationToken.None);
 }
