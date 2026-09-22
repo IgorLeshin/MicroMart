@@ -1,23 +1,10 @@
 using Catalog.Domain;
 using Microsoft.EntityFrameworkCore;
-using Testcontainers.PostgreSql;
 
 namespace Catalog.Infrastructure.Tests;
 
-public sealed class CatalogDbContextTests : IAsyncLifetime
+public sealed class CatalogDbContextTests : PostgresIntegrationTestBase
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
-
-    public async Task InitializeAsync()
-    {
-        await _postgres.StartAsync();
-
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
-    }
-
-    public async Task DisposeAsync() => await _postgres.DisposeAsync();
-
     [Fact]
     public async Task SavingAndReadingProduct_RoundTripsThroughSnakeCaseColumns()
     {
@@ -55,15 +42,5 @@ public sealed class CatalogDbContextTests : IAsyncLifetime
         // this the moment the relationship is severed, before any SQL is sent - the
         // FK's ON DELETE RESTRICT at the database level is a second, redundant guard.
         Should.Throw<InvalidOperationException>(() => context.Categories.Remove(category));
-    }
-
-    private CatalogDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<CatalogDbContext>()
-            .UseNpgsql(_postgres.GetConnectionString())
-            .UseSnakeCaseNamingConvention()
-            .Options;
-
-        return new CatalogDbContext(options);
     }
 }
