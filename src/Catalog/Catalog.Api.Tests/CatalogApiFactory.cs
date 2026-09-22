@@ -22,6 +22,10 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
         // Forces the host to build now: Program.cs's Development-only block
         // (migrate + seed) runs here, not lazily on the first test's request.
+        // This factory has no migration logic of its own - if that block in
+        // Program.cs is ever moved/removed (e.g. once Compose gets its own
+        // migrator job), this factory needs updating too, or every test here
+        // fails with "relation does not exist".
         using var scope = Services.CreateScope();
     }
 

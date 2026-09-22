@@ -40,6 +40,10 @@ if (app.Environment.IsDevelopment())
 {
     // Local dev-loop convenience only (e.g. `dotnet run` without Compose):
     // migrations still run as a separate job everywhere else.
+    // Catalog.Api.Tests/CatalogApiFactory.cs relies on this block running (it
+    // no longer migrates the test database itself) - if this moves or is
+    // removed, update that factory too, or Api tests will fail with
+    // "relation does not exist" instead of a clear signal.
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
     await db.Database.MigrateAsync();
