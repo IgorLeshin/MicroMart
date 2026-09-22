@@ -28,6 +28,32 @@ builder.Services.AddProblemDetails(options =>
 
 var app = builder.Build();
 
+// Compose (and later K8s) run these as one-off jobs against the same image
+// instead of relying on the Development-only auto-migrate/seed block below
+// (NFR-OPS-04: migrations are a separate step, not a side effect of starting
+// the app). Unlike that block, --migrate works in any environment - running
+// migrations via an explicit, deliberate invocation is the point; only
+// --seed keeps the Development check, since seeding must stay dev-only
+// (FR-CAT-05) regardless of how it's invoked.
+if (args.Contains("--migrate"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.MigrateAsync();
+    return;
+}
+
+if (args.Contains("--seed"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException("--seed is only permitted when ASPNETCORE_ENVIRONMENT=Development (FR-CAT-05).");
+    }
+
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<CatalogSeeder>().SeedAsync(CancellationToken.None);
+    return;
+}
+
 app.UseExceptionHandler();
 
 // Two independent gates, deliberately not one shared `if`: migrate and seed

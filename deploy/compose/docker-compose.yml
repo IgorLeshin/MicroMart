@@ -1,0 +1,72 @@
+services:
+  postgres-catalog:
+    image: postgres:18-alpine
+    environment:
+      # dev-only (NFR-SEC-05): local Compose credentials, never used outside this file.
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: catalog-dev-only
+    volumes:
+      # postgres:18+ images want the mount at the parent dir, not .../data
+      # directly - they place data in a major-version-specific subdirectory.
+      - catalog-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog -d catalog"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-off job (NFR-OPS-04): runs the same image as catalog-api, applies
+  # pending migrations, then exits. Never a long-running service.
+  catalog-migrator:
+    build:
+      context: ../..
+      dockerfile: src/Catalog/Catalog.Api/Dockerfile
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+    depends_on:
+      postgres-catalog:
+        condition: service_healthy
+
+  # One-off job (FR-CAT-05): dev-only, idempotent initial data. Compose is a
+  # local dev environment, so Development here is correct, not a leak into
+  # anything resembling production.
+  catalog-seeder:
+    build:
+      context: ../..
+      dockerfile: src/Catalog/Catalog.Api/Dockerfile
+    command: ["--seed"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+    depends_on:
+      catalog-migrator:
+        condition: service_completed_successfully
+
+  # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
+  catalog-api:
+    build:
+      context: ../..
+      dockerfile: src/Catalog/Catalog.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+    depends_on:
+      catalog-seeder:
+        condition: service_completed_successfully
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: src/Gateway/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ReverseProxy__Clusters__catalog__Destinations__destination1__Address: http://catalog-api:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - catalog-api
+
+volumes:
+  catalog-db-data:
