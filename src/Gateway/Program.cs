@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Gateway.Auth;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -121,10 +123,63 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+builder.Services.AddAntiforgery(options =>
+{
+    // The SPA sends this back as a plain header (fetched once from
+    // GET /bff/csrf, ADR-0014), not a hidden form field - there's no
+    // server-rendered HTML here for the framework's default form-field
+    // wiring to apply to.
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "mm.csrf";
+    // Spelled out rather than left to the framework defaults (which already
+    // match these values) so a future reader doesn't have to know them by
+    // heart, matching the style of every other cookie in this file.
+    options.Cookie.HttpOnly = true;
+    // Strict, not Lax: this cookie is only ever read back by a same-origin
+    // fetch the SPA itself makes - unlike the OIDC correlation/nonce cookies
+    // above, nothing here needs to survive a cross-site top-level redirect.
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    // Dev-only (NFR-SEC-05): same plain-HTTP tradeoff as the session cookie.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
+
 var app = builder.Build();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// ADR-0014: CSRF protection lives here, once, rather than in every
+// downstream service - only state-changing calls to the proxied API need
+// it (CsrfProtection.RequiresValidation excludes GET/HEAD/OPTIONS and
+// everything outside /api/v1, including /bff/login|logout, which are GET
+// browser navigations, not fetch calls).
+app.Use(async (context, next) =>
+{
+    if (CsrfProtection.RequiresValidation(context.Request.Method, context.Request.Path))
+    {
+        var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+        if (!await antiforgery.IsRequestValidAsync(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/problem+json";
+            await context.Response.WriteAsJsonAsync(new ProblemDetails
+            {
+                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                Title = "CSRF token missing or invalid",
+                Status = StatusCodes.Status403Forbidden,
+                Detail = "The X-CSRF-TOKEN header is missing or does not match the mm.csrf cookie. Call GET /bff/csrf to obtain a fresh pair.",
+                Extensions =
+                {
+                    ["code"] = "gateway.csrf.invalid",
+                    ["traceId"] = context.TraceIdentifier,
+                },
+            });
+            return;
+        }
+    }
+
+    await next(context);
+});
 
 // No business logic here (ADR-0004): routing only. Everything under /api/v1
 // goes through this proxy to the service configured in the
