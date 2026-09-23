@@ -30,7 +30,11 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
             throw new ArgumentOutOfRangeException(nameof(page), page, "Page is too large for the given pageSize.");
         }
 
-        var query = context.Products.AsNoTracking();
+        // Public browsing surface (FR-CAT-01): hidden products (FR-CAT-03)
+        // never appear here, admin or not - there's no separate admin
+        // listing yet. GetByIdAsync below is deliberately not filtered, so
+        // an admin can still look a hidden product up directly by id.
+        var query = context.Products.AsNoTracking().Where(p => p.IsVisible);
         if (categoryId is not null)
         {
             query = query.Where(p => p.CategoryId == categoryId);
@@ -48,4 +52,33 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
 
     public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         context.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+    public Task<bool> HideAsync(Guid id, CancellationToken cancellationToken) =>
+        SetVisibilityAsync(id, visible: false, cancellationToken);
+
+    public Task<bool> ShowAsync(Guid id, CancellationToken cancellationToken) =>
+        SetVisibilityAsync(id, visible: true, cancellationToken);
+
+    private async Task<bool> SetVisibilityAsync(Guid id, bool visible, CancellationToken cancellationToken)
+    {
+        // Tracked, not AsNoTracking: Hide/Show mutate the loaded instance in
+        // place, and SaveChangesAsync needs the change tracker to see it.
+        var product = await context.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (product is null)
+        {
+            return false;
+        }
+
+        if (visible)
+        {
+            product.Show();
+        }
+        else
+        {
+            product.Hide();
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
 }

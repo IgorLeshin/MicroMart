@@ -13,6 +13,7 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.Name).HasMaxLength(200).IsRequired();
         builder.Property(p => p.Description).HasMaxLength(2000).IsRequired();
         builder.Property(p => p.ImageUrl).HasMaxLength(2048).IsRequired();
+        builder.Property(p => p.IsVisible).HasDefaultValue(true);
 
         // Money is a value object (no identity): mapped inline via EF's complex-type
         // feature (06-api-and-event-conventions.md: numeric(18,2) + ISO currency code).

@@ -8,8 +8,12 @@ public sealed class Product
     public Money Price { get; }
     public string ImageUrl { get; }
     public Guid CategoryId { get; }
+    // Private set, not init-only: Hide/Show mutate it on an already-loaded
+    // (EF-tracked) instance rather than replacing the entity, which is what
+    // lets the repository just call SaveChangesAsync instead of re-mapping.
+    public bool IsVisible { get; private set; }
 
-    private Product(Guid id, string name, string description, Money price, string imageUrl, Guid categoryId)
+    private Product(Guid id, string name, string description, Money price, string imageUrl, Guid categoryId, bool isVisible)
     {
         Id = id;
         Name = name;
@@ -17,6 +21,7 @@ public sealed class Product
         Price = price;
         ImageUrl = imageUrl;
         CategoryId = categoryId;
+        IsVisible = isVisible;
     }
 
     // Used only by EF Core to materialize rows via backing-field access (Product has
@@ -53,9 +58,16 @@ public sealed class Product
             throw new ArgumentException("Product must belong to a category.", nameof(categoryId));
         }
 
-        return new Product(Guid.CreateVersion7(), name.Trim(), description.Trim(), price, imageUrl.Trim(), categoryId);
+        return new Product(Guid.CreateVersion7(), name.Trim(), description.Trim(), price, imageUrl.Trim(), categoryId, isVisible: true);
     }
 
-    public static Product FromExisting(Guid id, string name, string description, Money price, string imageUrl, Guid categoryId) =>
-        new(id, name, description, price, imageUrl, categoryId);
+    public static Product FromExisting(
+        Guid id, string name, string description, Money price, string imageUrl, Guid categoryId, bool isVisible) =>
+        new(id, name, description, price, imageUrl, categoryId, isVisible);
+
+    // Both idempotent (FR-CAT-03: repeating the same admin action is not an
+    // error) - no domain reason to reject hiding an already-hidden product.
+    public void Hide() => IsVisible = false;
+
+    public void Show() => IsVisible = true;
 }

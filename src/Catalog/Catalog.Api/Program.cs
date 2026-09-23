@@ -1,21 +1,66 @@
+using System.Security.Claims;
+using Catalog.Api;
 using Catalog.Api.Categories;
 using Catalog.Api.Products;
 using Catalog.Application.Categories;
 using Catalog.Application.Products;
 using Catalog.Infrastructure;
 using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Catalog")
     ?? throw new InvalidOperationException("ConnectionStrings:Catalog is not configured.");
+var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
+var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
 
 builder.Services.AddCatalogInfrastructure(connectionString);
 builder.Services.AddScoped<ListProductsHandler>();
 builder.Services.AddScoped<GetProductByIdHandler>();
 builder.Services.AddScoped<ListCategoriesHandler>();
+builder.Services.AddScoped<HideProductHandler>();
+builder.Services.AddScoped<ShowProductHandler>();
 builder.Services.AddScoped<IValidator<ListProductsQuery>, ListProductsQueryValidator>();
+
+// ADR-0014: defense in depth - Catalog validates the token itself rather
+// than trusting that Gateway already checked it, even though Gateway is the
+// only thing that can reach Catalog (NFR-ARC-02).
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // JWKS discovery happens over the internal Compose network - Catalog
+        // never talks to Keycloak's host-published address at all (it has no
+        // browser to redirect, unlike Gateway).
+        options.Authority = keycloakAuthority;
+        // Dev-only (NFR-SEC-05): no TLS anywhere in this stack yet.
+        options.RequireHttpsMetadata = false;
+        // This realm's default access tokens carry no `aud` claim at all
+        // (confirmed by inspecting a real token during Gateway's
+        // Bearer-forwarding step) - nothing to validate audience against
+        // without an audience mapper/client scope Keycloak isn't configured
+        // for yet. Revisit if that changes.
+        options.TokenValidationParameters.ValidateAudience = false;
+        // Same dual-issuer situation Gateway's OIDC handler has: a token's
+        // `iss` claim reflects the host the *browser* used during login
+        // (public), not the internal address Catalog fetches JWKS from -
+        // both name the same realm.
+        options.TokenValidationParameters.ValidIssuers = [keycloakAuthority, keycloakPublicIssuer];
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                RealmRoleClaimsMapper.AddRealmRoles((ClaimsIdentity)context.Principal!.Identity!);
+                return Task.CompletedTask;
+            },
+        };
+    });
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AdminAuthorization.PolicyName, policy => policy.RequireRole(AdminAuthorization.RoleName));
 
 builder.Services.AddProblemDetails(options =>
 {
@@ -62,6 +107,8 @@ if (args.Contains("--seed"))
 }
 
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Two independent gates, deliberately not one shared `if`: migrate and seed
 // are different concerns with different risk if this is ever widened past

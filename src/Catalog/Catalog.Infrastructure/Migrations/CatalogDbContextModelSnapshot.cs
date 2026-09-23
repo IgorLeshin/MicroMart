@@ -65,6 +65,12 @@ namespace Catalog.Infrastructure.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("image_url");
 
+                    b.Property<bool>("IsVisible")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_visible");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)

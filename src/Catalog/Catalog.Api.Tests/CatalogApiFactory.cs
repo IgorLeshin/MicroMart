@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,30 @@ public sealed class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLi
     {
         builder.UseEnvironment(Environments.Development);
         builder.UseSetting("ConnectionStrings:Catalog", _postgres.GetConnectionString());
+        // Program.cs fails fast if these are missing (same style as
+        // ConnectionStrings:Catalog); the actual values only need to match
+        // what TestJwt signs against below - no real Keycloak involved.
+        builder.UseSetting("Authentication:Keycloak:Authority", TestJwt.Issuer);
+        builder.UseSetting("Authentication:Keycloak:PublicIssuer", TestJwt.Issuer);
+
+        builder.ConfigureServices(services =>
+        {
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                // Replaces JWKS discovery (options.Authority would otherwise
+                // fetch http://test-issuer.invalid/.well-known/... for real)
+                // with a symmetric key TestJwt signs test tokens with - this
+                // exercises Catalog's own authorization wiring (roles,
+                // policy), not Keycloak's real RS256 signing, which is
+                // already proven by the live Gateway<->Keycloak verification
+                // elsewhere in this phase.
+                options.TokenValidationParameters.IssuerSigningKey = TestJwt.SigningKey;
+                // Overwrites (not adds to) whatever ValidIssuers Program.cs's
+                // own AddJwtBearer delegate already set, for a clean single
+                // source of truth in tests.
+                options.TokenValidationParameters.ValidIssuers = [TestJwt.Issuer];
+            });
+        });
     }
 
     async Task IAsyncLifetime.InitializeAsync()

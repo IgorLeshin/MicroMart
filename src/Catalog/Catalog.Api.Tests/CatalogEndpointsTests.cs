@@ -82,6 +82,131 @@ public sealed class CatalogEndpointsTests(CatalogApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task HideProduct_WithoutToken_ReturnsUnauthorized()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        var response = await client.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task HideProduct_WithCustomerToken_ReturnsForbidden()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await client.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task HideProduct_WithAdminToken_HidesItAndExcludesItFromListing()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var hideResponse = await client.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        hideResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var listResponse = await client.GetAsync($"/api/v1/products?categoryId={category.Id}");
+        var page = await listResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("total").GetInt32().ShouldBe(0);
+
+        var getResponse = await client.GetAsync($"/api/v1/products/{productId}");
+        getResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var product = await getResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        product.GetProperty("isVisible").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ShowProduct_WithAdminToken_MakesAHiddenProductVisibleAgain()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        await client.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        var showResponse = await client.PostAsync($"/api/v1/products/{productId}/show", content: null);
+
+        showResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var listResponse = await client.GetAsync($"/api/v1/products?categoryId={category.Id}");
+        var page = await listResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("total").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithHiddenProductAndNoToken_ReturnsNotFound()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+        using var adminClient = factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        await adminClient.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        using var anonymousClient = factory.CreateClient();
+        var response = await anonymousClient.GetAsync($"/api/v1/products/{productId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithHiddenProductAndCustomerToken_ReturnsNotFound()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+        using var adminClient = factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        await adminClient.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        using var customerClient = factory.CreateClient();
+        customerClient.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await customerClient.GetAsync($"/api/v1/products/{productId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithHiddenProductAndAdminToken_ReturnsIt()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        await client.PostAsync($"/api/v1/products/{productId}/hide", content: null);
+
+        var response = await client.GetAsync($"/api/v1/products/{productId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var product = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        product.GetProperty("isVisible").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HideProduct_WithUnknownId_ReturnsNotFoundProblemWithCode()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+
+        var response = await client.PostAsync($"/api/v1/products/{Guid.CreateVersion7()}/hide", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        problem.GetProperty("code").GetString().ShouldBe("catalog.product.not_found");
+    }
+
+    [Fact]
     public async Task GetCategories_ReturnsCreatedCategory()
     {
         var category = await SeedAsync(c => Category.Create("Endpoint Books " + Guid.CreateVersion7()));
@@ -104,12 +229,13 @@ public sealed class CatalogEndpointsTests(CatalogApiFactory factory) : IClassFix
         return category;
     }
 
-    private async Task SeedProductAsync(string name, decimal price, Guid categoryId)
+    private async Task<Guid> SeedProductAsync(string name, decimal price, Guid categoryId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         var product = Product.Create(name, "d", Money.Create(price, "EUR"), "https://example.test/p.png", categoryId);
         db.Products.Add(product);
         await db.SaveChangesAsync();
+        return product.Id;
     }
 }

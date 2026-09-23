@@ -18,6 +18,56 @@ public class ProductTests
         product.CategoryId.ShouldBe(categoryId);
     }
 
+    [Fact]
+    public void Create_AlwaysStartsVisible()
+    {
+        var product = Product.Create("Mug", "A mug.", ValidPrice, "https://example.test/mug.png", Guid.CreateVersion7());
+
+        product.IsVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Hide_SetsIsVisibleToFalse()
+    {
+        var product = Product.Create("Mug", "A mug.", ValidPrice, "https://example.test/mug.png", Guid.CreateVersion7());
+
+        product.Hide();
+
+        product.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Hide_WhenAlreadyHidden_StaysHidden()
+    {
+        var product = Product.Create("Mug", "A mug.", ValidPrice, "https://example.test/mug.png", Guid.CreateVersion7());
+        product.Hide();
+
+        product.Hide();
+
+        product.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Show_AfterHide_SetsIsVisibleToTrue()
+    {
+        var product = Product.Create("Mug", "A mug.", ValidPrice, "https://example.test/mug.png", Guid.CreateVersion7());
+        product.Hide();
+
+        product.Show();
+
+        product.IsVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Show_WhenAlreadyVisible_StaysVisible()
+    {
+        var product = Product.Create("Mug", "A mug.", ValidPrice, "https://example.test/mug.png", Guid.CreateVersion7());
+
+        product.Show();
+
+        product.IsVisible.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

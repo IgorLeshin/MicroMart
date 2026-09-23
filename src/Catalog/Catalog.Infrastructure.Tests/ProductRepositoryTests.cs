@@ -1,4 +1,5 @@
 using Catalog.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure.Tests;
 
@@ -74,5 +75,98 @@ public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
         var repository = new ProductRepository(context);
 
         await Should.ThrowAsync<ArgumentOutOfRangeException>(() => repository.ListAsync(1, pageSize, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ListAsync_ExcludesHiddenProducts()
+    {
+        var category = Category.Create("Mugs");
+        var visible = Product.Create("Visible Mug", "d", Money.Create(5m, "EUR"), "https://example.test/a.png", category.Id);
+        var hidden = Product.Create("Hidden Mug", "d", Money.Create(6m, "EUR"), "https://example.test/b.png", category.Id);
+        hidden.Hide();
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.AddRange(visible, hidden);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var result = await repository.ListAsync(1, 20, category.Id, CancellationToken.None);
+
+        result.Items.ShouldHaveSingleItem();
+        result.Items[0].Name.ShouldBe("Visible Mug");
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WithHiddenProduct_StillReturnsIt()
+    {
+        var category = Category.Create("Mugs");
+        var hidden = Product.Create("Hidden Mug", "d", Money.Create(6m, "EUR"), "https://example.test/b.png", category.Id);
+        hidden.Hide();
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.Add(hidden);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var result = await repository.GetByIdAsync(hidden.Id, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task HideAsync_WithExistingProduct_PersistsAndReturnsTrue()
+    {
+        var category = Category.Create("Mugs");
+        var product = Product.Create("Mug", "d", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", category.Id);
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var hidden = await repository.HideAsync(product.Id, CancellationToken.None);
+
+        hidden.ShouldBeTrue();
+
+        await using var verifyContext = CreateContext();
+        var persisted = await verifyContext.Products.SingleAsync(p => p.Id == product.Id);
+        persisted.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ShowAsync_WithHiddenProduct_PersistsAndReturnsTrue()
+    {
+        var category = Category.Create("Mugs");
+        var product = Product.Create("Mug", "d", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", category.Id);
+        product.Hide();
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var shown = await repository.ShowAsync(product.Id, CancellationToken.None);
+
+        shown.ShouldBeTrue();
+
+        await using var verifyContext = CreateContext();
+        var persisted = await verifyContext.Products.SingleAsync(p => p.Id == product.Id);
+        persisted.IsVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task HideAsync_WithUnknownId_ReturnsFalse()
+    {
+        await using var context = CreateContext();
+        var repository = new ProductRepository(context);
+
+        var result = await repository.HideAsync(Guid.CreateVersion7(), CancellationToken.None);
+
+        result.ShouldBeFalse();
     }
 }

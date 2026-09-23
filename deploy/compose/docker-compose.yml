@@ -113,6 +113,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+      # ADR-0014 defense in depth: Catalog validates the Bearer token itself,
+      # not just Gateway - same dual-issuer reasoning as Gateway's own
+      # Authentication__Keycloak__* (internal for JWKS, public because
+      # that's what a real login's token actually carries as `iss`).
+      Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
+      Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
       interval: 5s
@@ -122,6 +128,8 @@ services:
     depends_on:
       catalog-seeder:
         condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
 
   gateway:
     build:

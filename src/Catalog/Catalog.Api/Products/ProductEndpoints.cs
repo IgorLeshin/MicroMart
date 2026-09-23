@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Catalog.Application.Products;
 using FluentValidation;
 
@@ -11,6 +12,8 @@ public static class ProductEndpoints
 
         group.MapGet("/", ListProducts);
         group.MapGet("/{id:guid}", GetProductById);
+        group.MapPost("/{id:guid}/hide", HideProduct).RequireAuthorization(AdminAuthorization.PolicyName);
+        group.MapPost("/{id:guid}/show", ShowProduct).RequireAuthorization(AdminAuthorization.PolicyName);
 
         return app;
     }
@@ -70,17 +73,38 @@ public static class ProductEndpoints
         return Results.Ok(result.ToDto());
     }
 
-    private static async Task<IResult> GetProductById(Guid id, GetProductByIdHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> GetProductById(
+        Guid id, ClaimsPrincipal caller, GetProductByIdHandler handler, CancellationToken cancellationToken)
     {
         var product = await handler.HandleAsync(id, cancellationToken);
         if (product is null)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Product not found",
-                extensions: new Dictionary<string, object?> { ["code"] = "catalog.product.not_found" });
+            return ProductNotFound();
+        }
+
+        // A hidden product doesn't exist for anyone except an admin (the one
+        // who can un-hide it) - 404, not 403, so a hidden product's id isn't
+        // even confirmed to exist to someone without the role. Guid.
+        // CreateVersion7 ids are time-ordered, not secret, so "not filtered"
+        // here would have meant "publicly linkable" for a product the
+        // business deliberately pulled from sale.
+        if (!product.IsVisible && !caller.IsInRole(AdminAuthorization.RoleName))
+        {
+            return ProductNotFound();
         }
 
         return Results.Ok(product.ToDto());
     }
+
+    private static async Task<IResult> HideProduct(Guid id, HideProductHandler handler, CancellationToken cancellationToken) =>
+        await handler.HandleAsync(id, cancellationToken) ? Results.NoContent() : ProductNotFound();
+
+    private static async Task<IResult> ShowProduct(Guid id, ShowProductHandler handler, CancellationToken cancellationToken) =>
+        await handler.HandleAsync(id, cancellationToken) ? Results.NoContent() : ProductNotFound();
+
+    private static IResult ProductNotFound() =>
+        Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Product not found",
+            extensions: new Dictionary<string, object?> { ["code"] = "catalog.product.not_found" });
 }
