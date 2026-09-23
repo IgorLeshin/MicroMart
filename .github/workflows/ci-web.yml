@@ -1,0 +1,38 @@
+name: CI - web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/ci-web.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/ci-web.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # openapi-typescript needs TypeScript 6, ahead of what some
+      # dependencies declare as a peer (see web/README.md) - same flag used
+      # for local installs.
+      - run: npm ci --legacy-peer-deps
+
+      - run: npm run lint
+
+      - run: npm run test
+
+      - run: npm run build

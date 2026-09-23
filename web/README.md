@@ -3,7 +3,10 @@
 React SPA for the Catalog walking skeleton (Phase 1). Stack and rationale: [ADR-0018](../docs/adr/0018-frontend-stack.md).
 
 ```bash
-npm install
+# --legacy-peer-deps: openapi-typescript declares a peer on TypeScript ^5.x,
+# ahead of the TypeScript 6 used here; it's a codegen CLI, not part of the
+# app bundle, so the mismatch doesn't affect runtime behavior.
+npm install --legacy-peer-deps
 npm run dev      # Vite dev server, proxies /api/v1 to the Gateway on :5291
 npm run test      # Vitest + Testing Library + MSW
 npm run lint      # ESLint

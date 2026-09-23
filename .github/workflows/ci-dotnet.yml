@@ -1,0 +1,40 @@
+name: CI - .NET
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'MicroMart.slnx'
+      - 'nuget.config'
+      - '.github/workflows/ci-dotnet.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'MicroMart.slnx'
+      - 'nuget.config'
+      - '.github/workflows/ci-dotnet.yml'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore MicroMart.slnx
+
+      - run: dotnet build MicroMart.slnx --configuration Release --no-restore
+
+      # Catalog.Infrastructure.Tests uses Testcontainers.PostgreSql (needs
+      # Docker, available by default on GitHub-hosted ubuntu runners).
+      - run: dotnet test MicroMart.slnx --configuration Release --no-build
