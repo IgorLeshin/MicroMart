@@ -9,6 +9,7 @@ React SPA for the Catalog walking skeleton (Phase 1). Stack and rationale: [ADR-
 npm install --legacy-peer-deps
 npm run dev      # Vite dev server, proxies /api/v1 to the Gateway on :5291
 npm run test      # Vitest + Testing Library + MSW
+npm run test:e2e  # Playwright smoke test - needs `docker compose up` running first
 npm run lint      # ESLint
 npm run build     # tsc -b && vite build
 ```

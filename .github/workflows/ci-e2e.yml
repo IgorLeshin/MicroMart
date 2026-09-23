@@ -1,0 +1,53 @@
+name: CI - E2E smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'web/**'
+      - 'deploy/compose/**'
+      - '.github/workflows/ci-e2e.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'web/**'
+      - 'deploy/compose/**'
+      - '.github/workflows/ci-e2e.yml'
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Start the stack (NFR-TST-02)
+        run: docker compose -f deploy/compose/docker-compose.yml up --build -d
+
+      - name: Wait for the web service to answer
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/ > /dev/null && exit 0
+            sleep 2
+          done
+          echo "web never became reachable" >&2
+          exit 1
+
+      - working-directory: web
+        run: npm ci --legacy-peer-deps
+
+      - working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - working-directory: web
+        run: npm run test:e2e
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f deploy/compose/docker-compose.yml down

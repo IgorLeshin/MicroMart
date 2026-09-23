@@ -16,6 +16,9 @@ export default defineConfig({
     },
   },
   test: {
+    // Playwright owns e2e/*.spec.ts (its own `test()` global conflicts with
+    // Vitest's) - only src/ holds Vitest specs.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     environment: 'jsdom',
     // jsdom's fetch needs an absolute base to resolve the client's relative
     // baseUrl ('/api/v1') against - without this, requests throw "Invalid URL"
