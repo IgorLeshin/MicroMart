@@ -1,10 +1,13 @@
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using Gateway.Auth;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +28,34 @@ var keycloakClientSecret = builder.Configuration["Authentication:Keycloak:Client
 var ticketStore = new InMemoryTicketStore();
 
 builder.Services.AddReverseProxy()
-    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+    .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+    .AddTransforms(transformBuilderContext =>
+    {
+        transformBuilderContext.AddRequestTransform(async transformContext =>
+        {
+            // ADR-0014: Gateway is the sole authority over what Authorization
+            // header a downstream service sees - a client-supplied one is
+            // never forwarded as-is (a caller could otherwise hand Catalog an
+            // arbitrary bearer token and impersonate anyone once JWT
+            // validation exists downstream), only ever replaced with
+            // Gateway's own view of the caller's identity, or removed
+            // entirely for an anonymous caller.
+            transformContext.ProxyRequest.Headers.Authorization = null;
+
+            // SaveTokens (above) persists the access token inside the
+            // session ticket; GetTokenAsync reads it back from there, not
+            // from anything the caller sent. No refresh handling yet: a
+            // token that outlives the realm's 5-minute access-token lifespan
+            // (deploy/compose/keycloak/micromart-realm.json) just stops being
+            // forwarded until the user logs in again - acceptable until
+            // Catalog (or any service) actually validates it downstream.
+            var accessToken = await transformContext.HttpContext.GetTokenAsync("access_token");
+            if (accessToken is not null)
+            {
+                transformContext.ProxyRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            }
+        });
+    });
 
 builder.Services
     .AddAuthentication(options =>
@@ -37,6 +67,12 @@ builder.Services
     .AddCookie(options =>
     {
         options.Cookie.Name = "mm.session";
+        // Otherwise defaults to the request's PathBase at sign-in time, not
+        // "/" - harmless today (Gateway has no PathBase), but fragile: any
+        // future path-scoped middleware branch (or Gateway ever running
+        // behind a PathBase) would silently mint a cookie scoped to that
+        // sub-path instead of the whole app, the same trap this fix avoids.
+        options.Cookie.Path = "/";
         // ADR-0014: the session - and the tokens SaveTokens stores alongside
         // it - never reach JavaScript, not even inside an encrypted cookie.
         options.Cookie.HttpOnly = true;
@@ -183,9 +219,10 @@ app.Use(async (context, next) =>
 
 // No business logic here (ADR-0004): routing only. Everything under /api/v1
 // goes through this proxy to the service configured in the
-// ReverseProxy:Clusters section - the routing groundwork NFR-ARC-02 needs,
-// though that requirement isn't fully met until Compose/K8s also stop
-// publishing Catalog's own port directly to clients.
+// ReverseProxy:Clusters section. NFR-ARC-02 also needs Catalog's own port to
+// stay unpublished, which deploy/compose/docker-compose.yml already does
+// (catalog-api has no `ports:` entry, only gateway/web do) - the remaining
+// gap is Kubernetes network policy (phase 5+), not Compose.
 app.MapGet("/health/live", () => Results.Ok());
 app.MapGet("/health/ready", () => Results.Ok());
 

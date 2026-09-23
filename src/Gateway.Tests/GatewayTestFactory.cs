@@ -1,4 +1,8 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -57,6 +61,35 @@ public sealed class GatewayTestFactory : WebApplicationFactory<Program>
                 options.Configuration = configuration;
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
             });
+
+            // Test-only endpoint, injected via IStartupFilter rather than
+            // added to Program.cs: establishes a real cookie-authenticated
+            // session (via the actual cookie handler/ticket store, not a
+            // hand-rolled fake) carrying a fake access_token, so tests can
+            // exercise "authenticated caller -> Gateway forwards the real
+            // token downstream" without a live Keycloak round-trip.
+            services.AddSingleton<IStartupFilter>(new TestSignInStartupFilter());
         });
+    }
+
+    public const string TestAccessToken = "test-access-token";
+    public const string TestUsername = "customer1";
+
+    private sealed class TestSignInStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Map("/test-only/sign-in", signInApp => signInApp.Run(async context =>
+            {
+                var identity = new ClaimsIdentity(
+                    [new Claim(ClaimTypes.Name, TestUsername), new Claim("preferred_username", TestUsername)],
+                    CookieAuthenticationDefaults.AuthenticationScheme);
+                var properties = new AuthenticationProperties();
+                properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = TestAccessToken }]);
+                await context.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), properties);
+            }));
+            next(app);
+        };
     }
 }
