@@ -1,6 +1,6 @@
 # 01. Requirements
 
-Статус: Draft · Обновлено: 2026-09-21
+Статус: Draft · Обновлено: 2026-09-23
 
 Приоритеты: **M** — must (нужно в рамках своей фазы), **S** — should, **C** — could. Колонка «Фаза» ссылается на [02-roadmap.md](02-roadmap.md).
 
@@ -111,4 +111,4 @@
 
 ## Открытые вопросы
 
-Список ведётся в [03-architecture-overview.md](03-architecture-overview.md#открытые-вопросы).
+Список ведётся в [03-architecture-overview.md](03-architecture-overview.md#открытые-решения).

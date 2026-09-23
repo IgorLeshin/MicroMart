@@ -1,6 +1,6 @@
 # 03. Architecture Overview
 
-Статус: Draft · Обновлено: 2026-09-21
+Статус: Draft · Обновлено: 2026-09-23
 
 Целевая архитектура. Реализуется постепенно по [дорожной карте](02-roadmap.md); в каждой фазе существует только её часть. Наглядная версия с переключателем фаз: артефакт «Архитектура MicroMart» (https://claude.ai/artifact/1CQBbiQ9hLz1UrzXaLgK7Z). Источник истины — этот документ.
 
@@ -84,9 +84,8 @@ flowchart TB
 | Вопрос | Где |
 |--------|-----|
 | Kafka или RabbitMQ | [ADR-0007](adr/0007-message-broker-kafka.md) |
-| Azure DevOps или GitHub Actions | [ADR-0009](adr/0009-ci-cd-platform.md) |
-| Compose или Aspire | [ADR-0015](adr/0015-local-orchestration-compose.md) |
 | Kafka-клиент и библиотека саги | [ADR-0016](adr/0016-kafka-client-library.md) |
-| Вход SPA и вызовы между сервисами | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) |
 | Бюджет Azure и Visual Studio subscription | [05-cost-policy.md](05-cost-policy.md#открытые-вопросы-закрываем-до-фазы-7) |
 | Helm или Kustomize; бэкенд телеметрии | ADR будут созданы перед фазами 5 и 4 |
+
+ADR-0009 (CI/CD), ADR-0015 (Compose) и ADR-0014 (вход SPA) приняты в фазе 1 и здесь больше не перечисляются — см. их статус `Accepted` в самих файлах.

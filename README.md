@@ -6,4 +6,4 @@
 
 ## Статус
 
-Фаза 0 завершается (документация, ADR, хуки). Следующий шаг — фаза 1 (walking skeleton), см. [roadmap](docs/02-roadmap.md). Настройка рабочей машины: [docs/runbooks/dev-setup.md](docs/runbooks/dev-setup.md).
+Фаза 1 (walking skeleton) завершена: `docker compose up` поднимает каталог целиком (React → Gateway → Catalog → PostgreSQL), CI зелёный. Следующий шаг — фаза 2 (безопасность и корзина), см. [roadmap](docs/02-roadmap.md). Настройка рабочей машины: [docs/runbooks/dev-setup.md](docs/runbooks/dev-setup.md).
