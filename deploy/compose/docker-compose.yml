@@ -41,6 +41,15 @@ services:
       KC_HEALTH_ENABLED: "true"
     volumes:
       - ./keycloak/micromart-realm.json:/opt/keycloak/data/import/micromart-realm.json:ro
+    ports:
+      # Browser-reachable for the OIDC login redirect (Gateway rewrites the
+      # authorization/end-session URLs it gets from Keycloak's internal
+      # discovery document to this address - see Gateway/Program.cs and
+      # Authentication:Keycloak:PublicBaseUrl below). Keycloak is the
+      # identity boundary, not a MicroMart backend service, so a direct,
+      # separate-origin browser redirect here doesn't violate NFR-ARC-02 any
+      # more than redirecting to any other OIDC provider would.
+      - "8081:8080"
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
       interval: 5s
@@ -121,6 +130,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ReverseProxy__Clusters__catalog__Destinations__destination1__Address: http://catalog-api:8080
+      Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
+      Authentication__Keycloak__InternalBaseUrl: http://keycloak:8080
+      Authentication__Keycloak__PublicBaseUrl: http://localhost:8081
+      Authentication__Keycloak__ClientId: gateway-bff
+      # dev-only (NFR-SEC-05): matches deploy/compose/keycloak/micromart-realm.json's gateway-bff client secret.
+      Authentication__Keycloak__ClientSecret: gateway-bff-dev-only-secret
     ports:
       - "8080:8080"
     depends_on:
@@ -128,6 +143,8 @@ services:
         # Waits for Kestrel to actually be listening and DB-reachable
         # (Catalog.Api's own /health/ready), not just for the container
         # process to start - avoids transient 502s right after startup.
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   # Prod-style delivery per ADR-0018: built static assets served by nginx,

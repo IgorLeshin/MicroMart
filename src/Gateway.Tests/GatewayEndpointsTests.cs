@@ -5,7 +5,7 @@ using Yarp.ReverseProxy.Configuration;
 
 namespace Gateway.Tests;
 
-public sealed class GatewayEndpointsTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFixture<GatewayTestFactory>
 {
     [Fact]
     public async Task GetHealthLive_ReturnsOk()
