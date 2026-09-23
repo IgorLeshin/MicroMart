@@ -169,4 +169,60 @@ public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
 
         result.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task AddAsync_PersistsProduct()
+    {
+        var category = Category.Create("Mugs");
+        var product = Product.Create("Mug", "d", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", category.Id);
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        await repository.AddAsync(product, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var persisted = await verifyContext.Products.SingleAsync(p => p.Id == product.Id);
+        persisted.Name.ShouldBe("Mug");
+        persisted.IsVisible.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithExistingProduct_PersistsChangesAndReturnsIt()
+    {
+        var category = Category.Create("Mugs");
+        var newCategory = Category.Create("Books");
+        var product = Product.Create("Mug", "d", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", category.Id);
+
+        await using var context = CreateContext();
+        context.Categories.AddRange(category, newCategory);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var result = await repository.UpdateAsync(
+            product.Id, "Big Mug", "d2", Money.Create(19.99m, "USD"), "https://example.test/big-mug.png", newCategory.Id, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.Name.ShouldBe("Big Mug");
+
+        await using var verifyContext = CreateContext();
+        var persisted = await verifyContext.Products.SingleAsync(p => p.Id == product.Id);
+        persisted.Name.ShouldBe("Big Mug");
+        persisted.CategoryId.ShouldBe(newCategory.Id);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WithUnknownId_ReturnsNull()
+    {
+        await using var context = CreateContext();
+        var repository = new ProductRepository(context);
+
+        var result = await repository.UpdateAsync(
+            Guid.CreateVersion7(), "Mug", "d", Money.Create(9.99m, "EUR"), "https://example.test/mug.png", Guid.CreateVersion7(), CancellationToken.None);
+
+        result.ShouldBeNull();
+    }
 }

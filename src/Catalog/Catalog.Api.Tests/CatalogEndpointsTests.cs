@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Catalog.Domain;
 using Catalog.Infrastructure;
@@ -205,6 +206,152 @@ public sealed class CatalogEndpointsTests(CatalogApiFactory factory) : IClassFix
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
         problem.GetProperty("code").GetString().ShouldBe("catalog.product.not_found");
     }
+
+    [Fact]
+    public async Task CreateProduct_WithoutToken_ReturnsUnauthorized()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/products", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithCustomerToken_ReturnsForbidden()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await client.PostAsJsonAsync("/api/v1/products", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithAdminTokenAndValidBody_ReturnsCreatedAndListsIt()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var response = await client.PostAsJsonAsync("/api/v1/products", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        created.GetProperty("isVisible").GetBoolean().ShouldBeTrue();
+        var id = created.GetProperty("id").GetGuid();
+
+        var listResponse = await client.GetAsync($"/api/v1/products?categoryId={category.Id}");
+        var page = await listResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").EnumerateArray().Any(p => p.GetProperty("id").GetGuid() == id).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithMissingPriceObject_ReturnsValidationProblem()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        // Regression guard: ProductInputDto.Price is a non-nullable MoneyDto,
+        // but nothing stops minimal API JSON body binding from setting it to
+        // null at runtime when the request omits "price" entirely - this
+        // used to NRE into a 500 instead of the 400 the contract promises.
+        var json = $$"""{"name":"Mug","description":"d","imageUrl":"https://example.test/x.png","categoryId":"{{category.Id}}"}""";
+        var response = await client.PostAsync("/api/v1/products", new StringContent(json, Encoding.UTF8, "application/json"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithUnknownCategoryId_ReturnsValidationProblem()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var response = await client.PostAsJsonAsync("/api/v1/products", NewProductRequest(Guid.CreateVersion7()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithBlankName_ReturnsValidationProblem()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/products", new ProductInputRequest("  ", "d", new MoneyRequest("9.99", "EUR"), "https://example.test/x.png", category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithoutToken_ReturnsUnauthorized()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        var response = await client.PutAsJsonAsync($"/api/v1/products/{productId}", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithCustomerToken_ReturnsForbidden()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await client.PutAsJsonAsync($"/api/v1/products/{productId}", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithAdminTokenAndValidBody_ReturnsUpdatedProduct()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var productId = await SeedProductAsync("Mug", 9.99m, category.Id);
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var response = await client.PutAsJsonAsync(
+            $"/api/v1/products/{productId}",
+            new ProductInputRequest("Big Mug", "A bigger mug.", new MoneyRequest("19.99", "USD"), "https://example.test/big.png", category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        updated.GetProperty("name").GetString().ShouldBe("Big Mug");
+        updated.GetProperty("price").GetProperty("currency").GetString().ShouldBe("USD");
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithUnknownId_ReturnsNotFoundProblemWithCode()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+        var response = await client.PutAsJsonAsync($"/api/v1/products/{Guid.CreateVersion7()}", NewProductRequest(category.Id));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        problem.GetProperty("code").GetString().ShouldBe("catalog.product.not_found");
+    }
+
+    private static ProductInputRequest NewProductRequest(Guid categoryId) =>
+        new("Mug", "A mug.", new MoneyRequest("9.99", "EUR"), "https://example.test/mug.png", categoryId);
+
+    private sealed record ProductInputRequest(string Name, string Description, MoneyRequest Price, string ImageUrl, Guid CategoryId);
+
+    private sealed record MoneyRequest(string Amount, string Currency);
 
     [Fact]
     public async Task GetCategories_ReturnsCreatedCategory()

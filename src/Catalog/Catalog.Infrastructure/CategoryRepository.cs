@@ -8,4 +8,7 @@ public sealed class CategoryRepository(CatalogDbContext context) : ICategoryRepo
 {
     public async Task<IReadOnlyList<Category>> ListAllAsync(CancellationToken cancellationToken) =>
         await context.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync(cancellationToken);
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Categories.AsNoTracking().AnyAsync(c => c.Id == id, cancellationToken);
 }

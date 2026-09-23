@@ -16,4 +16,14 @@ public interface IProductRepository
     Task<bool> HideAsync(Guid id, CancellationToken cancellationToken);
 
     Task<bool> ShowAsync(Guid id, CancellationToken cancellationToken);
+
+    // product.Id is already known (Product.Create generates it client-side),
+    // so unlike HideAsync/ShowAsync there's nothing to return - the caller
+    // already has the created Product to work with.
+    Task AddAsync(Product product, CancellationToken cancellationToken);
+
+    // Null, not throw, when the id doesn't exist - same "not found is a 404
+    // to render" reasoning as HideAsync/ShowAsync above.
+    Task<Product?> UpdateAsync(
+        Guid id, string name, string description, Money price, string imageUrl, Guid categoryId, CancellationToken cancellationToken);
 }

@@ -4,8 +4,8 @@ info:
   version: "1"
   description: >
     Product catalog. Public read (FR-CAT-01/02, seeded per FR-CAT-05) plus
-    admin visibility control (part of FR-CAT-03 - create/edit land in a
-    follow-up). Full-text search (FR-CAT-04) is out of scope until its phase.
+    admin management - create, edit, hide/show (FR-CAT-03). Full-text search
+    (FR-CAT-04) is out of scope until its phase.
 
 servers:
   - url: /api/v1
@@ -15,6 +15,36 @@ security: []
 
 paths:
   /products:
+    post:
+      operationId: createProduct
+      summary: Create a new product (FR-CAT-03)
+      description: New products start visible (isVisible=true) - hide separately if needed.
+      security:
+        - bearerAuth: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Product created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     get:
       operationId: listProducts
       summary: List products with pagination and an optional category filter (FR-CAT-01)
@@ -72,6 +102,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Product"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateProduct
+      summary: Replace a product's editable fields (FR-CAT-03)
+      description: Does not change isVisible - use hide/show for that.
+      security:
+        - bearerAuth: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "200":
+          description: Updated product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -195,6 +259,24 @@ components:
         isVisible:
           type: boolean
           description: False after an admin hides the product (FR-CAT-03); excluded from listProducts either way.
+
+    ProductInput:
+      type: object
+      description: Body for createProduct/updateProduct. categoryId must reference an existing category.
+      required: [name, description, price, imageUrl, categoryId]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        price:
+          $ref: "#/components/schemas/Money"
+        imageUrl:
+          type: string
+          format: uri
+        categoryId:
+          type: string
+          format: uuid
 
     ProductPage:
       type: object

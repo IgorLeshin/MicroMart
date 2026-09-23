@@ -59,6 +59,28 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
     public Task<bool> ShowAsync(Guid id, CancellationToken cancellationToken) =>
         SetVisibilityAsync(id, visible: true, cancellationToken);
 
+    public async Task AddAsync(Product product, CancellationToken cancellationToken)
+    {
+        context.Products.Add(product);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<Product?> UpdateAsync(
+        Guid id, string name, string description, Money price, string imageUrl, Guid categoryId, CancellationToken cancellationToken)
+    {
+        // Tracked, not AsNoTracking - same reason as SetVisibilityAsync below:
+        // Edit mutates the loaded instance in place.
+        var product = await context.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+
+        product.Edit(name, description, price, imageUrl, categoryId);
+        await context.SaveChangesAsync(cancellationToken);
+        return product;
+    }
+
     private async Task<bool> SetVisibilityAsync(Guid id, bool visible, CancellationToken cancellationToken)
     {
         // Tracked, not AsNoTracking: Hide/Show mutate the loaded instance in

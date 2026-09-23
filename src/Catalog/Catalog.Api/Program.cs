@@ -24,7 +24,11 @@ builder.Services.AddScoped<GetProductByIdHandler>();
 builder.Services.AddScoped<ListCategoriesHandler>();
 builder.Services.AddScoped<HideProductHandler>();
 builder.Services.AddScoped<ShowProductHandler>();
+builder.Services.AddScoped<CreateProductHandler>();
+builder.Services.AddScoped<EditProductHandler>();
 builder.Services.AddScoped<IValidator<ListProductsQuery>, ListProductsQueryValidator>();
+builder.Services.AddScoped<IValidator<CreateProductCommand>, CreateProductCommandValidator>();
+builder.Services.AddScoped<IValidator<EditProductCommand>, EditProductCommandValidator>();
 
 // ADR-0014: defense in depth - Catalog validates the token itself rather
 // than trusting that Gateway already checked it, even though Gateway is the
