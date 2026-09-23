@@ -78,5 +78,18 @@ services:
         # process to start - avoids transient 502s right after startup.
         condition: service_healthy
 
+  # Prod-style delivery per ADR-0018: built static assets served by nginx,
+  # which also proxies /api/v1 to the Gateway so the browser only ever
+  # talks to this one origin (NFR-ARC-02).
+  web:
+    build:
+      context: ../..
+      dockerfile: web/Dockerfile
+    ports:
+      - "3000:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
 volumes:
   catalog-db-data:
