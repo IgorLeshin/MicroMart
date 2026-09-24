@@ -5,7 +5,10 @@ import { expect, test } from '@playwright/test';
 const CUSTOMER = { username: 'customer1', password: 'customer1-dev-only' };
 const ADMIN = { username: 'admin1', password: 'admin1-dev-only' };
 
-async function login(page: import('@playwright/test').Page, user: { username: string; password: string }) {
+async function login(
+  page: import('@playwright/test').Page,
+  user: { username: string; password: string },
+) {
   await page.goto('/');
   await page.getByRole('link', { name: 'Log in' }).click();
 

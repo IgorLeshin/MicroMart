@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ApiError } from '../../shared/api/client';
+import { Pagination } from '../../shared/Pagination';
 import { CategoryFilter } from './CategoryFilter';
 import { ProductCard } from './ProductCard';
 import { useProducts } from './useProducts';
@@ -10,7 +11,11 @@ export function CatalogPage() {
   const [page, setPage] = useState(1);
   const [categoryId, setCategoryId] = useState<string | undefined>(undefined);
 
-  const { data, isPending, isError, error } = useProducts({ page, pageSize: PAGE_SIZE, categoryId });
+  const { data, isPending, isError, error } = useProducts({
+    page,
+    pageSize: PAGE_SIZE,
+    categoryId,
+  });
 
   const handleCategoryChange = (nextCategoryId: string | undefined) => {
     setCategoryId(nextCategoryId);
@@ -49,27 +54,7 @@ export function CatalogPage() {
             ))}
           </div>
 
-          <div className="mt-6 flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setPage((current) => current - 1)}
-              disabled={page <= 1}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <span aria-live="polite">
-              Page {page} of {totalPages}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage((current) => current + 1)}
-              disabled={page >= totalPages}
-              className="rounded border border-slate-300 px-3 py-1 disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
+          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
         </>
       )}
     </main>

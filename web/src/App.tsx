@@ -1,5 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { AdminNavLink } from './features/admin/AdminNavLink';
+import { AdminProductFormPage } from './features/admin/AdminProductFormPage';
+import { AdminProductsPage } from './features/admin/AdminProductsPage';
+import { RequireAdmin } from './features/admin/RequireAdmin';
 import { AuthNav } from './features/auth/AuthNav';
 import { CatalogPage } from './features/catalog/CatalogPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
@@ -15,12 +19,39 @@ function App() {
             <Link to="/" className="text-lg font-semibold text-slate-900">
               MicroMart
             </Link>
-            <AuthNav />
+            <div className="flex items-center gap-4">
+              <AdminNavLink />
+              <AuthNav />
+            </div>
           </div>
         </header>
         <Routes>
           <Route path="/" element={<CatalogPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route
+            path="/admin/products"
+            element={
+              <RequireAdmin>
+                <AdminProductsPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/products/new"
+            element={
+              <RequireAdmin>
+                <AdminProductFormPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/products/:id/edit"
+            element={
+              <RequireAdmin>
+                <AdminProductFormPage />
+              </RequireAdmin>
+            }
+          />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

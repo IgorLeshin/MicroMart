@@ -3,6 +3,7 @@ import type { components } from '../../shared/api/catalog';
 
 type Product = components['schemas']['Product'];
 type Category = components['schemas']['Category'];
+type ProductInput = components['schemas']['ProductInput'];
 
 export const categoryFixtures: Category[] = [
   { id: '11111111-1111-1111-1111-111111111111', name: 'Books' },
@@ -82,5 +83,70 @@ export const handlers = [
       pageSize,
       total: filtered.length,
     });
+  }),
+
+  // Defaults for the admin mutations - happy path only. Tests that need a
+  // failure (403, 404, 500, ...) override these per-test via `server.use`,
+  // same pattern as the read endpoints above.
+  http.post('*/api/v1/products', async ({ request }) => {
+    const body = (await request.json()) as ProductInput;
+    const created: Product = { id: 'new-product-id', isVisible: true, ...body };
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.put('*/api/v1/products/:id', async ({ params, request }) => {
+    const existing = productFixtures.find((p) => p.id === params.id);
+    if (!existing) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          code: 'catalog.product.not_found',
+          traceId: 'test-trace-id',
+        },
+        { status: 404 },
+      );
+    }
+    const body = (await request.json()) as ProductInput;
+    return HttpResponse.json({ ...existing, ...body });
+  }),
+
+  http.post('*/api/v1/products/:id/hide', ({ params }) => {
+    const existing = productFixtures.find((p) => p.id === params.id);
+    if (!existing) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          code: 'catalog.product.not_found',
+          traceId: 'test-trace-id',
+        },
+        { status: 404 },
+      );
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  // No `useShowProduct` hook or "unhide" UI exists yet (a deliberately
+  // accepted gap - GET /products only lists visible products, so a hidden
+  // one has no admin-list entry to un-hide from) - this stub is
+  // pre-provisioned for when that flow gets built.
+  http.post('*/api/v1/products/:id/show', ({ params }) => {
+    const existing = productFixtures.find((p) => p.id === params.id);
+    if (!existing) {
+      return HttpResponse.json(
+        {
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          code: 'catalog.product.not_found',
+          traceId: 'test-trace-id',
+        },
+        { status: 404 },
+      );
+    }
+    return new HttpResponse(null, { status: 204 });
   }),
 ];
