@@ -42,13 +42,18 @@ public sealed class CustomerBasket
         return new CustomerBasket(Guid.CreateVersion7(), userId, now);
     }
 
-    // Test-only convenience (mirrors Catalog.Domain.Product.FromExisting) -
-    // production code never reconstructs a basket by hand; EF Core
-    // materializes rows via the private parameterless constructor instead.
-    public static CustomerBasket FromExisting(Guid id, Guid userId, DateTimeOffset updatedAt, IEnumerable<BasketItem> items)
+    // Reconstructs a basket from already-known-valid data: EF Core
+    // materializes rows via the private parameterless constructor instead
+    // (this is not that path), but the Redis cache-aside layer
+    // (Basket.Infrastructure) needs exactly this - a cache hit deserializes
+    // to plain data, not to BasketItem, since BasketItem's constructor is
+    // internal to this assembly. Items as primitive tuples, not BasketItem,
+    // for the same reason - a caller outside Basket.Domain cannot construct
+    // a BasketItem to pass in.
+    public static CustomerBasket FromExisting(Guid id, Guid userId, DateTimeOffset updatedAt, IEnumerable<(Guid ProductId, int Quantity)> items)
     {
         var basket = new CustomerBasket(id, userId, updatedAt);
-        basket._items.AddRange(items);
+        basket._items.AddRange(items.Select(i => new BasketItem(i.ProductId, i.Quantity)));
         return basket;
     }
 

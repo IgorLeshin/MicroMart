@@ -14,7 +14,10 @@ public sealed class AddBasketItemHandler(IBasketRepository repository, TimeProvi
     public async Task<CustomerBasket?> HandleAsync(Guid userId, AddBasketItemCommand command, CancellationToken cancellationToken = default)
     {
         var now = timeProvider.GetUtcNow();
-        var basket = await repository.GetByUserIdAsync(userId, cancellationToken);
+        // GetTrackedByUserIdAsync, not GetByUserIdAsync: this basket may get
+        // mutated and saved below, and only the tracked variant guarantees
+        // that SaveAsync actually persists it (see IBasketRepository's docs).
+        var basket = await repository.GetTrackedByUserIdAsync(userId, cancellationToken);
 
         if (basket is null)
         {
@@ -32,7 +35,7 @@ public sealed class AddBasketItemHandler(IBasketRepository repository, TimeProvi
             // Lost a race to create this user's first basket (e.g. GET
             // /basket and this POST both racing on page load) - fall
             // through to the "existing basket" path against the winner's row.
-            basket = await repository.GetByUserIdAsync(userId, cancellationToken)
+            basket = await repository.GetTrackedByUserIdAsync(userId, cancellationToken)
                 ?? throw new InvalidOperationException("Basket insert lost a unique-constraint race, but no basket was found on retry.");
         }
 

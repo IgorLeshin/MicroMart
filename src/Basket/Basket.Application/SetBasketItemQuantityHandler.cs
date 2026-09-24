@@ -10,7 +10,9 @@ public sealed class SetBasketItemQuantityHandler(IBasketRepository repository, T
     public async Task<CustomerBasket?> HandleAsync(
         Guid userId, Guid productId, SetBasketItemQuantityCommand command, CancellationToken cancellationToken = default)
     {
-        var basket = await repository.GetByUserIdAsync(userId, cancellationToken);
+        // GetTrackedByUserIdAsync, not GetByUserIdAsync: this basket gets
+        // mutated and saved below (see IBasketRepository's docs).
+        var basket = await repository.GetTrackedByUserIdAsync(userId, cancellationToken);
         if (basket is null)
         {
             return null;

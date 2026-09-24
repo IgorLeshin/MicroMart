@@ -9,12 +9,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Basket")
     ?? throw new InvalidOperationException("ConnectionStrings:Basket is not configured.");
+var redisConnectionString = builder.Configuration.GetConnectionString("BasketRedis")
+    ?? throw new InvalidOperationException("ConnectionStrings:BasketRedis is not configured.");
 var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
 var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
 
-builder.Services.AddBasketInfrastructure(connectionString);
+builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetBasketHandler>();
 builder.Services.AddScoped<AddBasketItemHandler>();

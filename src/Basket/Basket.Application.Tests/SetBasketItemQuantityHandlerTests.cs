@@ -18,7 +18,7 @@ public class SetBasketItemQuantityHandlerTests
     {
         var repository = Substitute.For<IBasketRepository>();
         var userId = Guid.CreateVersion7();
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns((CustomerBasket?)null);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns((CustomerBasket?)null);
 
         var handler = new SetBasketItemQuantityHandler(repository, FixedTimeProvider());
         var result = await handler.HandleAsync(userId, Guid.CreateVersion7(), new SetBasketItemQuantityCommand(5));
@@ -32,7 +32,7 @@ public class SetBasketItemQuantityHandlerTests
         var repository = Substitute.For<IBasketRepository>();
         var userId = Guid.CreateVersion7();
         var existing = CustomerBasket.CreateEmpty(userId, Now);
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
 
         var handler = new SetBasketItemQuantityHandler(repository, FixedTimeProvider());
         var result = await handler.HandleAsync(userId, Guid.CreateVersion7(), new SetBasketItemQuantityCommand(5));
@@ -49,7 +49,7 @@ public class SetBasketItemQuantityHandlerTests
         var productId = Guid.CreateVersion7();
         var existing = CustomerBasket.CreateEmpty(userId, Now);
         existing.AddItem(productId, 1, Now);
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
 
         var handler = new SetBasketItemQuantityHandler(repository, FixedTimeProvider());
         var result = await handler.HandleAsync(userId, productId, new SetBasketItemQuantityCommand(7));

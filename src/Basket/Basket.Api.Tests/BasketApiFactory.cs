@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Testcontainers.PostgreSql;
 
@@ -20,6 +22,11 @@ public sealed class BasketApiFactory : WebApplicationFactory<Program>, IAsyncLif
         // what TestJwt signs against below - no real Keycloak involved.
         builder.UseSetting("Authentication:Keycloak:Authority", TestJwt.Issuer);
         builder.UseSetting("Authentication:Keycloak:PublicIssuer", TestJwt.Issuer);
+        // Never actually connected to - AddBasketInfrastructure only reads
+        // this value to configure AddStackExchangeRedisCache, and the
+        // IDistributedCache registration it produces gets replaced below
+        // before anything tries to use it.
+        builder.UseSetting("ConnectionStrings:BasketRedis", "localhost:0");
 
         builder.ConfigureServices(services =>
         {
@@ -32,6 +39,16 @@ public sealed class BasketApiFactory : WebApplicationFactory<Program>, IAsyncLif
                 options.TokenValidationParameters.IssuerSigningKey = TestJwt.SigningKey;
                 options.TokenValidationParameters.ValidIssuers = [TestJwt.Issuer];
             });
+
+            // Swaps the real Redis client for an in-memory IDistributedCache -
+            // these Api tests are about endpoint/auth wiring, not Redis
+            // fidelity (CachedBasketRepositoryTests, against a real Redis
+            // container, owns that). RemoveAll first: AddStackExchangeRedisCache
+            // already registered IDistributedCache via TryAddSingleton, which
+            // AddDistributedMemoryCache's own TryAddSingleton would silently
+            // no-op against otherwise.
+            services.RemoveAll<IDistributedCache>();
+            services.AddDistributedMemoryCache();
         });
     }
 

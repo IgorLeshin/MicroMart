@@ -10,8 +10,14 @@ public sealed class BasketRepository(BasketDbContext context) : IBasketRepositor
     // place and call SaveAsync afterwards in the same request (same reason
     // as Catalog's ProductRepository.SetVisibilityAsync). Items is an owned
     // collection, so EF Core loads it automatically with the owner - no
-    // explicit Include needed.
+    // explicit Include needed. This class has no cache, so both interface
+    // reads are the same query - CachedBasketRepository is what actually
+    // makes GetByUserIdAsync cache-aside and GetTrackedByUserIdAsync a
+    // guaranteed-fresh, always-tracked passthrough.
     public Task<CustomerBasket?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken) =>
+        GetTrackedByUserIdAsync(userId, cancellationToken);
+
+    public Task<CustomerBasket?> GetTrackedByUserIdAsync(Guid userId, CancellationToken cancellationToken) =>
         context.Baskets.SingleOrDefaultAsync(b => b.UserId == userId, cancellationToken);
 
     public async Task<bool> AddAsync(CustomerBasket basket, CancellationToken cancellationToken)
@@ -28,17 +34,17 @@ public sealed class BasketRepository(BasketDbContext context) : IBasketRepositor
             // a concurrent insert for the same user. Detach, not just catch:
             // SaveChangesAsync leaves the failed entity tracked in Added
             // state, and this context is reused for the caller's fallback
-            // GetByUserIdAsync/SaveAsync - an undetached entity would fail
-            // the exact same unique constraint on the next SaveChangesAsync.
+            // GetTrackedByUserIdAsync/SaveAsync - an undetached entity would
+            // fail the exact same unique constraint on the next SaveChangesAsync.
             context.Entry(basket).State = EntityState.Detached;
             return false;
         }
     }
 
-    // basket is already tracked (retrieved via GetByUserIdAsync earlier in
-    // the same handler call) - nothing left to do but flush the change
-    // tracker. The parameter stays in the signature for symmetry with
-    // AddAsync and so callers state which aggregate they mean to persist.
+    // basket is already tracked (retrieved via GetTrackedByUserIdAsync
+    // earlier in the same handler call) - nothing left to do but flush the
+    // change tracker. The parameter stays in the signature for symmetry
+    // with AddAsync and so callers state which aggregate they mean to persist.
     public Task SaveAsync(CustomerBasket basket, CancellationToken cancellationToken) =>
         context.SaveChangesAsync(cancellationToken);
 }

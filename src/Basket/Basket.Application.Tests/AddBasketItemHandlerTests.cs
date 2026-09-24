@@ -19,7 +19,7 @@ public class AddBasketItemHandlerTests
         var repository = Substitute.For<IBasketRepository>();
         var userId = Guid.CreateVersion7();
         var productId = Guid.CreateVersion7();
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns((CustomerBasket?)null);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns((CustomerBasket?)null);
         repository.AddAsync(Arg.Any<CustomerBasket>(), Arg.Any<CancellationToken>()).Returns(true);
 
         var handler = new AddBasketItemHandler(repository, FixedTimeProvider());
@@ -37,7 +37,7 @@ public class AddBasketItemHandlerTests
         var repository = Substitute.For<IBasketRepository>();
         var userId = Guid.CreateVersion7();
         var existing = CustomerBasket.CreateEmpty(userId, Now);
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
 
         var handler = new AddBasketItemHandler(repository, FixedTimeProvider());
         var productId = Guid.CreateVersion7();
@@ -62,7 +62,7 @@ public class AddBasketItemHandlerTests
         var productId = Guid.CreateVersion7();
         var existing = CustomerBasket.CreateEmpty(userId, Now);
         existing.AddItem(productId, 99, Now);
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>()).Returns(existing);
 
         var handler = new AddBasketItemHandler(repository, FixedTimeProvider());
         var result = await handler.HandleAsync(userId, new AddBasketItemCommand(productId, 2));
@@ -83,7 +83,7 @@ public class AddBasketItemHandlerTests
         var userId = Guid.CreateVersion7();
         var productId = Guid.CreateVersion7();
         var winnersBasket = CustomerBasket.CreateEmpty(userId, Now);
-        repository.GetByUserIdAsync(userId, Arg.Any<CancellationToken>())
+        repository.GetTrackedByUserIdAsync(userId, Arg.Any<CancellationToken>())
             .Returns((CustomerBasket?)null, winnersBasket);
         repository.AddAsync(Arg.Any<CustomerBasket>(), Arg.Any<CancellationToken>()).Returns(false);
 

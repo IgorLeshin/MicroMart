@@ -146,6 +146,18 @@ services:
       timeout: 5s
       retries: 10
 
+  # Cache only (ADR-0006): PostgreSQL is Basket's source of truth, so this
+  # container losing its data loses nothing - no volume, no auth, matching
+  # the "may be lost" role Redis has in the architecture. Not published to
+  # the host (NFR-ARC-02) - only Basket.Api talks to it.
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # One-off job (NFR-OPS-04): same pattern as catalog-migrator.
   basket-migrator:
     build:
@@ -166,6 +178,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Basket: Host=postgres-basket;Port=5432;Database=basket;Username=basket;Password=basket-dev-only
+      ConnectionStrings__BasketRedis: redis:6379
       # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api.
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
@@ -178,6 +191,8 @@ services:
     depends_on:
       basket-migrator:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
 
