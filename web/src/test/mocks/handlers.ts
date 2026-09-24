@@ -17,6 +17,7 @@ export const productFixtures: Product[] = [
     price: { amount: '29.90', currency: 'EUR' },
     imageUrl: 'https://example.test/images/clean-code.jpg',
     categoryId: categoryFixtures[0].id,
+    isVisible: true,
   },
   {
     id: '44444444-4444-4444-4444-444444444444',
@@ -25,8 +26,15 @@ export const productFixtures: Product[] = [
     price: { amount: '89.00', currency: 'EUR' },
     imageUrl: 'https://example.test/images/keyboard.jpg',
     categoryId: categoryFixtures[1].id,
+    isVisible: true,
   },
 ];
+
+export const authFixtures = {
+  anonymous: { isAuthenticated: false, username: null, roles: [] },
+  customer: { isAuthenticated: true, username: 'customer1', roles: ['customer'] },
+  admin: { isAuthenticated: true, username: 'admin1', roles: ['admin'] },
+};
 
 export const handlers = [
   // The leading `*` matches any origin - required under msw/node (unlike
@@ -34,6 +42,11 @@ export const handlers = [
   // resolve a bare '/path' against), and our client's baseUrl is anchored
   // to `window.location.origin` rather than left relative.
   http.get('*/api/v1/categories', () => HttpResponse.json(categoryFixtures)),
+
+  // Default: anonymous. Tests that need a logged-in state override this
+  // per-test via `server.use(...)`.
+  http.get('*/bff/user', () => HttpResponse.json(authFixtures.anonymous)),
+  http.get('*/bff/csrf', () => HttpResponse.json({ token: 'test-csrf-token' })),
 
   http.get('*/api/v1/products/:id', ({ params }) => {
     const product = productFixtures.find((p) => p.id === params.id);

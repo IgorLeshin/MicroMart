@@ -1,5 +1,5 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -12,6 +12,31 @@ export default defineConfig({
       '/api/v1': {
         target: 'http://localhost:5291',
         changeOrigin: true,
+      },
+      // changeOrigin: false (not true, unlike /api/v1 above) - Gateway's
+      // OIDC handler builds the redirect_uri it sends Keycloak from
+      // Request.Host, exactly the nginx.conf bug proven live in prod mode
+      // ($host silently dropping the port). changeOrigin: true would
+      // rewrite Host to the proxy target ("localhost:5291") instead of
+      // forwarding the browser's real origin, breaking login the same way
+      // under `npm run dev` that the nginx fix closed for Compose. Verified
+      // live: temporarily pointed this proxy at the running Compose
+      // Gateway (:8080) with changeOrigin: false, ran a real login through
+      // `npm run dev` - PAR/redirect_uri accepted, login completed.
+      '/bff': {
+        target: 'http://localhost:5291',
+        changeOrigin: false,
+      },
+      // The OIDC handler's own callback paths (ASP.NET Core defaults) -
+      // Keycloak redirects here directly, not under /bff/. See nginx.conf
+      // for why these need their own proxy entry, not just a catch-all.
+      '/signin-oidc': {
+        target: 'http://localhost:5291',
+        changeOrigin: false,
+      },
+      '/signout-callback-oidc': {
+        target: 'http://localhost:5291',
+        changeOrigin: false,
       },
     },
   },
@@ -27,4 +52,4 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
   },
-})
+});

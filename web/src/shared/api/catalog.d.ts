@@ -11,10 +11,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List products with pagination and an optional category filter (FR-CAT-01) */
+        /**
+         * List products with pagination and an optional category filter (FR-CAT-01)
+         * @description Only visible products (isVisible=true) are returned - this is the public browsing surface, not an admin listing.
+         */
         get: operations["listProducts"];
         put?: never;
-        post?: never;
+        /**
+         * Create a new product (FR-CAT-03)
+         * @description New products start visible (isVisible=true) - hide separately if needed.
+         */
+        post: operations["createProduct"];
         delete?: never;
         options?: never;
         head?: never;
@@ -28,10 +35,57 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Product card (FR-CAT-02) */
+        /**
+         * Product card (FR-CAT-02)
+         * @description A hidden product (isVisible=false) 404s for anyone without the admin role - "hidden" means gone for customers, not just excluded from listProducts. An admin can still look it up directly (e.g. before calling show), same bearer token as hide/show.
+         */
         get: operations["getProductById"];
-        put?: never;
+        /**
+         * Replace a product's editable fields (FR-CAT-03)
+         * @description Does not change isVisible - use hide/show for that.
+         */
+        put: operations["updateProduct"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a product from the public catalog listing (FR-CAT-03)
+         * @description Idempotent - hiding an already-hidden product still returns 204. Does not delete the product; getProductById still returns it.
+         */
+        post: operations["hideProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{id}/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a product to the public catalog listing (FR-CAT-03)
+         * @description Idempotent - showing an already-visible product still returns 204.
+         */
+        post: operations["showProduct"];
         delete?: never;
         options?: never;
         head?: never;
@@ -81,6 +135,18 @@ export interface components {
             imageUrl: string;
             /** Format: uuid */
             categoryId: string;
+            /** @description False after an admin hides the product (FR-CAT-03); excluded from listProducts either way. */
+            isVisible: boolean;
+        };
+        /** @description Body for createProduct/updateProduct. categoryId must reference an existing category. */
+        ProductInput: {
+            name: string;
+            description: string;
+            price: components["schemas"]["Money"];
+            /** Format: uri */
+            imageUrl: string;
+            /** Format: uuid */
+            categoryId: string;
         };
         ProductPage: {
             items: components["schemas"]["Product"][];
@@ -112,6 +178,24 @@ export interface components {
         };
         /** @description Resource not found. */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetails"];
+            };
+        };
+        /** @description Missing or invalid bearer token. */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetails"];
+            };
+        };
+        /** @description Valid token, but missing the admin role. */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -152,6 +236,34 @@ export interface operations {
             400: components["responses"]["BadRequest"];
         };
     };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Product created. */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getProductById: {
         parameters: {
             query?: never;
@@ -172,6 +284,82 @@ export interface operations {
                     "application/json": components["schemas"]["Product"];
                 };
             };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Updated product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    hideProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product is now hidden. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    showProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Product is now visible. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
