@@ -1,11 +1,16 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Gateway;
 using Gateway.Auth;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Yarp.ReverseProxy.Transforms;
 
@@ -179,7 +184,106 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 
+// NFR-SEC-03: one global limit for the whole Gateway (every proxied
+// /api/v1/** call, /bff/* auth endpoints, everything) - not per-route
+// policies, since nothing so far calls for treating one route as more
+// sensitive than another. IP-partitioned: most traffic here is either
+// anonymous (public catalog browsing) or the login flow itself, before any
+// session/userId exists to key on instead.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        // Excluded, not just generously limited: Docker's own HEALTHCHECK
+        // (Dockerfile) polls this every few seconds from inside the same
+        // container - it must never compete with real traffic for the same
+        // budget, or a burst of real requests could flip the container
+        // "unhealthy" as a side effect.
+        if (context.Request.Path.StartsWithSegments("/health"))
+        {
+            return RateLimitPartition.GetNoLimiter("health");
+        }
+
+        // Known limitation: this is whoever connects directly to this
+        // container. Behind web's nginx (docker-compose.yml proxies
+        // /api/v1 there), every browser request shares nginx's IP, not the
+        // real client's - fixing that needs a deliberate, explicitly
+        // trusted X-Forwarded-For chain (ForwardedHeadersOptions), not a
+        // blind header read, and isn't set up yet. Direct-to-gateway
+        // traffic (curl, this repo's own tests) is unaffected.
+        var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = GatewayRateLimits.PermitLimit,
+            Window = GatewayRateLimits.Window,
+            QueueLimit = 0,
+        });
+    });
+
+    // Same ProblemDetails shape as the CSRF rejection below, not the
+    // framework's bare 429 - consistent error format for every Gateway-
+    // level rejection (06-api-and-event-conventions.md).
+    options.OnRejected = async (rejectedContext, cancellationToken) =>
+    {
+        // contentType passed explicitly, not just Response.ContentType set
+        // beforehand: WriteAsJsonAsync's overload without it always writes
+        // its own default ("application/json"), silently overwriting
+        // whatever ContentType was already assigned - caught by
+        // RateLimitingTests asserting on the header, not by reading the code.
+        await rejectedContext.HttpContext.Response.WriteAsJsonAsync(
+            new ProblemDetails
+            {
+                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.20",
+                Title = "Too many requests",
+                Status = StatusCodes.Status429TooManyRequests,
+                Detail = "Rate limit exceeded. Try again shortly.",
+                Extensions =
+                {
+                    ["code"] = "gateway.rate_limit.exceeded",
+                    ["traceId"] = rejectedContext.HttpContext.TraceIdentifier,
+                },
+            },
+            options: null,
+            contentType: "application/problem+json",
+            cancellationToken);
+    };
+});
+
 var app = builder.Build();
+
+// Must run before UseRateLimiter (below), which partitions by
+// Connection.RemoteIpAddress - without this, web's nginx (the only thing
+// between a real browser and Gateway, docker-compose.yml) is the only
+// "client" Gateway ever sees, and every visitor's traffic collapses onto
+// nginx's one container IP (security-reviewer finding: an actual DoS
+// amplification, not just an imprecise metric - one caller floods the
+// shared bucket, every other concurrent visitor gets 429'd).
+//
+// KnownProxies with web's single, pinned IP - not KnownNetworks with the
+// whole Compose subnet, which was tried first and proven wrong by live
+// testing: Docker's port-publishing NAT makes a direct external caller
+// hitting Gateway's own published port (ADR-0014 - non-browser clients,
+// e.g. a future mobile app, are meant to call it directly) appear to
+// connect FROM the bridge gateway address, which sits inside that same
+// subnet - trusting the subnet therefore also trusted a spoofed
+// X-Forwarded-For from any direct, untrusted caller, which is exactly the
+// forgery this exists to prevent (an attacker could otherwise dodge their
+// own limit, or get a real client rate-limited by replaying that client's
+// IP in the header). Trusting web's one specific, pinned address closes
+// that gap: only genuine container-to-container traffic from nginx
+// presents that exact source address.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor,
+    KnownProxies = { IPAddress.Parse("172.28.0.10") },
+});
+
+// First real middleware in the pipeline otherwise (NFR-SEC-03): rejects an
+// over-limit caller as cheaply as possible, before spending any work on
+// auth/CSRF/proxying - the global limiter needs no routing/auth info to
+// partition by IP, so nothing later in the pipeline needs to run first.
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -197,19 +301,27 @@ app.Use(async (context, next) =>
         if (!await antiforgery.IsRequestValidAsync(context))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            context.Response.ContentType = "application/problem+json";
-            await context.Response.WriteAsJsonAsync(new ProblemDetails
-            {
-                Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4",
-                Title = "CSRF token missing or invalid",
-                Status = StatusCodes.Status403Forbidden,
-                Detail = "The X-CSRF-TOKEN header is missing or does not match the mm.csrf cookie. Call GET /bff/csrf to obtain a fresh pair.",
-                Extensions =
+            // contentType passed explicitly (not just Response.ContentType
+            // set beforehand, which the overload below ignores and
+            // silently overwrites with "application/json") - same latent
+            // bug the rate limiter's OnRejected above just caught, fixed
+            // here too while touching this pattern (pre-existing since
+            // PR-0024, never caught because no test asserted on the header).
+            await context.Response.WriteAsJsonAsync(
+                new ProblemDetails
                 {
-                    ["code"] = "gateway.csrf.invalid",
-                    ["traceId"] = context.TraceIdentifier,
+                    Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+                    Title = "CSRF token missing or invalid",
+                    Status = StatusCodes.Status403Forbidden,
+                    Detail = "The X-CSRF-TOKEN header is missing or does not match the mm.csrf cookie. Call GET /bff/csrf to obtain a fresh pair.",
+                    Extensions =
+                    {
+                        ["code"] = "gateway.csrf.invalid",
+                        ["traceId"] = context.TraceIdentifier,
+                    },
                 },
-            });
+                options: null,
+                contentType: "application/problem+json");
             return;
         }
     }

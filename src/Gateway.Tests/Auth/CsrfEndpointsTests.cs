@@ -34,6 +34,12 @@ public sealed class CsrfEndpointsTests(GatewayTestFactory factory) : IClassFixtu
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         body.GetProperty("code").GetString().ShouldBe("gateway.csrf.invalid");
+        // Regression guard: WriteAsJsonAsync's overload without an explicit
+        // contentType argument silently ignores a Response.ContentType set
+        // beforehand and writes "application/json" instead - a real,
+        // previously-uncaught bug found while adding the rate limiter's own
+        // ProblemDetails response (same pattern, same file).
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
     }
 
     [Fact]

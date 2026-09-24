@@ -232,6 +232,16 @@ services:
       dockerfile: web/Dockerfile
     ports:
       - "3000:8080"
+    # Fixed, not whatever Compose happens to assign: Gateway's
+    # ForwardedHeadersOptions.KnownProxies (src/Gateway/Program.cs) trusts
+    # X-Forwarded-For from exactly this one address - trusting the whole
+    # subnet instead (tried first, verified live to be wrong) also trusts
+    # Docker's own bridge gateway address, which is what an external caller
+    # hitting gateway's published port directly appears to connect from
+    # after port-publishing NAT, defeating the whole point.
+    networks:
+      default:
+        ipv4_address: 172.28.0.10
     depends_on:
       gateway:
         condition: service_healthy
@@ -240,3 +250,18 @@ volumes:
   catalog-db-data:
   basket-db-data:
   keycloak-db-data:
+
+# Fixed subnet (Compose's own auto-generated default network has no
+# guaranteed, stable CIDR) so Gateway's ForwardedHeadersOptions.KnownNetworks
+# (src/Gateway/Program.cs) can name a specific range to trust X-Forwarded-For
+# from - only web's nginx sits between the browser and Gateway on this
+# network, and trusting the whole internal subnet (not a blind, unscoped
+# X-Forwarded-For read) is what makes per-real-client rate limiting
+# (NFR-SEC-03) work for actual browser traffic instead of collapsing every
+# visitor onto nginx's one container IP.
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
