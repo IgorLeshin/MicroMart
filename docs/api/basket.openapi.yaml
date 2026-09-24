@@ -1,0 +1,212 @@
+openapi: 3.1.0
+info:
+  title: MicroMart Basket API
+  version: "1"
+  description: >
+    Customer's basket (FR-BSK-01/02). Bound to the authenticated caller (JWT
+    `sub` claim), not a basket ID - there is no way to address anyone else's
+    basket, which is how "you can't read someone else's basket" (phase 2 exit
+    criterion) is enforced structurally, not just by a check. Items are bare
+    productId/quantity references (ADR-0013) - price/name enrichment from
+    Catalog (FR-BSK-03/05, FR-CAT-06) is phase 3.
+
+servers:
+  - url: /api/v1
+    description: Reached through the Gateway (ADR-0004); Basket is never exposed directly (NFR-ARC-02).
+
+security:
+  - bearerAuth: []
+
+paths:
+  /basket:
+    get:
+      operationId: getBasket
+      summary: The caller's basket (FR-BSK-01)
+      description: Never 404s - a user who hasn't added anything yet gets an empty basket, not an error.
+      responses:
+        "200":
+          description: The caller's basket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Basket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /basket/items:
+    post:
+      operationId: addBasketItem
+      summary: Add a product to the basket, or increase its quantity if already present (FR-BSK-01)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddBasketItemInput"
+      responses:
+        "200":
+          description: Updated basket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Basket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /basket/items/{productId}:
+    put:
+      operationId: setBasketItemQuantity
+      summary: Set an item's quantity exactly (FR-BSK-01)
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetBasketItemQuantityInput"
+      responses:
+        "200":
+          description: Updated basket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Basket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: removeBasketItem
+      summary: Remove an item from the basket (FR-BSK-01)
+      description: Removing an item that isn't in the basket 404s (same not-found handling as Catalog's hide/show).
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Updated basket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Basket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The Gateway attaches this (ADR-0014); Basket validates it itself too
+        (defense in depth, same ADR) and reads the caller's id from the
+        token's `sub` claim - the only way a basket is ever addressed.
+
+  schemas:
+    BasketItem:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    Basket:
+      type: object
+      required: [id, userId, items, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BasketItem"
+        updatedAt:
+          type: string
+          format: date-time
+
+    AddBasketItemInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    SetBasketItemQuantityInput:
+      type: object
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457, plus our `code` and `traceId` fields.
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          example: basket.item.not_found
+        traceId:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Validation error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"

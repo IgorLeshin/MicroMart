@@ -14,4 +14,15 @@
     <Project Path="src/Catalog/Catalog.Infrastructure.Tests/Catalog.Infrastructure.Tests.csproj" />
     <Project Path="src/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Basket/">
+    <Project Path="src/Basket/Basket.Api.Tests/Basket.Api.Tests.csproj" />
+    <Project Path="src/Basket/Basket.Api/Basket.Api.csproj" />
+    <Project Path="src/Basket/Basket.Application.Tests/Basket.Application.Tests.csproj" />
+    <Project Path="src/Basket/Basket.Application/Basket.Application.csproj" />
+    <Project Path="src/Basket/Basket.ArchitectureTests/Basket.ArchitectureTests.csproj" />
+    <Project Path="src/Basket/Basket.Domain.Tests/Basket.Domain.Tests.csproj" />
+    <Project Path="src/Basket/Basket.Domain/Basket.Domain.csproj" />
+    <Project Path="src/Basket/Basket.Infrastructure.Tests/Basket.Infrastructure.Tests.csproj" />
+    <Project Path="src/Basket/Basket.Infrastructure/Basket.Infrastructure.csproj" />
+  </Folder>
 </Solution>

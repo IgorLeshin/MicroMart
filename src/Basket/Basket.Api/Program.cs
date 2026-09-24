@@ -1,0 +1,100 @@
+using Basket.Api;
+using Basket.Application;
+using Basket.Infrastructure;
+using FluentValidation;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("Basket")
+    ?? throw new InvalidOperationException("ConnectionStrings:Basket is not configured.");
+var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
+var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
+
+builder.Services.AddBasketInfrastructure(connectionString);
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<GetBasketHandler>();
+builder.Services.AddScoped<AddBasketItemHandler>();
+builder.Services.AddScoped<SetBasketItemQuantityHandler>();
+builder.Services.AddScoped<RemoveBasketItemHandler>();
+builder.Services.AddScoped<IValidator<AddBasketItemCommand>, AddBasketItemCommandValidator>();
+builder.Services.AddScoped<IValidator<SetBasketItemQuantityCommand>, SetBasketItemQuantityCommandValidator>();
+
+// ADR-0014: defense in depth - Basket validates the token itself rather than
+// trusting that Gateway already checked it, same reasoning as Catalog.Api.
+// Unlike Catalog, no role mapping/policy is needed here - every basket
+// operation just needs "some authenticated user", enforced by
+// RequireAuthorization() in BasketEndpoints with no specific policy.
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // The framework's default inbound claim map silently renames "sub"
+        // to the long ClaimTypes.NameIdentifier URI (it doesn't touch
+        // "realm_access" or other claims outside its fixed list) - disabled
+        // so CallerId.From can read the raw "sub" claim Keycloak actually
+        // sends, matching how RealmRoleClaimsMapper reads "realm_access" in
+        // Catalog.Api. Caught by BasketEndpointsTests, not by reading code.
+        options.MapInboundClaims = false;
+        // JWKS discovery happens over the internal Compose network.
+        options.Authority = keycloakAuthority;
+        // Dev-only (NFR-SEC-05): no TLS anywhere in this stack yet.
+        options.RequireHttpsMetadata = false;
+        // Same rationale as Catalog.Api / ADR-0014's dated note: this
+        // realm's access tokens carry no `aud` claim.
+        options.TokenValidationParameters.ValidateAudience = false;
+        // Dual-issuer situation Gateway/Catalog also have: `iss` reflects
+        // the host the browser used during login (public), not the internal
+        // address this service fetches JWKS from.
+        options.TokenValidationParameters.ValidIssuers = [keycloakAuthority, keycloakPublicIssuer];
+    });
+builder.Services.AddAuthorization();
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Extensions.TryAdd("traceId", context.HttpContext.TraceIdentifier);
+        context.ProblemDetails.Extensions.TryAdd("code", "error");
+    };
+});
+
+var app = builder.Build();
+
+// One-off job (NFR-OPS-04), same pattern as Catalog.Api - migrations are a
+// separate, deliberate step, not a side effect of starting the app.
+if (args.Contains("--migrate"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<BasketDbContext>().Database.MigrateAsync();
+    return;
+}
+
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+
+if (app.Environment.IsDevelopment())
+{
+    // Local dev-loop convenience only (e.g. `dotnet run` without Compose):
+    // migrations still run as a separate job everywhere else.
+    // Basket.Api.Tests/BasketApiFactory.cs relies on this block running (it
+    // no longer migrates the test database itself) - if this moves or is
+    // removed, update that factory too.
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<BasketDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+app.MapGet("/health/live", () => Results.Ok());
+app.MapGet("/health/ready", async (BasketDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct) ? Results.Ok() : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+
+app.MapBasketEndpoints();
+
+app.Run();
+
+public partial class Program;

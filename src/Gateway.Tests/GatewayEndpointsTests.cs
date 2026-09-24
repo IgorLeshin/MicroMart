@@ -34,11 +34,29 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
         var config = configProvider.GetConfig();
 
-        config.Routes.Count.ShouldBe(1);
-        config.Routes[0].ClusterId.ShouldBe("catalog");
-        config.Routes[0].Match.Path.ShouldBe("/api/v1/{**catch-all}");
+        config.Routes.Count.ShouldBe(2);
+        var catalogRoute = config.Routes.Single(r => r.RouteId == "catalog-route");
+        catalogRoute.ClusterId.ShouldBe("catalog");
+        catalogRoute.Match.Path.ShouldBe("/api/v1/{**catch-all}");
 
-        config.Clusters.Count.ShouldBe(1);
-        config.Clusters[0].ClusterId.ShouldBe("catalog");
+        config.Clusters.Count.ShouldBe(2);
+        config.Clusters.ShouldContain(c => c.ClusterId == "catalog");
+    }
+
+    [Fact]
+    public void ReverseProxyConfig_RoutesApiV1BasketToBasketCluster()
+    {
+        // basket-route must be matched ahead of catalog-route's catch-all
+        // for /api/v1/basket/** - ASP.NET Core's endpoint routing picks the
+        // more specific literal segment automatically (no explicit Order
+        // needed), but this asserts the config itself states that intent.
+        var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
+        var config = configProvider.GetConfig();
+
+        var basketRoute = config.Routes.Single(r => r.RouteId == "basket-route");
+        basketRoute.ClusterId.ShouldBe("basket");
+        basketRoute.Match.Path.ShouldBe("/api/v1/basket/{**catch-all}");
+
+        config.Clusters.ShouldContain(c => c.ClusterId == "basket");
     }
 }
