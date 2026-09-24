@@ -1,0 +1,27 @@
+name: CI - Claude hooks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.claude/hooks/**'
+      - '.github/workflows/ci-hooks.yml'
+  pull_request:
+    paths:
+      - '.claude/hooks/**'
+      - '.github/workflows/ci-hooks.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # No package.json here - the hooks are plain Node scripts using only
+      # the built-in test runner (docs/prompts/README.md's documented
+      # command), no install step needed.
+      - run: node --test .claude/hooks/__tests__/*.test.js
