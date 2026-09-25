@@ -47,4 +47,22 @@ public sealed class BasketRepository(BasketDbContext context) : IBasketRepositor
     // with AddAsync and so callers state which aggregate they mean to persist.
     public Task SaveAsync(CustomerBasket basket, CancellationToken cancellationToken) =>
         context.SaveChangesAsync(cancellationToken);
+
+    // One atomic SQL statement, not load-then-RemoveRange: the latter
+    // deletes by primary key alone, never re-checking updated_at at delete
+    // time, so a basket that was stale when SELECTed but got a fresh
+    // update from its owner before the DELETE commits would still be wiped
+    // out - a real TOCTOU data-loss bug (security-reviewer, PR-0038). A
+    // single `DELETE ... WHERE updated_at < @cutoff` doesn't have this gap:
+    // Postgres evaluates the predicate as part of the same statement under
+    // MVCC, and if a concurrent UPDATE is touching the same row, this
+    // statement waits for it and re-checks the (now current) row afterwards
+    // rather than deleting blind - standard Postgres UPDATE/DELETE
+    // concurrency behavior, not something this code has to implement
+    // itself. Cascades to basket_items via the FK's ON DELETE CASCADE
+    // (InitialCreate migration), not EF Core's change-tracker cascade,
+    // since no entities are loaded/tracked here - confirmed by the
+    // integration test asserting basket_items ends up empty too.
+    public Task<int> DeleteStaleAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) =>
+        context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM baskets WHERE updated_at < {olderThan}", cancellationToken);
 }

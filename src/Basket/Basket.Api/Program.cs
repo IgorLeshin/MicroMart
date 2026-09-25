@@ -15,8 +15,11 @@ var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
 var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
+// FR-BSK-02: "срок настраиваемый, по умолчанию 90 дней" - configurable via
+// Basket__RetentionDays, defaulting to 90 when unset.
+var retentionPeriod = TimeSpan.FromDays(builder.Configuration.GetValue("Basket:RetentionDays", 90));
 
-builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString);
+builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString, retentionPeriod);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetBasketHandler>();
 builder.Services.AddScoped<AddBasketItemHandler>();

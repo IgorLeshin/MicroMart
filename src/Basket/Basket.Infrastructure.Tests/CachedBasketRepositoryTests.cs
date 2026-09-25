@@ -180,4 +180,24 @@ public sealed class CachedBasketRepositoryTests : IAsyncLifetime
         result.Items.Single().ProductId.ShouldBe(postgresProductId);
         result.Items.Single().Quantity.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task DeleteStaleAsync_DelegatesToPostgres()
+    {
+        var userId = Guid.CreateVersion7();
+
+        await using (var seedContext = CreateDbContext())
+        {
+            seedContext.Baskets.Add(CustomerBasket.CreateEmpty(userId, Now.AddDays(-91)));
+            await seedContext.SaveChangesAsync();
+        }
+
+        await using var context = CreateDbContext();
+        var repository = CreateRepository(context);
+        var deletedCount = await repository.DeleteStaleAsync(Now.AddDays(-90), CancellationToken.None);
+
+        deletedCount.ShouldBe(1);
+        await using var verifyContext = CreateDbContext();
+        (await verifyContext.Baskets.AnyAsync(b => b.UserId == userId)).ShouldBeFalse();
+    }
 }

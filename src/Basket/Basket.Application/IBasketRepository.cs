@@ -39,4 +39,10 @@ public interface IBasketRepository
     // Persists mutations made to an already-tracked basket retrieved via
     // GetTrackedByUserIdAsync in the same handler call.
     Task SaveAsync(CustomerBasket basket, CancellationToken cancellationToken);
+
+    // FR-BSK-02: baskets untouched since before this cutoff are purged from
+    // Postgres (the source of truth) - "updated" here means
+    // CustomerBasket.UpdatedAt, the same field every mutator already bumps.
+    // Returns the number of baskets deleted, for the caller to log.
+    Task<int> DeleteStaleAsync(DateTimeOffset olderThan, CancellationToken cancellationToken);
 }

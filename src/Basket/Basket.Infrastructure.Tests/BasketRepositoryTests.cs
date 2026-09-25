@@ -121,4 +121,45 @@ public sealed class BasketRepositoryTests : PostgresIntegrationTestBase
         var persisted = await verifyContext.Baskets.SingleAsync(b => b.UserId == userId);
         persisted.Items.Single().ProductId.ShouldBe(productId);
     }
+
+    [Fact]
+    public async Task DeleteStaleAsync_DeletesOnlyBasketsUpdatedBeforeTheCutoff_IncludingTheirItems()
+    {
+        var staleUserId = Guid.CreateVersion7();
+        var freshUserId = Guid.CreateVersion7();
+        var cutoff = Now;
+        var staleBasket = CustomerBasket.CreateEmpty(staleUserId, cutoff.AddDays(-1));
+        staleBasket.AddItem(Guid.CreateVersion7(), 1, cutoff.AddDays(-1));
+        var freshBasket = CustomerBasket.CreateEmpty(freshUserId, cutoff.AddSeconds(1));
+
+        await using var context = CreateContext();
+        context.Baskets.AddRange(staleBasket, freshBasket);
+        await context.SaveChangesAsync();
+
+        var repository = new BasketRepository(context);
+        var deletedCount = await repository.DeleteStaleAsync(cutoff, CancellationToken.None);
+
+        deletedCount.ShouldBe(1);
+        await using var verifyContext = CreateContext();
+        (await verifyContext.Baskets.AnyAsync(b => b.UserId == staleUserId)).ShouldBeFalse();
+        (await verifyContext.Baskets.AnyAsync(b => b.UserId == freshUserId)).ShouldBeTrue();
+        // Owned-table cascade (basket_items) - not just the parent row.
+        (await verifyContext.Database.SqlQuery<int>($"SELECT COUNT(*)::int AS \"Value\" FROM basket_items").SingleAsync())
+            .ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task DeleteStaleAsync_WithNoStaleBaskets_ReturnsZero()
+    {
+        var basket = CustomerBasket.CreateEmpty(Guid.CreateVersion7(), Now);
+
+        await using var context = CreateContext();
+        context.Baskets.Add(basket);
+        await context.SaveChangesAsync();
+
+        var repository = new BasketRepository(context);
+        var deletedCount = await repository.DeleteStaleAsync(Now.AddDays(-90), CancellationToken.None);
+
+        deletedCount.ShouldBe(0);
+    }
 }

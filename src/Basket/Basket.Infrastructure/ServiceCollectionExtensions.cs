@@ -1,12 +1,21 @@
 using Basket.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Basket.Infrastructure;
 
 public static class ServiceCollectionExtensions
 {
-    public static IServiceCollection AddBasketInfrastructure(this IServiceCollection services, string connectionString, string redisConnectionString)
+    // How often BasketRetentionCleanupService sweeps for stale baskets - not
+    // part of FR-BSK-02's "configurable" clause (that's retentionPeriod
+    // below); daily is proportionate for a background job whose only
+    // consequence of running late is a slightly longer-lived row.
+    private static readonly TimeSpan RetentionCheckInterval = TimeSpan.FromHours(24);
+
+    public static IServiceCollection AddBasketInfrastructure(
+        this IServiceCollection services, string connectionString, string redisConnectionString, TimeSpan retentionPeriod)
     {
         services.AddDbContext<BasketDbContext>(options =>
             options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
@@ -19,6 +28,16 @@ public static class ServiceCollectionExtensions
         services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
         services.AddScoped<BasketRepository>();
         services.AddScoped<IBasketRepository, CachedBasketRepository>();
+
+        // TimeProvider itself is registered by the caller (Basket.Api's
+        // Program.cs, alongside the handlers that already take it) - not
+        // duplicated here.
+        services.AddHostedService(provider => new BasketRetentionCleanupService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<TimeProvider>(),
+            retentionPeriod,
+            RetentionCheckInterval,
+            provider.GetRequiredService<ILogger<BasketRetentionCleanupService>>()));
 
         return services;
     }

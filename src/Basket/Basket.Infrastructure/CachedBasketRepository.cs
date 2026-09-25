@@ -80,6 +80,14 @@ public sealed class CachedBasketRepository(BasketRepository inner, IDistributedC
         await PopulateAsync(basket, cancellationToken);
     }
 
+    // No cache eviction here: a basket idle long enough to be a retention
+    // candidate (default 90 days, FR-BSK-02) cannot realistically also be
+    // sitting in this cache (CacheDuration is 10 minutes) - the existing TTL
+    // already guarantees Redis never outlives what this just deleted from
+    // Postgres, so there's nothing to actively invalidate.
+    public Task<int> DeleteStaleAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) =>
+        inner.DeleteStaleAsync(olderThan, cancellationToken);
+
     private Task PopulateAsync(CustomerBasket basket, CancellationToken cancellationToken)
     {
         var json = JsonSerializer.Serialize(ToCacheEntry(basket), JsonOptions);
