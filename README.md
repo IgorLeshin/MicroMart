@@ -6,4 +6,4 @@
 
 ## Статус
 
-Фаза 1 (walking skeleton) завершена: `docker compose up` поднимает каталог целиком (React → Gateway → Catalog → PostgreSQL), CI зелёный. Следующий шаг — фаза 2 (безопасность и корзина), см. [roadmap](docs/02-roadmap.md). Настройка рабочей машины: [docs/runbooks/dev-setup.md](docs/runbooks/dev-setup.md).
+Фаза 2 (безопасность и корзина) завершена: вход через Keycloak (Gateway как BFF, токены недоступны JavaScript, сессия сама обновляет access-токен), JWT-проверка в Catalog/Basket, admin CRUD каталога, Basket на PostgreSQL + Redis (retention 90 дней, настраивается), rate limiting. CI зелёный, порог покрытия 80% проверяется автоматически. Следующий шаг — фаза 3 (заказы и события), см. [roadmap](docs/02-roadmap.md); блокер: ADR-0016 (клиентская библиотека для Kafka) остаётся `Proposed`, решение владельца ещё не принято. Настройка рабочей машины: [docs/runbooks/dev-setup.md](docs/runbooks/dev-setup.md).
