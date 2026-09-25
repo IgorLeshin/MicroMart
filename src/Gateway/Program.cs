@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Yarp.ReverseProxy.Transforms;
 
@@ -26,11 +28,30 @@ var keycloakClientId = builder.Configuration["Authentication:Keycloak:ClientId"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:ClientId is not configured.");
 var keycloakClientSecret = builder.Configuration["Authentication:Keycloak:ClientSecret"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:ClientSecret is not configured.");
+// Host-only (no scheme/path): KeycloakTokenRefresher sets this as the Host
+// header on its server-to-server refresh call. See its own comment for why -
+// the refresh token is bound to this public issuer even though the call
+// itself goes out over the internal network (keycloakAuthority).
+var keycloakPublicHost = new Uri(keycloakPublicBaseUrl).Authority;
 
 // Local variable, not DI: the store has no dependencies of its own, and
 // AddCookie's configuration delegate runs before the service provider that
 // would otherwise resolve it is available.
 var ticketStore = new InMemoryTicketStore();
+
+// Used by TokenRefreshValidator (KeycloakTokenRefresher) - a plain default
+// client, not typed, since it's resolved once per validated request from
+// RequestServices rather than injected into a constructor. Explicit short
+// Timeout (code-reviewer, PR-0037): the 100s default meant a Keycloak that's
+// reachable but slow to respond blocked every request mid-refresh for up to
+// 100s before finally failing - 5s is generous for a same-Compose-network
+// call and fails fast instead. AllowAutoRedirect off (security-reviewer,
+// PR-0037): this client carries the client secret and refresh token in its
+// request body; TokenEndpoint comes from trusted discovery today, but there
+// is no reason this call should ever need to follow a redirect, so don't
+// let a misconfigured/compromised internal Keycloak silently retarget it.
+builder.Services.AddHttpClient(Options.DefaultName, client => client.Timeout = TimeSpan.FromSeconds(5))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
@@ -49,11 +70,13 @@ builder.Services.AddReverseProxy()
 
             // SaveTokens (above) persists the access token inside the
             // session ticket; GetTokenAsync reads it back from there, not
-            // from anything the caller sent. No refresh handling yet: a
-            // token that outlives the realm's 5-minute access-token lifespan
-            // (deploy/compose/keycloak/micromart-realm.json) just stops being
-            // forwarded until the user logs in again - acceptable until
-            // Catalog (or any service) actually validates it downstream.
+            // from anything the caller sent. The realm's 5-minute
+            // access-token lifespan (deploy/compose/keycloak/micromart-
+            // realm.json) is kept fresh by CookieAuthenticationOptions'
+            // OnValidatePrincipal below (TokenRefreshNeeded/
+            // KeycloakTokenRefresher) before it ever gets this stale - by the
+            // time this transform runs, the token in the ticket is already
+            // current.
             var accessToken = await transformContext.HttpContext.GetTokenAsync("access_token");
             if (accessToken is not null)
             {
@@ -88,6 +111,11 @@ builder.Services
         // change.
         options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.SessionStore = ticketStore;
+        options.Events = new CookieAuthenticationEvents
+        {
+            // See TokenRefreshValidator for why this exists and what it does.
+            OnValidatePrincipal = new TokenRefreshValidator(keycloakClientId, keycloakClientSecret, keycloakPublicHost).ValidateAsync,
+        };
     })
     .AddOpenIdConnect(options =>
     {

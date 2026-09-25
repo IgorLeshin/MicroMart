@@ -23,7 +23,10 @@ namespace Gateway.Tests;
 // logic in Program.cs.
 public sealed class GatewayTestFactory : WebApplicationFactory<Program>
 {
-    private const string InternalBaseUrl = "http://keycloak-internal.test";
+    // Internal (not private): TokenRefreshTests reuses it to build a
+    // FakeTokenEndpoint-pointed OpenIdConnectConfiguration that still shares
+    // the same Issuer as this factory's default, network-free one.
+    internal const string InternalBaseUrl = "http://keycloak-internal.test";
     public const string PublicBaseUrl = "http://localhost.invalid:8081";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -85,7 +88,21 @@ public sealed class GatewayTestFactory : WebApplicationFactory<Program>
                     [new Claim(ClaimTypes.Name, TestUsername), new Claim("preferred_username", TestUsername)],
                     CookieAuthenticationDefaults.AuthenticationScheme);
                 var properties = new AuthenticationProperties();
-                properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = TestAccessToken }]);
+                // expiresAt/refreshToken: optional, only set by
+                // TokenRefreshTests - every other test omits them, so
+                // TokenRefreshNeeded.Check (no expires_at token present)
+                // stays false and OnValidatePrincipal is a no-op for them,
+                // same as before this endpoint grew these query params.
+                var tokens = new List<AuthenticationToken> { new() { Name = "access_token", Value = TestAccessToken } };
+                if (context.Request.Query.TryGetValue("expiresAt", out var expiresAt))
+                {
+                    tokens.Add(new AuthenticationToken { Name = "expires_at", Value = expiresAt.ToString() });
+                }
+                if (context.Request.Query.TryGetValue("refreshToken", out var refreshToken))
+                {
+                    tokens.Add(new AuthenticationToken { Name = "refresh_token", Value = refreshToken.ToString() });
+                }
+                properties.StoreTokens(tokens);
                 await context.SignInAsync(
                     CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity), properties);
             }));
