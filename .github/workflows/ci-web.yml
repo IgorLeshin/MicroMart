@@ -35,6 +35,8 @@ jobs:
 
       - run: npm run format:check
 
-      - run: npm run test
+      # Fails the build if coverage drops below the CLAUDE.md/NFR-TST-01
+      # threshold (80%), enforced by vitest's own coverage.thresholds config.
+      - run: npm run test:coverage
 
       - run: npm run build

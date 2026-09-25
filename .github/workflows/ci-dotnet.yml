@@ -37,4 +37,24 @@ jobs:
 
       # Catalog.Infrastructure.Tests uses Testcontainers.PostgreSql (needs
       # Docker, available by default on GitHub-hosted ubuntu runners).
-      - run: dotnet test MicroMart.slnx --configuration Release --no-build
+      - run: >
+          dotnet test MicroMart.slnx --configuration Release --no-build
+          --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+      - run: dotnet tool install --global dotnet-reportgenerator-globaltool
+
+      # Global tools install to ~/.dotnet/tools, not on PATH by default.
+      - run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Merge coverage reports
+        run: >
+          reportgenerator -reports:"./coverage/**/coverage.cobertura.xml"
+          -targetdir:"./coverage/report" -reporttypes:"TextSummary"
+
+      # CLAUDE.md / NFR-TST-01: coverage must not drop below 80%.
+      - name: Enforce coverage threshold (NFR-TST-01)
+        run: |
+          LINE_COVERAGE=$(grep -oP 'Line coverage: \K[0-9.]+' ./coverage/report/Summary.txt)
+          echo "Line coverage: ${LINE_COVERAGE}%"
+          awk -v cov="$LINE_COVERAGE" 'BEGIN { exit (cov < 80) }' \
+            || { echo "Coverage ${LINE_COVERAGE}% is below the 80% threshold"; exit 1; }

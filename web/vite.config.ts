@@ -51,5 +51,18 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    coverage: {
+      provider: 'v8',
+      // main.tsx (bootstrap) and the generated OpenAPI client aren't
+      // meaningfully unit-testable; src/test/** is test infrastructure,
+      // not application code (CLAUDE.md's 80% threshold, NFR-TST-01).
+      exclude: ['src/main.tsx', 'src/shared/api/catalog.d.ts', 'src/test/**'],
+      thresholds: {
+        lines: 80,
+        statements: 80,
+        functions: 80,
+        branches: 80,
+      },
+    },
   },
 });

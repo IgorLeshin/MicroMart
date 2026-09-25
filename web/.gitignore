@@ -17,6 +17,12 @@ dist-ssr
 /test-results/
 /blob-report/
 
+# Vitest coverage report (npm run test:coverage) - generated, not
+# hand-formatted; root .gitignore already excludes it from git, but
+# Prettier's own ignore-file auto-detection needs it declared here too
+# (same class of gap PR-0034 found for catalog.d.ts).
+/coverage/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
