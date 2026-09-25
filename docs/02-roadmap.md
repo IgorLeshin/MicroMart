@@ -32,7 +32,7 @@
 | 1 | Структура сервиса и .NET-стек | [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md) | minimal API, слои, EF Core, без MediatR/AutoMapper — **принято** |
 | 1 | Стек фронтенда | [ADR-0018](adr/0018-frontend-stack.md) | Vite + React + TS, TanStack Query, клиент из OpenAPI — **принято** |
 | 2 | Вход SPA и вызовы между сервисами | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) | BFF в Gateway — **принято** |
-| 3 | Брокер сообщений | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, один брокер) |
+| 3 | Брокер сообщений | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, один брокер) — **принято** |
 | 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка |
 | 4 | Бэкенд телеметрии локально | новый ADR | Aspire Dashboard |
 | 5 | Helm или Kustomize | новый ADR | решить по итогам |
