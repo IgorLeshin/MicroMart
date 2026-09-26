@@ -1,0 +1,257 @@
+openapi: 3.1.0
+info:
+  title: MicroMart Order API
+  version: "1"
+  description: >
+    Order placement and history (FR-ORD-01/03). An order is a snapshot: at
+    checkout, Order reads the caller's basket (Basket API, JWT propagated -
+    ADR-0014) and looks up current names/prices for its items (Catalog
+    batchGetProducts, Client Credentials - ADR-0014), copies them into the
+    order, then clears the basket (FR-BSK-04). Nothing here re-reads Catalog
+    or Basket afterwards (ADR-0013) - a later price or catalog change never
+    touches an existing order. Placing an order publishes `order.created`
+    (docs/api/events/asyncapi.yaml) via transactional outbox (NFR-ARC-03);
+    Inventory decrements stock from that event, not from this API.
+
+servers:
+  - url: /api/v1
+    description: Reached through the Gateway (ADR-0004); Order is never exposed directly (NFR-ARC-02).
+
+security:
+  - bearerAuth: []
+
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Place an order from the caller's current basket (FR-ORD-01)
+      description: >
+        No request body - the basket is the input. Fails with 422 if the
+        basket is empty; does not check stock (FR-INV-04 is fire-and-forget
+        until reservations arrive in phase 6), so this only fails on business
+        rules Order itself owns.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: >
+            Order created. A retry with the same Idempotency-Key returns this
+            same body again (same status, same order) instead of creating a
+            second order (FR-ORD-04).
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: Business rule violation (e.g. empty basket).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+
+    get:
+      operationId: listOrders
+      summary: The caller's order history, newest first (FR-ORD-03)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Page of the caller's own orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /orders/{id}:
+    get:
+      operationId: getOrderById
+      summary: A single order (FR-ORD-03)
+      description: >
+        An id that belongs to another user 404s, same as an id that does not
+        exist at all (FR-IDN-03) - this never confirms that someone else's
+        order id is valid.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The Gateway attaches this (ADR-0014); Order validates it itself too
+        (defense in depth, same ADR) and reads the caller's id from the
+        token's `sub` claim - the only way an order is ever addressed for
+        createOrder/listOrders, and the ownership check for getOrderById.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        UUID chosen by the caller. Order stores the key with its result for
+        24h (06-api-and-event-conventions.md); a repeat within that window
+        returns the stored result instead of placing a second order
+        (FR-ORD-04).
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    Money:
+      type: object
+      description: Amount as a string to avoid floating-point rounding (06-api-and-event-conventions.md).
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          example: "12.50"
+        currency:
+          type: string
+          example: EUR
+
+    OrderStatus:
+      type: string
+      description: >
+        Full lifecycle is Created -> Confirmed -> Paid -> Completed, with
+        Cancelled possible before Completed (FR-ORD-02); only Created and
+        Cancelled exist before phase 6, and nothing in this API can produce
+        Cancelled yet.
+      enum: [Created, Confirmed, Paid, Completed, Cancelled]
+
+    OrderItem:
+      type: object
+      description: Snapshot taken at checkout (ADR-0013) - never updated after creation.
+      required: [productId, productName, quantity, unitPrice]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        unitPrice:
+          $ref: "#/components/schemas/Money"
+
+    Order:
+      type: object
+      required: [id, userId, status, items, totalAmount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        totalAmount:
+          $ref: "#/components/schemas/Money"
+        createdAt:
+          type: string
+          format: date-time
+
+    OrderPage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457, plus our `code` and `traceId` fields.
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          example: order.basket.empty
+        traceId:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Validation error (e.g. missing/malformed Idempotency-Key).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"

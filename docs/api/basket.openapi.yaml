@@ -6,9 +6,11 @@ info:
     Customer's basket (FR-BSK-01/02). Bound to the authenticated caller (JWT
     `sub` claim), not a basket ID - there is no way to address anyone else's
     basket, which is how "you can't read someone else's basket" (phase 2 exit
-    criterion) is enforced structurally, not just by a check. Items are bare
-    productId/quantity references (ADR-0013) - price/name enrichment from
-    Catalog (FR-BSK-03/05, FR-CAT-06) is phase 3.
+    criterion) is enforced structurally, not just by a check. Basket itself
+    stores bare productId/quantity references (ADR-0013); every response
+    enriches them with a fresh Catalog lookup (batchGetProducts,
+    catalog.openapi.yaml) so the caller always sees current name/price/
+    availability (FR-BSK-03/05) - the enrichment is not persisted here.
 
 servers:
   - url: /api/v1
@@ -30,6 +32,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Basket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      operationId: clearBasket
+      summary: Empty the basket (FR-BSK-04)
+      description: >
+        Called by Order right after it has taken its snapshot at checkout
+        (ADR-0013) - the basket's job ends there, it does not track what
+        became of it. Idempotent: clearing an already-empty basket still
+        returns 204.
+      responses:
+        "204":
+          description: Basket is now empty.
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -120,9 +135,27 @@ components:
         token's `sub` claim - the only way a basket is ever addressed.
 
   schemas:
+    Money:
+      type: object
+      description: Amount as a string to avoid floating-point rounding (06-api-and-event-conventions.md).
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          example: "12.50"
+        currency:
+          type: string
+          example: EUR
+
     BasketItem:
       type: object
-      required: [productId, quantity]
+      description: >
+        productId/quantity are what Basket actually stores; the rest is a
+        live Catalog lookup attached on every response (FR-BSK-03/05), not
+        stored state - compare productName/unitPrice/isAvailable across two
+        reads of the same basket to detect "price changed" or "no longer
+        available", there is no server-side flag for that.
+      required: [productId, quantity, isAvailable]
       properties:
         productId:
           type: string
@@ -131,6 +164,16 @@ components:
           type: integer
           minimum: 1
           maximum: 100
+        productName:
+          type: string
+          description: Absent when isAvailable=false and the product could not be found at all.
+        unitPrice:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Current Catalog price, absent when isAvailable=false.
+        isAvailable:
+          type: boolean
+          description: False when Catalog reports the product hidden, or does not report it at all (FR-BSK-05).
 
     Basket:
       type: object

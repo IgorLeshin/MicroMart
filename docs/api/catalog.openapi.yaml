@@ -189,6 +189,42 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /products/batch:
+    post:
+      operationId: batchGetProducts
+      summary: Bulk lookup of products by ID, for Basket/Order price and availability checks (FR-CAT-06)
+      description: >
+        Returns a summary for every ID that exists, regardless of isVisible -
+        unlike listProducts, this is not the public browsing surface, so a
+        hidden product is still reported (with isVisible=false) rather than
+        silently dropped. That is how a caller can tell "price changed" apart
+        from "product is gone" (FR-BSK-05). Unknown IDs are omitted from the
+        response, not reported as an error (ADR-0013: a dangling productId in
+        another service is an accepted compromise). Called by Basket and
+        Order with a Client Credentials token, not the end user's token
+        (ADR-0014: reading the catalog is not a user-specific action).
+      security:
+        - bearerAuth: [service]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchGetProductsInput"
+      responses:
+        "200":
+          description: Summaries for the IDs that exist (a subset of the request, in any order).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /categories:
     get:
       operationId: listCategories
@@ -213,6 +249,8 @@ components:
         The Gateway attaches this (ADR-0014); Catalog validates it itself too
         (defense in depth, same ADR) rather than trusting the Gateway alone.
         The admin role comes from the token's realm_access.roles claim.
+        batchGetProducts accepts a Client Credentials token instead of an
+        admin/user one (ADR-0014) - any valid token is enough, no role check.
 
   schemas:
     Money:
@@ -277,6 +315,34 @@ components:
         categoryId:
           type: string
           format: uuid
+
+    ProductSummary:
+      type: object
+      description: batchGetProducts result row - just what Basket/Order need to price and validate an item, not the full Product.
+      required: [id, name, price, isVisible]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price:
+          $ref: "#/components/schemas/Money"
+        isVisible:
+          type: boolean
+          description: False means "no longer available" to the caller (FR-BSK-05), same flag as Product.isVisible.
+
+    BatchGetProductsInput:
+      type: object
+      required: [productIds]
+      properties:
+        productIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
 
     ProductPage:
       type: object

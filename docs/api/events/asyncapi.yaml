@@ -1,0 +1,61 @@
+asyncapi: 3.0.0
+info:
+  title: MicroMart Events
+  version: "1"
+  description: >
+    Domain events on Kafka (ADR-0007, KRaft, one broker). Envelope and naming
+    rules: ../../06-api-and-event-conventions.md. Every publisher uses a
+    transactional outbox (NFR-ARC-03); every consumer is idempotent on
+    eventId (NFR-ARC-04) - at-least-once delivery, duplicates are expected.
+
+servers:
+  kafka:
+    host: kafka:9092
+    protocol: kafka
+    description: Single-broker KRaft Kafka from docker-compose - not exposed outside the compose network.
+
+channels:
+  ordersOrderV1:
+    address: orders.order.v1
+    description: >
+      One event type today. Partition key is orderId (data.orderId), so all
+      events for one order stay in order. Dead letters after 5 failed
+      attempts go to orders.order.v1.dlq (not modeled here - it carries the
+      same message, DLQ handling is monitored in phase 4, not consumed by
+      any service in phase 3).
+    messages:
+      orderCreated:
+        $ref: "#/components/messages/orderCreated"
+
+operations:
+  publishOrderCreated:
+    action: send
+    channel:
+      $ref: "#/channels/ordersOrderV1"
+    summary: order-service publishes this right after createOrder commits (FR-ORD-01).
+    messages:
+      - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
+
+  consumeOrderCreatedInInventory:
+    action: receive
+    channel:
+      $ref: "#/channels/ordersOrderV1"
+    summary: inventory-service decrements stock per item (FR-INV-04); a duplicate delivery of the same eventId is a no-op.
+    messages:
+      - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
+
+components:
+  messages:
+    orderCreated:
+      name: order.created
+      title: Order created
+      summary: An order was placed (FR-ORD-01) - a fact, cannot be un-published.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/order.created.v1.json"
+      headers:
+        type: object
+        description: traceparent (W3C Trace Context) travels as a Kafka message header, not in the payload (06-api-and-event-conventions.md).
+        properties:
+          traceparent:
+            type: string

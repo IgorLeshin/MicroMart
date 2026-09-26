@@ -1,0 +1,160 @@
+openapi: 3.1.0
+info:
+  title: MicroMart Inventory API
+  version: "1"
+  description: >
+    Stock levels by productId (FR-INV-01). Admin-only: there is no customer-
+    facing read here yet, and no dependency on Catalog (ADR-0013) - a
+    productId that Catalog does not know about is accepted, not validated.
+    Stock is also decremented by consuming the `order.created` event
+    (docs/api/events/asyncapi.yaml, FR-INV-04); that path is not part of this
+    HTTP API. Reservations (FR-INV-02/03) and the stock check blocking order
+    confirmation are phase 6 - until then a shortage is only logged.
+
+servers:
+  - url: /api/v1
+    description: Reached through the Gateway (ADR-0004); Inventory is never exposed directly (NFR-ARC-02).
+
+security:
+  - bearerAuth: [admin]
+
+paths:
+  /stock/{productId}:
+    get:
+      operationId: getStock
+      summary: Current stock level for a product (supports admin tooling for FR-INV-01)
+      description: 404 until an admin has set a level for this productId at least once - there is no implicit zero.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Stock level.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stock"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: setStock
+      summary: Set the absolute stock level for a product (FR-INV-01)
+      description: >
+        Upsert - the first call for a productId creates its stock record.
+        This sets an absolute quantity, it does not add to what is there;
+        the `order.created` consumer (FR-INV-04) is the only thing that
+        decrements relative to the current value.
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockInput"
+      responses:
+        "200":
+          description: Stock level after the update.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The Gateway attaches this (ADR-0014); Inventory validates it itself
+        too (defense in depth, same ADR). The admin role comes from the
+        token's realm_access.roles claim.
+
+  schemas:
+    Stock:
+      type: object
+      required: [productId, quantity, updatedAt]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type: string
+          format: date-time
+
+    StockInput:
+      type: object
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 0
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457, plus our `code` and `traceId` fields.
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          example: inventory.stock.not_found
+        traceId:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Validation error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Valid token, but missing the admin role.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
