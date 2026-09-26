@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Testing (ADR-0017): xUnit + Shouldly + NSubstitute, not FluentAssertions 8+/Moq. -->
+    <!-- ADR-0016: Confluent.Kafka + a thin wrapper, no MassTransit (v9 is commercial). -->
+    <PackageVersion Include="Confluent.Kafka" Version="2.6.1" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageVersion Include="FluentValidation" Version="12.1.1" />

@@ -10,6 +10,7 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.ToTable("outbox_messages");
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Type).HasMaxLength(200).IsRequired();
+        builder.Property(m => m.Key).HasMaxLength(200).IsRequired();
         builder.Property(m => m.Payload).IsRequired();
         builder.Property(m => m.OccurredAt).IsRequired();
 

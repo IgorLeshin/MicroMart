@@ -17,10 +17,12 @@ public abstract class PostgresIntegrationTestBase : IAsyncLifetime
 
     public async Task DisposeAsync() => await _postgres.DisposeAsync();
 
+    protected string ConnectionString => _postgres.GetConnectionString();
+
     protected OrderDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<OrderDbContext>()
-            .UseNpgsql(_postgres.GetConnectionString())
+            .UseNpgsql(ConnectionString)
             .UseSnakeCaseNamingConvention()
             .Options;
 

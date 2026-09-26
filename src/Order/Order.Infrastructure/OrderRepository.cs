@@ -7,20 +7,15 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
 {
     // One SaveChangesAsync call, one transaction (NFR-ARC-03): the order and
     // its outbox row either both commit or neither does.
-    public async Task AddAsync(
-        CustomerOrder order,
-        Guid outboxMessageId,
-        string outboxMessageType,
-        string outboxMessagePayload,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
+    public async Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken)
     {
         context.Orders.Add(order);
         context.OutboxMessages.Add(new OutboxMessage
         {
-            Id = outboxMessageId,
-            Type = outboxMessageType,
-            Payload = outboxMessagePayload,
+            Id = pendingEvent.Id,
+            Type = pendingEvent.Type,
+            Key = pendingEvent.Key,
+            Payload = pendingEvent.Payload,
             OccurredAt = now,
         });
 

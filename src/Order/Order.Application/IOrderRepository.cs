@@ -8,14 +8,6 @@ public interface IOrderRepository
     // this port only promises atomicity between "the order exists" and "the
     // event to publish it is durably queued"; it does not know or construct
     // event envelopes itself, that is the caller's job (a future
-    // create-order handler). outboxMessageId is the caller's choice, not
-    // generated here, so it can match the eventId inside outboxMessagePayload
-    // for correlation.
-    Task AddAsync(
-        CustomerOrder order,
-        Guid outboxMessageId,
-        string outboxMessageType,
-        string outboxMessagePayload,
-        DateTimeOffset now,
-        CancellationToken cancellationToken);
+    // create-order handler).
+    Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken);
 }

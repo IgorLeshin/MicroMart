@@ -1,3 +1,4 @@
+using Order.Application;
 using Order.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,7 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(order, Guid.CreateVersion7(), "order.created", "{}", Now, CancellationToken.None);
+        await repository.AddAsync(order, MakePendingEvent(order.Id), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         var persisted = await verifyContext.Orders.SingleAsync(o => o.UserId == userId);
@@ -30,12 +31,12 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
     [Fact]
     public async Task AddAsync_WritesTheOutboxMessageInTheSameTransaction()
     {
-        var outboxId = Guid.CreateVersion7();
         var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", order.Id.ToString(), """{"eventId":"test"}""");
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(order, outboxId, "order.created", """{"eventId":"test"}""", Now, CancellationToken.None);
+        await repository.AddAsync(order, pendingEvent, Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         // No aliases needed: this context has UseSnakeCaseNamingConvention(),
@@ -44,9 +45,10 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
         // processed_at) - an alias here just fights that translation instead
         // of matching it, and 42703s.
         var row = await verifyContext.Database
-            .SqlQuery<OutboxRow>($"SELECT type, payload, processed_at FROM outbox_messages WHERE id = {outboxId}")
+            .SqlQuery<OutboxRow>($"SELECT type, key, payload, processed_at FROM outbox_messages WHERE id = {pendingEvent.Id}")
             .SingleAsync();
         row.Type.ShouldBe("order.created");
+        row.Key.ShouldBe(order.Id.ToString());
         row.Payload.ShouldBe("""{"eventId":"test"}""");
         row.ProcessedAt.ShouldBeNull();
     }
@@ -64,18 +66,21 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(firstOrder, sharedOutboxId, "order.created", "{}", Now, CancellationToken.None);
+        await repository.AddAsync(firstOrder, MakePendingEvent(firstOrder.Id, sharedOutboxId), Now, CancellationToken.None);
 
         var secondOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
         await using var secondContext = CreateContext();
         var secondRepository = new OrderRepository(secondContext);
 
         await Should.ThrowAsync<DbUpdateException>(() =>
-            secondRepository.AddAsync(secondOrder, sharedOutboxId, "order.created", "{}", Now, CancellationToken.None));
+            secondRepository.AddAsync(secondOrder, MakePendingEvent(secondOrder.Id, sharedOutboxId), Now, CancellationToken.None));
 
         await using var verifyContext = CreateContext();
         (await verifyContext.Orders.AnyAsync(o => o.Id == secondOrder.Id)).ShouldBeFalse();
     }
 
-    private sealed record OutboxRow(string Type, string Payload, DateTimeOffset? ProcessedAt);
+    private static PendingEvent MakePendingEvent(Guid orderId, Guid? id = null) =>
+        new(id ?? Guid.CreateVersion7(), "order.created", orderId.ToString(), "{}");
+
+    private sealed record OutboxRow(string Type, string Key, string Payload, DateTimeOffset? ProcessedAt);
 }

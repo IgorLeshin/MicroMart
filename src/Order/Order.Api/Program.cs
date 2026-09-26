@@ -6,18 +6,28 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Order")
     ?? throw new InvalidOperationException("ConnectionStrings:Order is not configured.");
 
-builder.Services.AddOrderInfrastructure(connectionString);
-
-var app = builder.Build();
-
 // One-off job (NFR-OPS-04), same pattern as Catalog.Api/Basket.Api -
 // migrations are a separate, deliberate step, not a side effect of starting.
+// Checked before requiring Kafka config below: a migration touches only the
+// database, so the migrator container never needs a broker configured.
 if (args.Contains("--migrate"))
 {
-    using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<OrderDbContext>().Database.MigrateAsync();
+    var migrationOptions = new DbContextOptionsBuilder<OrderDbContext>()
+        .UseNpgsql(connectionString)
+        .UseSnakeCaseNamingConvention()
+        .Options;
+    await using var migrationContext = new OrderDbContext(migrationOptions);
+    await migrationContext.Database.MigrateAsync();
     return;
 }
+
+var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
+    ?? throw new InvalidOperationException("Kafka:BootstrapServers is not configured.");
+
+builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers);
+builder.Services.AddSingleton(TimeProvider.System);
+
+var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
