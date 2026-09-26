@@ -25,4 +25,12 @@
     <Project Path="src/Basket/Basket.Infrastructure.Tests/Basket.Infrastructure.Tests.csproj" />
     <Project Path="src/Basket/Basket.Infrastructure/Basket.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Order/">
+    <Project Path="src/Order/Order.Api/Order.Api.csproj" />
+    <Project Path="src/Order/Order.Application/Order.Application.csproj" />
+    <Project Path="src/Order/Order.ArchitectureTests/Order.ArchitectureTests.csproj" />
+    <Project Path="src/Order/Order.Domain.Tests/Order.Domain.Tests.csproj" />
+    <Project Path="src/Order/Order.Domain/Order.Domain.csproj" />
+    <Project Path="src/Order/Order.Infrastructure/Order.Infrastructure.csproj" />
+  </Folder>
 </Solution>
