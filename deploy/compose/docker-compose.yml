@@ -196,6 +196,51 @@ services:
       keycloak:
         condition: service_healthy
 
+  # KRaft mode, one broker (ADR-0007) - no ZooKeeper. Two listeners: PLAINTEXT
+  # for other containers (order-api/inventory-api, phase 3) via the "kafka"
+  # hostname, PLAINTEXT_HOST for tools running on the host machine (kcat,
+  # Offset Explorer) via localhost - a container hostname would not resolve
+  # there. KAFKA_HEAP_OPTS caps the JVM well below the image's default, since
+  # ADR-0007 already flags Kafka's memory footprint as the main local cost.
+  kafka:
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      # CONTROLLER must be listed here too, even though no client ever uses
+      # it - apache/kafka's docker entrypoint auto-fills any listener from
+      # KAFKA_LISTENERS that is missing here using its 0.0.0.0 bind address,
+      # which then fails startup validation ("nonroutable meta-address").
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092,CONTROLLER://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # dev-only (NFR-SEC-05 spirit, not a secret): fixed so the persisted
+      # kafka-data volume keeps matching this cluster's formatted storage
+      # across restarts, instead of a fresh random ID clashing with old data.
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_HEAP_OPTS: -Xmx512M -Xms512M
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    ports:
+      # Host-reachable for local inspection tools (kcat, Offset Explorer) -
+      # educational value of seeing the topic directly (see 02-roadmap.md's
+      # "Цель — обучение"). order-api/inventory-api never use this port, only
+      # the internal "kafka:9092" listener (NFR-ARC-02 is about MicroMart's
+      # own services, not this kind of dev tooling port).
+      - "29092:29092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      start_period: 30s
+      retries: 15
+
   gateway:
     build:
       context: ../..
@@ -250,6 +295,7 @@ volumes:
   catalog-db-data:
   basket-db-data:
   keycloak-db-data:
+  kafka-data:
 
 # Fixed subnet (Compose's own auto-generated default network has no
 # guaranteed, stable CIDR) so Gateway's ForwardedHeadersOptions.KnownNetworks
