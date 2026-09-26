@@ -1,0 +1,81 @@
+using Order.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Order.Infrastructure.Tests;
+
+public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
+{
+    private static readonly DateTimeOffset Now = new(2026, 9, 26, 12, 0, 0, TimeSpan.Zero);
+
+    private static OrderItem MakeItem() =>
+        new(Guid.CreateVersion7(), "Widget", 2, Money.Create(10m, "EUR"));
+
+    [Fact]
+    public async Task AddAsync_PersistsOrderWithItemsAndTotal()
+    {
+        var userId = Guid.CreateVersion7();
+        var order = CustomerOrder.Create(userId, [MakeItem()], Now);
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(order, Guid.CreateVersion7(), "order.created", "{}", Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var persisted = await verifyContext.Orders.SingleAsync(o => o.UserId == userId);
+        persisted.Items.ShouldHaveSingleItem();
+        persisted.TotalAmount.Amount.ShouldBe(20m);
+        persisted.Status.ShouldBe(OrderStatus.Created);
+    }
+
+    [Fact]
+    public async Task AddAsync_WritesTheOutboxMessageInTheSameTransaction()
+    {
+        var outboxId = Guid.CreateVersion7();
+        var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(order, outboxId, "order.created", """{"eventId":"test"}""", Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        // No aliases needed: this context has UseSnakeCaseNamingConvention(),
+        // which SqlQuery<T> also applies to OutboxRow's property names when
+        // generating its own wrapper query (Type -> type, ProcessedAt ->
+        // processed_at) - an alias here just fights that translation instead
+        // of matching it, and 42703s.
+        var row = await verifyContext.Database
+            .SqlQuery<OutboxRow>($"SELECT type, payload, processed_at FROM outbox_messages WHERE id = {outboxId}")
+            .SingleAsync();
+        row.Type.ShouldBe("order.created");
+        row.Payload.ShouldBe("""{"eventId":"test"}""");
+        row.ProcessedAt.ShouldBeNull();
+    }
+
+    // Proves the atomicity NFR-ARC-03 actually depends on: a second, otherwise
+    // perfectly valid order fails to persist because its outbox row collides
+    // (same id) with one already written - and since both inserts are one
+    // SaveChangesAsync call, the order insert is rolled back too, not left
+    // half-committed.
+    [Fact]
+    public async Task AddAsync_WhenTheOutboxInsertFails_RollsBackTheOrderToo()
+    {
+        var sharedOutboxId = Guid.CreateVersion7();
+        var firstOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(firstOrder, sharedOutboxId, "order.created", "{}", Now, CancellationToken.None);
+
+        var secondOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+        await using var secondContext = CreateContext();
+        var secondRepository = new OrderRepository(secondContext);
+
+        await Should.ThrowAsync<DbUpdateException>(() =>
+            secondRepository.AddAsync(secondOrder, sharedOutboxId, "order.created", "{}", Now, CancellationToken.None));
+
+        await using var verifyContext = CreateContext();
+        (await verifyContext.Orders.AnyAsync(o => o.Id == secondOrder.Id)).ShouldBeFalse();
+    }
+
+    private sealed record OutboxRow(string Type, string Payload, DateTimeOffset? ProcessedAt);
+}
