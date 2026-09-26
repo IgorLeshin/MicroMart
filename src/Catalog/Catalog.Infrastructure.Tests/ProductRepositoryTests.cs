@@ -225,4 +225,28 @@ public sealed class ProductRepositoryTests : PostgresIntegrationTestBase
 
         result.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task GetByIdsAsync_ReturnsOnlyTheMatchingProductsIncludingHiddenOnes_AndIgnoresUnknownIds()
+    {
+        var category = Category.Create("Mugs");
+        var visible = Product.Create("Mug", "d", Money.Create(5m, "EUR"), "https://example.test/a.png", category.Id);
+        var hidden = Product.Create("Old Mug", "d", Money.Create(3m, "EUR"), "https://example.test/b.png", category.Id);
+        hidden.Hide();
+
+        await using var context = CreateContext();
+        context.Categories.Add(category);
+        context.Products.AddRange(visible, hidden);
+        await context.SaveChangesAsync();
+
+        var repository = new ProductRepository(context);
+        var result = await repository.GetByIdsAsync([visible.Id, hidden.Id, Guid.CreateVersion7()], CancellationToken.None);
+
+        result.Count.ShouldBe(2);
+        result.ShouldContain(p => p.Id == visible.Id);
+        // FR-BSK-05: hidden products still come back (with IsVisible=false),
+        // unlike ListAsync's public listing - the caller needs to know it
+        // exists but is no longer available, not have it silently vanish.
+        result.ShouldContain(p => p.Id == hidden.Id && !p.IsVisible);
+    }
 }

@@ -53,6 +53,9 @@ public sealed class ProductRepository(CatalogDbContext context) : IProductReposi
     public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         context.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Product>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await context.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(cancellationToken);
+
     public Task<bool> HideAsync(Guid id, CancellationToken cancellationToken) =>
         SetVisibilityAsync(id, visible: false, cancellationToken);
 

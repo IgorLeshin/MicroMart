@@ -13,6 +13,7 @@ public static class ProductEndpoints
 
         group.MapGet("/", ListProducts);
         group.MapPost("/", CreateProduct).RequireAuthorization(AdminAuthorization.PolicyName);
+        group.MapPost("/batch", BatchGetProducts).RequireAuthorization();
         group.MapGet("/{id:guid}", GetProductById);
         group.MapPut("/{id:guid}", UpdateProduct).RequireAuthorization(AdminAuthorization.PolicyName);
         group.MapPost("/{id:guid}/hide", HideProduct).RequireAuthorization(AdminAuthorization.PolicyName);
@@ -74,6 +75,29 @@ public static class ProductEndpoints
 
         var result = await handler.HandleAsync(query, cancellationToken);
         return Results.Ok(result.ToDto());
+    }
+
+    // FR-CAT-06: security is "any valid token" (RequireAuthorization() above,
+    // no admin policy) - Basket/Order call this with a Client Credentials
+    // token (ADR-0014), not a user's. request is nullable/ProductIds is
+    // nullable for the same reason ProductInputDto's price is checked
+    // explicitly elsewhere in this file: a missing/null JSON field binds to
+    // null at runtime regardless of the declared non-nullable record shape.
+    private static async Task<IResult> BatchGetProducts(
+        BatchGetProductsRequestDto? request,
+        BatchGetProductsHandler handler,
+        IValidator<BatchGetProductsQuery> validator,
+        CancellationToken cancellationToken)
+    {
+        var query = new BatchGetProductsQuery(request?.ProductIds ?? []);
+        var validationResult = await validator.ValidateAsync(query, cancellationToken);
+        if (!validationResult.IsValid)
+        {
+            return Results.ValidationProblem(validationResult.ToDictionary());
+        }
+
+        var products = await handler.HandleAsync(query, cancellationToken);
+        return Results.Ok(products.Select(p => p.ToSummaryDto()).ToList());
     }
 
     private static async Task<IResult> GetProductById(

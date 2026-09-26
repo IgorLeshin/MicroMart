@@ -71,6 +71,52 @@ public sealed class CatalogEndpointsTests(CatalogApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task BatchGetProducts_WithoutToken_ReturnsUnauthorized()
+    {
+        using var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/v1/products/batch", new { productIds = Array.Empty<Guid>() });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task BatchGetProducts_WithAnyAuthenticatedToken_ReturnsMatchesIncludingHidden_AndOmitsUnknownIds()
+    {
+        var category = await SeedAsync(c => Category.Create("Endpoint Mugs " + Guid.CreateVersion7()));
+        var visibleId = await SeedProductAsync("Mug", 9.99m, category.Id);
+        var hiddenId = await SeedProductAsync("Old Mug", 3.50m, category.Id);
+        using (var adminClient = factory.CreateClient())
+        {
+            adminClient.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("admin1", "admin"));
+            await adminClient.PostAsync($"/api/v1/products/{hiddenId}/hide", content: null);
+        }
+
+        using var client = factory.CreateClient();
+        // A customer token, not admin: FR-CAT-06's batch lookup only needs
+        // "some valid token" (Client Credentials in production - ADR-0014),
+        // not the admin role that hide/show require.
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/products/batch", new { productIds = new[] { visibleId, hiddenId, Guid.CreateVersion7() } });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var summaries = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        summaries.GetArrayLength().ShouldBe(2);
+        summaries.EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == hiddenId).GetProperty("isVisible").GetBoolean().ShouldBeFalse();
+        summaries.EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == visibleId).GetProperty("isVisible").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task BatchGetProducts_WithNoProductIds_ReturnsValidationProblem()
+    {
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestJwt.CreateAccessToken("customer1", "customer"));
+        var response = await client.PostAsJsonAsync("/api/v1/products/batch", new { productIds = Array.Empty<Guid>() });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task GetProductById_WithUnknownId_ReturnsNotFoundProblemWithCode()
     {
         using var client = factory.CreateClient();

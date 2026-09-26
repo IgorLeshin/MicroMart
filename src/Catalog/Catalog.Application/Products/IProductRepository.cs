@@ -10,6 +10,12 @@ public interface IProductRepository
 
     Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    // Unlike ListAsync, deliberately not filtered to IsVisible - Basket/Order
+    // need to know a product is hidden (FR-BSK-05), not have it silently
+    // dropped like the public listing does. IDs with no match are just
+    // absent from the result (ADR-0013), not an error.
+    Task<IReadOnlyList<Product>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     // Return false, not throw, when the id doesn't exist: "hide a product
     // that isn't there" is a 404 for the caller to render, not an
     // exceptional condition for the repository to signal via a throw.

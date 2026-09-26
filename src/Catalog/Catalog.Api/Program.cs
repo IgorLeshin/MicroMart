@@ -21,12 +21,14 @@ var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:Public
 builder.Services.AddCatalogInfrastructure(connectionString);
 builder.Services.AddScoped<ListProductsHandler>();
 builder.Services.AddScoped<GetProductByIdHandler>();
+builder.Services.AddScoped<BatchGetProductsHandler>();
 builder.Services.AddScoped<ListCategoriesHandler>();
 builder.Services.AddScoped<HideProductHandler>();
 builder.Services.AddScoped<ShowProductHandler>();
 builder.Services.AddScoped<CreateProductHandler>();
 builder.Services.AddScoped<EditProductHandler>();
 builder.Services.AddScoped<IValidator<ListProductsQuery>, ListProductsQueryValidator>();
+builder.Services.AddScoped<IValidator<BatchGetProductsQuery>, BatchGetProductsQueryValidator>();
 builder.Services.AddScoped<IValidator<CreateProductCommand>, CreateProductCommandValidator>();
 builder.Services.AddScoped<IValidator<EditProductCommand>, EditProductCommandValidator>();
 
