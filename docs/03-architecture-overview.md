@@ -83,8 +83,7 @@ flowchart TB
 
 | Вопрос | Где |
 |--------|-----|
-| Kafka-клиент и библиотека саги | [ADR-0016](adr/0016-kafka-client-library.md) |
 | Бюджет Azure и Visual Studio subscription | [05-cost-policy.md](05-cost-policy.md#открытые-вопросы-закрываем-до-фазы-7) |
 | Helm или Kustomize; бэкенд телеметрии | ADR будут созданы перед фазами 5 и 4 |
 
-ADR-0009 (CI/CD), ADR-0015 (Compose), ADR-0014 (вход SPA) и ADR-0007 (Kafka как брокер) приняты и здесь больше не перечисляются — см. их статус `Accepted` в самих файлах.
+ADR-0009 (CI/CD), ADR-0015 (Compose), ADR-0014 (вход SPA), ADR-0007 (Kafka как брокер) и ADR-0016 (клиентская библиотека Kafka) приняты и здесь больше не перечисляются — см. их статус `Accepted` в самих файлах.
