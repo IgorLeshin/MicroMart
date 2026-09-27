@@ -423,9 +423,18 @@ services:
     # Docker's own bridge gateway address, which is what an external caller
     # hitting gateway's published port directly appears to connect from
     # after port-publishing NAT, defeating the whole point.
+    #
+    # .254, not a low address like .10 - caught live: Docker's default
+    # bridge IPAM allocates sequentially from the low end of the subnet for
+    # every OTHER service here (none of which pin an address), so a low
+    # fixed address for web is a race against however many containers this
+    # stack has grown to by the time web starts - it reliably lost that race
+    # once Order/Inventory (phase 3) pushed the container count past .10,
+    # whichever service happened to land on it exactly. .254 sits far past
+    # any container count this stack is realistically going to reach.
     networks:
       default:
-        ipv4_address: 172.28.0.10
+        ipv4_address: 172.28.0.254
     depends_on:
       gateway:
         condition: service_healthy

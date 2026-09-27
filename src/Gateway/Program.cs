@@ -304,7 +304,7 @@ var app = builder.Build();
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor,
-    KnownProxies = { IPAddress.Parse("172.28.0.10") },
+    KnownProxies = { IPAddress.Parse("172.28.0.254") },
 });
 
 // First real middleware in the pipeline otherwise (NFR-SEC-03): rejects an
