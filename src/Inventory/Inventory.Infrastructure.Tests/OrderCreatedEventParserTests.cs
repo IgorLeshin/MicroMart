@@ -6,7 +6,9 @@ public class OrderCreatedEventParserTests
     // fields Inventory actually reads matter for this test, the rest of the
     // envelope (producer, correlationId, causationId, occurredAt) is present
     // for realism but ignored by the parser.
-    private const string Payload = """
+    // Internal, not private: OrderCreatedContractTests reuses this exact
+    // fixture to prove it is itself a contract-valid order.created message.
+    internal const string Payload = """
         {
           "eventId": "0192f0c8-0000-7000-8000-000000000001",
           "eventType": "order.created",
