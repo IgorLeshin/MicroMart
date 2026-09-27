@@ -26,6 +26,7 @@
     <Project Path="src/Basket/Basket.Infrastructure/Basket.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Order/">
+    <Project Path="src/Order/Order.Api.Tests/Order.Api.Tests.csproj" />
     <Project Path="src/Order/Order.Api/Order.Api.csproj" />
     <Project Path="src/Order/Order.Application/Order.Application.csproj" />
     <Project Path="src/Order/Order.ArchitectureTests/Order.ArchitectureTests.csproj" />

@@ -49,6 +49,27 @@ namespace Order.Infrastructure.Migrations
                     b.ToTable("orders", (string)null);
                 });
 
+            modelBuilder.Entity("Order.Infrastructure.IdempotencyRecord", b =>
+                {
+                    b.Property<Guid>("IdempotencyKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("IdempotencyKey")
+                        .HasName("pk_order_idempotency_keys");
+
+                    b.ToTable("order_idempotency_keys", (string)null);
+                });
+
             modelBuilder.Entity("Order.Infrastructure.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")

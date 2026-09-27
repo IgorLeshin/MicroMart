@@ -15,12 +15,34 @@ public static class ServiceCollectionExtensions
     private static readonly TimeSpan OutboxPollInterval = TimeSpan.FromSeconds(2);
 
     public static IServiceCollection AddOrderInfrastructure(
-        this IServiceCollection services, string connectionString, string kafkaBootstrapServers)
+        this IServiceCollection services,
+        string connectionString,
+        string kafkaBootstrapServers,
+        string basketBaseUrl,
+        CatalogClientOptions catalogClientOptions)
     {
         services.AddDbContext<OrderDbContext>(options =>
             options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+
+        // ADR-0014: JWT propagated per-call (the caller's own token), not a
+        // fixed service identity - no Client Credentials handler here.
+        services.AddHttpClient<IBasketClient, HttpBasketClient>(client => client.BaseAddress = new Uri(basketBaseUrl));
+
+        // ADR-0014: Order's own Client Credentials identity for Catalog -
+        // same shape as Basket.Infrastructure's client, not shared code.
+        services.AddHttpClient();
+        services.AddSingleton(provider => new ClientCredentialsTokenProvider(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(),
+            catalogClientOptions.TokenEndpoint,
+            catalogClientOptions.ClientId,
+            catalogClientOptions.ClientSecret,
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient<ClientCredentialsHandler>();
+        services.AddHttpClient<ICatalogClient, HttpCatalogClient>(client => client.BaseAddress = new Uri(catalogClientOptions.BaseUrl))
+            .AddHttpMessageHandler<ClientCredentialsHandler>();
 
         // One producer for the process lifetime (ADR-0016/Confluent.Kafka
         // guidance - the client is thread-safe and expensive to create per

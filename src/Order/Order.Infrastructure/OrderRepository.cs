@@ -1,5 +1,6 @@
 using Order.Application;
 using Order.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace Order.Infrastructure;
 
@@ -21,4 +22,7 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
 
         await context.SaveChangesAsync(cancellationToken);
     }
+
+    public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
 }

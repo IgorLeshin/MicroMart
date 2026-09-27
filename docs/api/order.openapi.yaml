@@ -27,9 +27,13 @@ paths:
       summary: Place an order from the caller's current basket (FR-ORD-01)
       description: >
         No request body - the basket is the input. Fails with 422 if the
-        basket is empty; does not check stock (FR-INV-04 is fire-and-forget
-        until reservations arrive in phase 6), so this only fails on business
-        rules Order itself owns.
+        basket is empty (`order.basket.empty`) or if Catalog no longer has
+        one of its products visible (`order.item.unavailable` - FR-BSK-05
+        already warns the customer about this before they get here, this is
+        the backend refusing rather than silently charging for fewer items
+        than the customer saw). Does not check stock (FR-INV-04 is
+        fire-and-forget until reservations arrive in phase 6), so this only
+        fails on business rules Order itself owns.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:

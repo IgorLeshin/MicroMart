@@ -1,5 +1,8 @@
-using Microsoft.EntityFrameworkCore;
+using Order.Api;
+using Order.Application;
 using Order.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,9 +26,54 @@ if (args.Contains("--migrate"))
 
 var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
     ?? throw new InvalidOperationException("Kafka:BootstrapServers is not configured.");
+var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
+var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
+    ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
+var basketBaseUrl = builder.Configuration["Services:Basket:BaseUrl"]
+    ?? throw new InvalidOperationException("Services:Basket:BaseUrl is not configured.");
 
-builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers);
+// ADR-0014: Order's own Client Credentials identity for Catalog - reading
+// prices/names isn't user-specific, even during one user's checkout
+// (ADR-0013). TokenEndpoint is Keycloak's standard path, not a separate
+// config key - one less thing to keep in sync with Authority.
+var catalogClientOptions = new CatalogClientOptions(
+    BaseUrl: builder.Configuration["Services:Catalog:BaseUrl"]
+        ?? throw new InvalidOperationException("Services:Catalog:BaseUrl is not configured."),
+    TokenEndpoint: $"{keycloakAuthority}/protocol/openid-connect/token",
+    ClientId: builder.Configuration["Services:Catalog:ClientId"]
+        ?? throw new InvalidOperationException("Services:Catalog:ClientId is not configured."),
+    ClientSecret: builder.Configuration["Services:Catalog:ClientSecret"]
+        ?? throw new InvalidOperationException("Services:Catalog:ClientSecret is not configured."));
+
+builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers, basketBaseUrl, catalogClientOptions);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<CreateOrderHandler>();
+
+// ADR-0014: defense in depth - Order validates the token itself rather than
+// trusting that Gateway already checked it, same reasoning as Catalog/Basket.
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Same reasoning as Basket.Api: CallerId.From needs the raw "sub" claim.
+        options.MapInboundClaims = false;
+        options.Authority = keycloakAuthority;
+        // Dev-only (NFR-SEC-05): no TLS anywhere in this stack yet.
+        options.RequireHttpsMetadata = false;
+        options.TokenValidationParameters.ValidateAudience = false;
+        options.TokenValidationParameters.ValidIssuers = [keycloakAuthority, keycloakPublicIssuer];
+    });
+builder.Services.AddAuthorization();
+
+builder.Services.AddProblemDetails(options =>
+{
+    options.CustomizeProblemDetails = context =>
+    {
+        context.ProblemDetails.Extensions.TryAdd("traceId", context.HttpContext.TraceIdentifier);
+        context.ProblemDetails.Extensions.TryAdd("code", "error");
+    };
+});
 
 var app = builder.Build();
 
@@ -38,9 +86,15 @@ if (app.Environment.IsDevelopment())
     await db.Database.MigrateAsync();
 }
 
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health/live", () => Results.Ok());
 app.MapGet("/health/ready", async (OrderDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok() : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+
+app.MapOrderEndpoints();
 
 app.Run();
 
