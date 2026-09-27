@@ -20,6 +20,10 @@ public sealed class InventoryApiFactory : WebApplicationFactory<Program>, IAsync
         // what TestJwt signs against below - no real Keycloak involved.
         builder.UseSetting("Authentication:Keycloak:Authority", TestJwt.Issuer);
         builder.UseSetting("Authentication:Keycloak:PublicIssuer", TestJwt.Issuer);
+        // Program.cs fails fast if missing (same reasoning as above); no real
+        // broker involved in these Api-level tests, same placeholder value as
+        // Order.Api.Tests.OrderApiFactory's own Kafka:BootstrapServers.
+        builder.UseSetting("Kafka:BootstrapServers", "localhost:0");
 
         builder.ConfigureServices(services =>
         {

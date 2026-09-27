@@ -1,3 +1,4 @@
+using Inventory.Application;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Infrastructure.Tests;
@@ -66,5 +67,95 @@ public sealed class StockRepositoryTests : PostgresIntegrationTestBase
 
         result.ShouldNotBeNull();
         result.Quantity.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task ApplyOrderCreatedAsync_DecreasesEachItemAndMarksEventProcessed()
+    {
+        var productId = Guid.CreateVersion7();
+        await using var setupContext = CreateContext();
+        await new StockRepository(setupContext).SetAsync(productId, 10, Now, CancellationToken.None);
+
+        var eventId = Guid.CreateVersion7();
+        await using var context = CreateContext();
+        var repository = new StockRepository(context);
+
+        var result = await repository.ApplyOrderCreatedAsync(
+            eventId, [new OrderCreatedItem(productId, 3)], Now.AddMinutes(1), CancellationToken.None);
+
+        result.WasDuplicate.ShouldBeFalse();
+        result.Items.ShouldHaveSingleItem();
+        result.Items[0].ShouldBe(new OrderCreatedItemResult(productId, StockDecreaseOutcome.Applied));
+
+        await using var verifyContext = CreateContext();
+        var stock = await new StockRepository(verifyContext).GetByProductIdAsync(productId, CancellationToken.None);
+        stock.ShouldNotBeNull();
+        stock.Quantity.ShouldBe(7);
+    }
+
+    // NFR-ARC-04/phase-3 exit criterion: a redelivered eventId must not
+    // decrement stock a second time.
+    [Fact]
+    public async Task ApplyOrderCreatedAsync_WithAnAlreadyProcessedEventId_DoesNotDecreaseAgain()
+    {
+        var productId = Guid.CreateVersion7();
+        await using var setupContext = CreateContext();
+        await new StockRepository(setupContext).SetAsync(productId, 10, Now, CancellationToken.None);
+
+        var eventId = Guid.CreateVersion7();
+        var items = new List<OrderCreatedItem> { new(productId, 3) };
+
+        await using var firstContext = CreateContext();
+        await new StockRepository(firstContext).ApplyOrderCreatedAsync(eventId, items, Now.AddMinutes(1), CancellationToken.None);
+
+        await using var secondContext = CreateContext();
+        var duplicateResult = await new StockRepository(secondContext)
+            .ApplyOrderCreatedAsync(eventId, items, Now.AddMinutes(2), CancellationToken.None);
+
+        duplicateResult.WasDuplicate.ShouldBeTrue();
+        duplicateResult.Items.ShouldBeEmpty();
+
+        await using var verifyContext = CreateContext();
+        var stock = await new StockRepository(verifyContext).GetByProductIdAsync(productId, CancellationToken.None);
+        stock.ShouldNotBeNull();
+        stock.Quantity.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task ApplyOrderCreatedAsync_WithAnUnknownProductId_ReportsUnknownProductAndMarksEventProcessed()
+    {
+        var unknownProductId = Guid.CreateVersion7();
+        var eventId = Guid.CreateVersion7();
+        await using var context = CreateContext();
+        var repository = new StockRepository(context);
+
+        var result = await repository.ApplyOrderCreatedAsync(
+            eventId, [new OrderCreatedItem(unknownProductId, 1)], Now, CancellationToken.None);
+
+        result.WasDuplicate.ShouldBeFalse();
+        result.Items.ShouldHaveSingleItem();
+        result.Items[0].ShouldBe(new OrderCreatedItemResult(unknownProductId, StockDecreaseOutcome.UnknownProduct));
+    }
+
+    [Fact]
+    public async Task ApplyOrderCreatedAsync_WhenQuantityExceedsStock_ReportsShortageAndClampsToZero()
+    {
+        var productId = Guid.CreateVersion7();
+        await using var setupContext = CreateContext();
+        await new StockRepository(setupContext).SetAsync(productId, 2, Now, CancellationToken.None);
+
+        var eventId = Guid.CreateVersion7();
+        await using var context = CreateContext();
+        var repository = new StockRepository(context);
+
+        var result = await repository.ApplyOrderCreatedAsync(
+            eventId, [new OrderCreatedItem(productId, 5)], Now.AddMinutes(1), CancellationToken.None);
+
+        result.Items[0].ShouldBe(new OrderCreatedItemResult(productId, StockDecreaseOutcome.Shortage));
+
+        await using var verifyContext = CreateContext();
+        var stock = await new StockRepository(verifyContext).GetByProductIdAsync(productId, CancellationToken.None);
+        stock.ShouldNotBeNull();
+        stock.Quantity.ShouldBe(0);
     }
 }

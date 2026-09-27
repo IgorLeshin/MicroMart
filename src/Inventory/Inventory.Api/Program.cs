@@ -30,8 +30,10 @@ var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
 var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:PublicIssuer"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:PublicIssuer is not configured.");
+var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
+    ?? throw new InvalidOperationException("Kafka:BootstrapServers is not configured.");
 
-builder.Services.AddInventoryInfrastructure(connectionString);
+builder.Services.AddInventoryInfrastructure(connectionString, kafkaBootstrapServers);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetStockHandler>();
 builder.Services.AddScoped<SetStockHandler>();

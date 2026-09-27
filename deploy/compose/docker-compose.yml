@@ -345,9 +345,10 @@ services:
         condition: service_healthy
 
   # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
-  # No Kafka/Basket/Catalog config yet - the order.created consumer (FR-INV-04,
-  # next phase-3 step) is what will need Kafka; this step is only the admin
-  # PUT/GET /stock HTTP surface (inventory.openapi.yaml).
+  # Kafka__BootstrapServers feeds the order.created consumer (FR-INV-04,
+  # OrderCreatedConsumerService) - the admin PUT/GET /stock HTTP surface
+  # (inventory.openapi.yaml) does not need it, but Program.cs reads it
+  # unconditionally outside the --migrate path, same as order-api.
   inventory-api:
     build:
       context: ../..
@@ -355,6 +356,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Inventory: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=inventory-dev-only
+      Kafka__BootstrapServers: kafka:9092
       # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api/basket-api/order-api.
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
@@ -367,6 +369,8 @@ services:
     depends_on:
       inventory-migrator:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
 
