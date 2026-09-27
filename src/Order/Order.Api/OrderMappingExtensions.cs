@@ -1,4 +1,5 @@
 using System.Globalization;
+using Order.Application;
 using Order.Domain;
 
 namespace Order.Api;
@@ -13,4 +14,7 @@ internal static class OrderMappingExtensions
 
     public static MoneyDto ToDto(this Money money) =>
         new(money.Amount.ToString("F2", CultureInfo.InvariantCulture), money.Currency);
+
+    public static OrderPageDto ToDto(this OrderPage page) =>
+        new(page.Items.Select(o => o.ToDto()).ToList(), page.Page, page.PageSize, page.Total);
 }

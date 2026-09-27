@@ -12,6 +12,10 @@ public interface IOrderRepository
     Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken);
 
     // Null, not throw, when the id doesn't exist - used both for the idempotent
-    // replay path (FR-ORD-04) and, in a later phase-3 step, getOrderById.
+    // replay path (FR-ORD-04) and by getOrderById (GetOrderByIdHandler adds
+    // the ownership check on top).
     Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+
+    // FR-ORD-03: newest first (docs/api/order.openapi.yaml).
+    Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken);
 }

@@ -46,6 +46,19 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "secret": "basket-service-dev-only-secret"
+    },
+    {
+      "clientId": "order-service",
+      "name": "Order service account",
+      "description": "Client Credentials grant Order uses to call Catalog's batchGetProducts for checkout pricing (ADR-0014) - reads public product data, not a user's own token (ADR-0013). Dev-only secret below - never used outside deploy/compose (NFR-SEC-05).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "order-service-dev-only-secret"
     }
   ],
   "users": [

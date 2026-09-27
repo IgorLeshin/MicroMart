@@ -83,4 +83,44 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
         new(id ?? Guid.CreateVersion7(), "order.created", orderId.ToString(), "{}");
 
     private sealed record OutboxRow(string Type, string Key, string Payload, DateTimeOffset? ProcessedAt);
+
+    [Fact]
+    public async Task ListByUserIdAsync_ReturnsOnlyTheCallersOrders_NewestFirst()
+    {
+        var userId = Guid.CreateVersion7();
+        var older = CustomerOrder.Create(userId, [MakeItem()], Now);
+        var newer = CustomerOrder.Create(userId, [MakeItem()], Now.AddMinutes(5));
+        var someoneElses = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(older, MakePendingEvent(older.Id), Now, CancellationToken.None);
+        await repository.AddAsync(newer, MakePendingEvent(newer.Id), Now, CancellationToken.None);
+        await repository.AddAsync(someoneElses, MakePendingEvent(someoneElses.Id), Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var page = await new OrderRepository(verifyContext).ListByUserIdAsync(userId, page: 1, pageSize: 20, CancellationToken.None);
+
+        page.Total.ShouldBe(2);
+        page.Items.Select(o => o.Id).ShouldBe([newer.Id, older.Id]);
+    }
+
+    [Fact]
+    public async Task ListByUserIdAsync_Paginates()
+    {
+        var userId = Guid.CreateVersion7();
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        for (var i = 0; i < 3; i++)
+        {
+            var order = CustomerOrder.Create(userId, [MakeItem()], Now.AddMinutes(i));
+            await repository.AddAsync(order, MakePendingEvent(order.Id), Now, CancellationToken.None);
+        }
+
+        await using var verifyContext = CreateContext();
+        var page = await new OrderRepository(verifyContext).ListByUserIdAsync(userId, page: 1, pageSize: 2, CancellationToken.None);
+
+        page.Total.ShouldBe(3);
+        page.Items.Count.ShouldBe(2);
+    }
 }

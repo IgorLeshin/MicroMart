@@ -1,6 +1,7 @@
 using Order.Api;
 using Order.Application;
 using Order.Infrastructure;
+using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,6 +50,9 @@ var catalogClientOptions = new CatalogClientOptions(
 builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers, basketBaseUrl, catalogClientOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<CreateOrderHandler>();
+builder.Services.AddScoped<ListOrdersHandler>();
+builder.Services.AddScoped<GetOrderByIdHandler>();
+builder.Services.AddScoped<IValidator<ListOrdersQuery>, ListOrdersQueryValidator>();
 
 // ADR-0014: defense in depth - Order validates the token itself rather than
 // trusting that Gateway already checked it, same reasoning as Catalog/Basket.

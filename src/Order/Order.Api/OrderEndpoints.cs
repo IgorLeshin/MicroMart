@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Order.Application;
+using FluentValidation;
 
 namespace Order.Api;
 
@@ -10,8 +11,58 @@ public static class OrderEndpoints
         var group = app.MapGroup("/api/v1/orders").RequireAuthorization();
 
         group.MapPost("/", CreateOrder);
+        group.MapGet("/", ListOrders);
+        group.MapGet("/{id:guid}", GetOrderById);
 
         return app;
+    }
+
+    private static async Task<IResult> ListOrders(
+        string? page,
+        string? pageSize,
+        ClaimsPrincipal caller,
+        ListOrdersHandler handler,
+        IValidator<ListOrdersQuery> validator,
+        CancellationToken cancellationToken)
+    {
+        // Bound as strings and parsed explicitly, not int?, for the same
+        // reason Catalog's ListProducts does: a malformed "page=abc" must be
+        // a 400, not silently fall back to the default.
+        var parseErrors = new Dictionary<string, string[]>();
+
+        var parsedPage = 1;
+        if (page is not null && !int.TryParse(page, out parsedPage))
+        {
+            parseErrors["page"] = ["'page' must be an integer."];
+        }
+
+        var parsedPageSize = 20;
+        if (pageSize is not null && !int.TryParse(pageSize, out parsedPageSize))
+        {
+            parseErrors["pageSize"] = ["'pageSize' must be an integer."];
+        }
+
+        if (parseErrors.Count > 0)
+        {
+            return Results.ValidationProblem(parseErrors);
+        }
+
+        var query = new ListOrdersQuery(parsedPage, parsedPageSize);
+        var validationResult = await validator.ValidateAsync(query, cancellationToken);
+        if (!validationResult.IsValid)
+        {
+            return Results.ValidationProblem(validationResult.ToDictionary());
+        }
+
+        var result = await handler.HandleAsync(CallerId.From(caller), query, cancellationToken);
+        return Results.Ok(result.ToDto());
+    }
+
+    private static async Task<IResult> GetOrderById(
+        Guid id, ClaimsPrincipal caller, GetOrderByIdHandler handler, CancellationToken cancellationToken)
+    {
+        var order = await handler.HandleAsync(CallerId.From(caller), id, cancellationToken);
+        return order is null ? OrderNotFound() : Results.Ok(order.ToDto());
     }
 
     private static async Task<IResult> CreateOrder(
@@ -46,6 +97,12 @@ public static class OrderEndpoints
         var order = result.Order!;
         return Results.Created($"/api/v1/orders/{order.Id}", order.ToDto());
     }
+
+    private static IResult OrderNotFound() =>
+        Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Order not found",
+            extensions: new Dictionary<string, object?> { ["code"] = "order.not_found" });
 
     private static IResult BusinessRuleProblem(string code, string detail) =>
         Results.Problem(

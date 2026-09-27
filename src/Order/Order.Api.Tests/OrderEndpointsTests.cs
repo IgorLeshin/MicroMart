@@ -100,6 +100,68 @@ public sealed class OrderEndpointsTests(OrderApiFactory factory) : IClassFixture
         secondOrder.GetProperty("id").GetGuid().ShouldBe(firstOrder.GetProperty("id").GetGuid());
     }
 
+    [Fact]
+    public async Task ListOrders_ReturnsOnlyTheCallersOwnOrders()
+    {
+        using var clientA = AuthenticatedClient(out var bearerTokenA);
+        using var clientB = AuthenticatedClient(out _);
+        var productId = Guid.CreateVersion7();
+        factory.CatalogClient.Seed(new CatalogProductSummary(productId, "Mug", 9.99m, "EUR", IsVisible: true));
+        factory.BasketClient.SeedBasket(bearerTokenA, new BasketLine(productId, 1));
+        clientA.DefaultRequestHeaders.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        await clientA.PostAsync("/api/v1/orders", content: null);
+
+        var response = await clientB.GetAsync("/api/v1/orders");
+
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task GetOrderById_ForACallerOwnOrder_ReturnsIt()
+    {
+        using var client = AuthenticatedClient(out var bearerToken);
+        var productId = Guid.CreateVersion7();
+        factory.CatalogClient.Seed(new CatalogProductSummary(productId, "Mug", 9.99m, "EUR", IsVisible: true));
+        factory.BasketClient.SeedBasket(bearerToken, new BasketLine(productId, 1));
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        var createResponse = await client.PostAsync("/api/v1/orders", content: null);
+        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        var orderId = created.GetProperty("id").GetGuid();
+
+        var response = await client.GetAsync($"/api/v1/orders/{orderId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task GetOrderById_ForAnotherUsersOrder_ReturnsNotFound()
+    {
+        using var owner = AuthenticatedClient(out var ownerToken);
+        var productId = Guid.CreateVersion7();
+        factory.CatalogClient.Seed(new CatalogProductSummary(productId, "Mug", 9.99m, "EUR", IsVisible: true));
+        factory.BasketClient.SeedBasket(ownerToken, new BasketLine(productId, 1));
+        owner.DefaultRequestHeaders.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        var createResponse = await owner.PostAsync("/api/v1/orders", content: null);
+        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        var orderId = created.GetProperty("id").GetGuid();
+
+        using var stranger = AuthenticatedClient(out _);
+        var response = await stranger.GetAsync($"/api/v1/orders/{orderId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ListOrders_WithNonNumericPage_ReturnsValidationProblem()
+    {
+        using var client = AuthenticatedClient(out _);
+
+        var response = await client.GetAsync("/api/v1/orders?page=abc");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
     private HttpClient AuthenticatedClient(out string bearerToken, Guid? userId = null)
     {
         var token = TestJwt.CreateAccessToken(userId ?? Guid.CreateVersion7());
