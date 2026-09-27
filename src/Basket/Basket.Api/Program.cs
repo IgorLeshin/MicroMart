@@ -9,6 +9,25 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("Basket")
     ?? throw new InvalidOperationException("ConnectionStrings:Basket is not configured.");
+
+// One-off job (NFR-OPS-04), same pattern as Catalog.Api - migrations are a
+// separate, deliberate step, not a side effect of starting the app. Checked
+// here, before Redis/Keycloak/Catalog config below is required: a migration
+// touches only the database, so the migrator container never needs any of
+// that configured (a real bug this once was - Services:Catalog:BaseUrl was
+// required unconditionally, and basket-migrator in compose has no reason to
+// set it).
+if (args.Contains("--migrate"))
+{
+    var migrationOptions = new DbContextOptionsBuilder<BasketDbContext>()
+        .UseNpgsql(connectionString)
+        .UseSnakeCaseNamingConvention()
+        .Options;
+    await using var migrationContext = new BasketDbContext(migrationOptions);
+    await migrationContext.Database.MigrateAsync();
+    return;
+}
+
 var redisConnectionString = builder.Configuration.GetConnectionString("BasketRedis")
     ?? throw new InvalidOperationException("ConnectionStrings:BasketRedis is not configured.");
 var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
@@ -19,9 +38,23 @@ var keycloakPublicIssuer = builder.Configuration["Authentication:Keycloak:Public
 // Basket__RetentionDays, defaulting to 90 when unset.
 var retentionPeriod = TimeSpan.FromDays(builder.Configuration.GetValue("Basket:RetentionDays", 90));
 
-builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString, retentionPeriod);
+// FR-BSK-03/05, ADR-0014: Basket calls Catalog's batchGetProducts with its
+// own Client Credentials identity, not the caller's JWT - reading the
+// catalog isn't user-specific. TokenEndpoint is Keycloak's standard path,
+// not a separate config key - one less thing to keep in sync with Authority.
+var catalogClientOptions = new CatalogClientOptions(
+    BaseUrl: builder.Configuration["Services:Catalog:BaseUrl"]
+        ?? throw new InvalidOperationException("Services:Catalog:BaseUrl is not configured."),
+    TokenEndpoint: $"{keycloakAuthority}/protocol/openid-connect/token",
+    ClientId: builder.Configuration["Services:Catalog:ClientId"]
+        ?? throw new InvalidOperationException("Services:Catalog:ClientId is not configured."),
+    ClientSecret: builder.Configuration["Services:Catalog:ClientSecret"]
+        ?? throw new InvalidOperationException("Services:Catalog:ClientSecret is not configured."));
+
+builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString, retentionPeriod, catalogClientOptions);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetBasketHandler>();
+builder.Services.AddScoped<ClearBasketHandler>();
 builder.Services.AddScoped<AddBasketItemHandler>();
 builder.Services.AddScoped<SetBasketItemQuantityHandler>();
 builder.Services.AddScoped<RemoveBasketItemHandler>();
@@ -68,15 +101,6 @@ builder.Services.AddProblemDetails(options =>
 });
 
 var app = builder.Build();
-
-// One-off job (NFR-OPS-04), same pattern as Catalog.Api - migrations are a
-// separate, deliberate step, not a side effect of starting the app.
-if (args.Contains("--migrate"))
-{
-    using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<BasketDbContext>().Database.MigrateAsync();
-    return;
-}
 
 app.UseExceptionHandler();
 app.UseAuthentication();

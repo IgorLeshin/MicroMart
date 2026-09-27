@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Basket.Application;
 using Basket.Domain;
+using Basket.Infrastructure;
 using FluentValidation;
 
 namespace Basket.Api;
@@ -15,6 +16,7 @@ public static class BasketEndpoints
         var group = app.MapGroup("/api/v1/basket").RequireAuthorization();
 
         group.MapGet("/", GetBasket);
+        group.MapDelete("/", ClearBasket);
         group.MapPost("/items", AddItem);
         group.MapPut("/items/{productId:guid}", SetItemQuantity);
         group.MapDelete("/items/{productId:guid}", RemoveItem);
@@ -22,10 +24,20 @@ public static class BasketEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetBasket(ClaimsPrincipal caller, GetBasketHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> GetBasket(
+        ClaimsPrincipal caller, GetBasketHandler handler, ICatalogClient catalogClient, CancellationToken cancellationToken)
     {
         var basket = await handler.HandleAsync(CallerId.From(caller), cancellationToken);
-        return Results.Ok(basket.ToDto());
+        return Results.Ok(await basket.ToEnrichedDtoAsync(catalogClient, cancellationToken));
+    }
+
+    // FR-BSK-04: called by Order right after it snapshots the basket at
+    // checkout. Always 204 (ClearBasketHandler never fails/404s) - no
+    // enrichment needed for an empty result.
+    private static async Task<IResult> ClearBasket(ClaimsPrincipal caller, ClearBasketHandler handler, CancellationToken cancellationToken)
+    {
+        await handler.HandleAsync(CallerId.From(caller), cancellationToken);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> AddItem(
@@ -33,6 +45,7 @@ public static class BasketEndpoints
         AddBasketItemRequest request,
         AddBasketItemHandler handler,
         IValidator<AddBasketItemCommand> validator,
+        ICatalogClient catalogClient,
         CancellationToken cancellationToken)
     {
         var command = new AddBasketItemCommand(request.ProductId, request.Quantity);
@@ -43,7 +56,7 @@ public static class BasketEndpoints
         }
 
         var basket = await handler.HandleAsync(CallerId.From(caller), command, cancellationToken);
-        return basket is null ? QuantityLimitExceeded() : Results.Ok(basket.ToDto());
+        return basket is null ? QuantityLimitExceeded() : Results.Ok(await basket.ToEnrichedDtoAsync(catalogClient, cancellationToken));
     }
 
     private static async Task<IResult> SetItemQuantity(
@@ -52,6 +65,7 @@ public static class BasketEndpoints
         SetBasketItemQuantityRequest request,
         SetBasketItemQuantityHandler handler,
         IValidator<SetBasketItemQuantityCommand> validator,
+        ICatalogClient catalogClient,
         CancellationToken cancellationToken)
     {
         var command = new SetBasketItemQuantityCommand(request.Quantity);
@@ -62,14 +76,18 @@ public static class BasketEndpoints
         }
 
         var basket = await handler.HandleAsync(CallerId.From(caller), productId, command, cancellationToken);
-        return basket is null ? ItemNotFound() : Results.Ok(basket.ToDto());
+        return basket is null ? ItemNotFound() : Results.Ok(await basket.ToEnrichedDtoAsync(catalogClient, cancellationToken));
     }
 
     private static async Task<IResult> RemoveItem(
-        Guid productId, ClaimsPrincipal caller, RemoveBasketItemHandler handler, CancellationToken cancellationToken)
+        Guid productId,
+        ClaimsPrincipal caller,
+        RemoveBasketItemHandler handler,
+        ICatalogClient catalogClient,
+        CancellationToken cancellationToken)
     {
         var basket = await handler.HandleAsync(CallerId.From(caller), productId, cancellationToken);
-        return basket is null ? ItemNotFound() : Results.Ok(basket.ToDto());
+        return basket is null ? ItemNotFound() : Results.Ok(await basket.ToEnrichedDtoAsync(catalogClient, cancellationToken));
     }
 
     private static IResult ItemNotFound() =>

@@ -33,6 +33,19 @@
       "secret": "gateway-bff-dev-only-secret",
       "redirectUris": ["http://localhost:8080/*", "http://localhost:3000/*"],
       "webOrigins": ["http://localhost:8080", "http://localhost:3000"]
+    },
+    {
+      "clientId": "basket-service",
+      "name": "Basket service account",
+      "description": "Client Credentials grant Basket uses to call Catalog's batchGetProducts (ADR-0014) - reads public product data, not a user's own token (FR-BSK-03/05). Dev-only secret below - never used outside deploy/compose (NFR-SEC-05).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "basket-service-dev-only-secret"
     }
   ],
   "users": [

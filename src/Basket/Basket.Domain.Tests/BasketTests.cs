@@ -124,4 +124,28 @@ public class BasketTests
         result.ShouldBeFalse();
         basket.UpdatedAt.ShouldBe(Now);
     }
+
+    [Fact]
+    public void Clear_WithItems_RemovesThemAllAndBumpsUpdatedAt()
+    {
+        var basket = CustomerBasket.CreateEmpty(Guid.CreateVersion7(), Now);
+        basket.AddItem(Guid.CreateVersion7(), 2, Now);
+        var later = Now.AddMinutes(5);
+
+        basket.Clear(later);
+
+        basket.Items.ShouldBeEmpty();
+        basket.UpdatedAt.ShouldBe(later);
+    }
+
+    [Fact]
+    public void Clear_WithNoItems_DoesNotChangeUpdatedAt()
+    {
+        var basket = CustomerBasket.CreateEmpty(Guid.CreateVersion7(), Now);
+        var later = Now.AddMinutes(5);
+
+        basket.Clear(later);
+
+        basket.UpdatedAt.ShouldBe(Now);
+    }
 }

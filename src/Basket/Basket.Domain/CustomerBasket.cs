@@ -105,6 +105,20 @@ public sealed class CustomerBasket
         return removed;
     }
 
+    // FR-BSK-04: Order calls this right after taking its checkout snapshot -
+    // no-op (UpdatedAt untouched) on an already-empty basket, same
+    // "no state change if nothing happened" rule as RemoveItem above.
+    public void Clear(DateTimeOffset now)
+    {
+        if (_items.Count == 0)
+        {
+            return;
+        }
+
+        _items.Clear();
+        UpdatedAt = now;
+    }
+
     private static void EnsureValidQuantity(int quantity)
     {
         if (quantity < QuantityLimits.Min || quantity > QuantityLimits.Max)

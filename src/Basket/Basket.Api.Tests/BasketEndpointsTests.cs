@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Basket.Infrastructure;
 
 namespace Basket.Api.Tests;
 
@@ -152,6 +153,62 @@ public sealed class BasketEndpointsTests(BasketApiFactory factory) : IClassFixtu
 
         var basketB = await responseB.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
         basketB.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AddItem_WithProductKnownToCatalog_EnrichesItWithNameAndPrice()
+    {
+        using var client = AuthenticatedClient();
+        var productId = Guid.CreateVersion7();
+        factory.CatalogClient.Seed(new CatalogProductSummary(productId, "Mug", 9.99m, "EUR", IsVisible: true));
+
+        var response = await client.PostAsJsonAsync("/api/v1/basket/items", new { productId, quantity = 1 });
+
+        var item = (await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions)).GetProperty("items")[0];
+        item.GetProperty("productName").GetString().ShouldBe("Mug");
+        item.GetProperty("unitPrice").GetProperty("amount").GetString().ShouldBe("9.99");
+        item.GetProperty("unitPrice").GetProperty("currency").GetString().ShouldBe("EUR");
+        item.GetProperty("isAvailable").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetBasket_WithProductCatalogNoLongerKnowsAbout_ReportsItUnavailable()
+    {
+        using var client = AuthenticatedClient();
+        var productId = Guid.CreateVersion7();
+        // Deliberately not seeded into factory.CatalogClient - simulates a
+        // product that was hidden or no longer exists (FR-BSK-05).
+        await client.PostAsJsonAsync("/api/v1/basket/items", new { productId, quantity = 1 });
+
+        var response = await client.GetAsync("/api/v1/basket");
+
+        var item = (await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions)).GetProperty("items")[0];
+        item.GetProperty("isAvailable").GetBoolean().ShouldBeFalse();
+        item.GetProperty("productName").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task ClearBasket_WithItems_EmptiesItAndReturnsNoContent()
+    {
+        using var client = AuthenticatedClient();
+        await client.PostAsJsonAsync("/api/v1/basket/items", new { productId = Guid.CreateVersion7(), quantity = 1 });
+
+        var response = await client.DeleteAsync("/api/v1/basket");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var getResponse = await client.GetAsync("/api/v1/basket");
+        var basket = await getResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        basket.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ClearBasket_ForANeverTouchedBasket_ReturnsNoContent()
+    {
+        using var client = AuthenticatedClient();
+
+        var response = await client.DeleteAsync("/api/v1/basket");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     private HttpClient AuthenticatedClient(Guid? userId = null)

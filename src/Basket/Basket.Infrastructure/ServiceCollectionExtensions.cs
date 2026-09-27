@@ -15,10 +15,28 @@ public static class ServiceCollectionExtensions
     private static readonly TimeSpan RetentionCheckInterval = TimeSpan.FromHours(24);
 
     public static IServiceCollection AddBasketInfrastructure(
-        this IServiceCollection services, string connectionString, string redisConnectionString, TimeSpan retentionPeriod)
+        this IServiceCollection services,
+        string connectionString,
+        string redisConnectionString,
+        TimeSpan retentionPeriod,
+        CatalogClientOptions catalogClientOptions)
     {
         services.AddDbContext<BasketDbContext>(options =>
             options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
+
+        // FR-BSK-03/05, ADR-0014: a plain, unnamed HttpClient for the token
+        // provider's own POST to Keycloak - AddHttpClient<ICatalogClient, ...>
+        // below is for calls to Catalog itself, a separate concern.
+        services.AddHttpClient();
+        services.AddSingleton(provider => new ClientCredentialsTokenProvider(
+            provider.GetRequiredService<IHttpClientFactory>().CreateClient(),
+            catalogClientOptions.TokenEndpoint,
+            catalogClientOptions.ClientId,
+            catalogClientOptions.ClientSecret,
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient<ClientCredentialsHandler>();
+        services.AddHttpClient<ICatalogClient, HttpCatalogClient>(client => client.BaseAddress = new Uri(catalogClientOptions.BaseUrl))
+            .AddHttpMessageHandler<ClientCredentialsHandler>();
 
         // FR-BSK-02/ADR-0006: Redis is a read cache in front of Postgres, not
         // a second source of truth - CachedBasketRepository is the only

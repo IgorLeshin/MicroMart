@@ -1,3 +1,4 @@
+using Basket.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -13,6 +14,10 @@ public sealed class BasketApiFactory : WebApplicationFactory<Program>, IAsyncLif
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
 
+    // Exposed so tests can seed product summaries before calling an endpoint
+    // that enriches a basket (FR-BSK-03/05) - see FakeCatalogClient.
+    public FakeCatalogClient CatalogClient { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environments.Development);
@@ -27,6 +32,12 @@ public sealed class BasketApiFactory : WebApplicationFactory<Program>, IAsyncLif
         // IDistributedCache registration it produces gets replaced below
         // before anything tries to use it.
         builder.UseSetting("ConnectionStrings:BasketRedis", "localhost:0");
+        // Program.cs fails fast if these are missing too; never actually
+        // dialed - ICatalogClient is replaced with FakeCatalogClient below
+        // before anything tries to use the real HttpCatalogClient/token flow.
+        builder.UseSetting("Services:Catalog:BaseUrl", "http://localhost");
+        builder.UseSetting("Services:Catalog:ClientId", "unused-in-tests");
+        builder.UseSetting("Services:Catalog:ClientSecret", "unused-in-tests");
 
         builder.ConfigureServices(services =>
         {
@@ -49,6 +60,11 @@ public sealed class BasketApiFactory : WebApplicationFactory<Program>, IAsyncLif
             // no-op against otherwise.
             services.RemoveAll<IDistributedCache>();
             services.AddDistributedMemoryCache();
+
+            // Same reasoning: no real Catalog or Keycloak service-account
+            // flow in these tests, just the fake enrichment source above.
+            services.RemoveAll<ICatalogClient>();
+            services.AddSingleton<ICatalogClient>(CatalogClient);
         });
     }
 
