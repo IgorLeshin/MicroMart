@@ -1,0 +1,14 @@
+using Inventory.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inventory.Infrastructure;
+
+public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> options) : DbContext(options)
+{
+    public DbSet<Stock> Stocks => Set<Stock>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+    }
+}

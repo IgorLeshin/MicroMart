@@ -34,12 +34,12 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
         var config = configProvider.GetConfig();
 
-        config.Routes.Count.ShouldBe(3);
+        config.Routes.Count.ShouldBe(4);
         var catalogRoute = config.Routes.Single(r => r.RouteId == "catalog-route");
         catalogRoute.ClusterId.ShouldBe("catalog");
         catalogRoute.Match.Path.ShouldBe("/api/v1/{**catch-all}");
 
-        config.Clusters.Count.ShouldBe(3);
+        config.Clusters.Count.ShouldBe(4);
         config.Clusters.ShouldContain(c => c.ClusterId == "catalog");
     }
 
@@ -73,5 +73,20 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         orderRoute.Match.Path.ShouldBe("/api/v1/orders/{**catch-all}");
 
         config.Clusters.ShouldContain(c => c.ClusterId == "order");
+    }
+
+    [Fact]
+    public void ReverseProxyConfig_RoutesApiV1StockToInventoryCluster()
+    {
+        // Same reasoning as the basket/order-route tests above: inventory-route
+        // must be matched ahead of catalog-route's catch-all for /api/v1/stock/**.
+        var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
+        var config = configProvider.GetConfig();
+
+        var inventoryRoute = config.Routes.Single(r => r.RouteId == "inventory-route");
+        inventoryRoute.ClusterId.ShouldBe("inventory");
+        inventoryRoute.Match.Path.ShouldBe("/api/v1/stock/{**catch-all}");
+
+        config.Clusters.ShouldContain(c => c.ClusterId == "inventory");
     }
 }

@@ -317,6 +317,59 @@ services:
       basket-api:
         condition: service_healthy
 
+  postgres-inventory:
+    image: postgres:18-alpine
+    environment:
+      # dev-only (NFR-SEC-05): local Compose credentials, never used outside this file.
+      POSTGRES_DB: inventory
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory-dev-only
+    volumes:
+      - inventory-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-off job (NFR-OPS-04): same pattern as catalog-migrator/basket-migrator/order-migrator.
+  inventory-migrator:
+    build:
+      context: ../..
+      dockerfile: src/Inventory/Inventory.Api/Dockerfile
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Inventory: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=inventory-dev-only
+    depends_on:
+      postgres-inventory:
+        condition: service_healthy
+
+  # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
+  # No Kafka/Basket/Catalog config yet - the order.created consumer (FR-INV-04,
+  # next phase-3 step) is what will need Kafka; this step is only the admin
+  # PUT/GET /stock HTTP surface (inventory.openapi.yaml).
+  inventory-api:
+    build:
+      context: ../..
+      dockerfile: src/Inventory/Inventory.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Inventory: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=inventory-dev-only
+      # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api/basket-api/order-api.
+      Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
+      Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 10
+    depends_on:
+      inventory-migrator:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+
   gateway:
     build:
       context: ../..
@@ -326,6 +379,7 @@ services:
       ReverseProxy__Clusters__catalog__Destinations__destination1__Address: http://catalog-api:8080
       ReverseProxy__Clusters__basket__Destinations__destination1__Address: http://basket-api:8080
       ReverseProxy__Clusters__order__Destinations__destination1__Address: http://order-api:8080
+      ReverseProxy__Clusters__inventory__Destinations__destination1__Address: http://inventory-api:8080
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__InternalBaseUrl: http://keycloak:8080
       Authentication__Keycloak__PublicBaseUrl: http://localhost:8081
@@ -343,6 +397,8 @@ services:
       basket-api:
         condition: service_healthy
       order-api:
+        condition: service_healthy
+      inventory-api:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -374,6 +430,7 @@ volumes:
   catalog-db-data:
   basket-db-data:
   order-db-data:
+  inventory-db-data:
   keycloak-db-data:
   kafka-data:
 
