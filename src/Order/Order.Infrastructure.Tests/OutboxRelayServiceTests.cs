@@ -84,6 +84,35 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
         (await GetProcessedAtAsync(unknownEvent.Id)).ShouldBeNull();
     }
 
+    // NFR-ARC-03: a Kafka outage during a pass must not lose the event - the
+    // message stays unprocessed (no partial ProcessedAt) and is retried,
+    // successfully, on the next poll once the broker is back.
+    [Fact]
+    public async Task RunOnceAsync_WhenPublisherFails_LeavesMessageUnprocessedForRetry()
+    {
+        var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
+        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", order.Id.ToString(), "{}");
+
+        await using var context = CreateContext();
+        await new OrderRepository(context).AddAsync(order, pendingEvent, Now, CancellationToken.None);
+
+        var brokenPublisher = Substitute.For<IEventPublisher>();
+        brokenPublisher
+            .PublishAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromException(new InvalidOperationException("broker unavailable")));
+
+        await CreateService(brokenPublisher).RunOnceAsync(CancellationToken.None);
+
+        (await GetProcessedAtAsync(pendingEvent.Id)).ShouldBeNull();
+
+        var recoveredPublisher = Substitute.For<IEventPublisher>();
+        await CreateService(recoveredPublisher).RunOnceAsync(CancellationToken.None);
+
+        await recoveredPublisher.Received(1)
+            .PublishAsync("orders.order.v1", order.Id.ToString(), "{}", Arg.Any<CancellationToken>());
+        (await GetProcessedAtAsync(pendingEvent.Id)).ShouldBe(Now);
+    }
+
     private async Task<DateTimeOffset?> GetProcessedAtAsync(Guid outboxMessageId)
     {
         // A scalar SqlQuery<T> (no property names to convention-translate)
