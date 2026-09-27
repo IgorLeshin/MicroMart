@@ -35,4 +35,12 @@
     <Project Path="src/Order/Order.Infrastructure.Tests/Order.Infrastructure.Tests.csproj" />
     <Project Path="src/Order/Order.Infrastructure/Order.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Inventory/">
+    <Project Path="src/Inventory/Inventory.Api/Inventory.Api.csproj" />
+    <Project Path="src/Inventory/Inventory.Application/Inventory.Application.csproj" />
+    <Project Path="src/Inventory/Inventory.ArchitectureTests/Inventory.ArchitectureTests.csproj" />
+    <Project Path="src/Inventory/Inventory.Domain.Tests/Inventory.Domain.Tests.csproj" />
+    <Project Path="src/Inventory/Inventory.Domain/Inventory.Domain.csproj" />
+    <Project Path="src/Inventory/Inventory.Infrastructure/Inventory.Infrastructure.csproj" />
+  </Folder>
 </Solution>
