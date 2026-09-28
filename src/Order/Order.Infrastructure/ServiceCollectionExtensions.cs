@@ -1,5 +1,6 @@
 using Confluent.Kafka;
 using Order.Application;
+using BuildingBlocks.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,8 @@ public static class ServiceCollectionExtensions
 
         // ADR-0014: JWT propagated per-call (the caller's own token), not a
         // fixed service identity - no Client Credentials handler here.
-        services.AddHttpClient<IBasketClient, HttpBasketClient>(client => client.BaseAddress = new Uri(basketBaseUrl));
+        services.AddHttpClient<IBasketClient, HttpBasketClient>(client => client.BaseAddress = new Uri(basketBaseUrl))
+            .AddMicroMartResilienceHandler("basket");
 
         // ADR-0014: Order's own Client Credentials identity for Catalog -
         // same shape as Basket.Infrastructure's client, not shared code.
@@ -42,7 +44,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient<ClientCredentialsHandler>();
         services.AddHttpClient<ICatalogClient, HttpCatalogClient>(client => client.BaseAddress = new Uri(catalogClientOptions.BaseUrl))
-            .AddHttpMessageHandler<ClientCredentialsHandler>();
+            .AddHttpMessageHandler<ClientCredentialsHandler>()
+            .AddMicroMartResilienceHandler("catalog");
 
         // One producer for the process lifetime (ADR-0016/Confluent.Kafka
         // guidance - the client is thread-safe and expensive to create per

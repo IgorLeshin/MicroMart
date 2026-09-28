@@ -24,14 +24,18 @@ public sealed class CreateOrderHandler(
             return CreateOrderResult.Replayed(existing);
         }
 
-        var basketLines = await basketClient.GetBasketItemsAsync(basketBearerToken, cancellationToken);
+        var dependencies = await LoadBasketAndCatalogAsync(basketBearerToken, cancellationToken);
+        if (dependencies is null)
+        {
+            return CreateOrderResult.Failed(CreateOrderFailureReason.DependencyUnavailable);
+        }
+
+        var (basketLines, products) = dependencies.Value;
         if (basketLines.Count == 0)
         {
             return CreateOrderResult.Failed(CreateOrderFailureReason.BasketEmpty);
         }
 
-        var productIds = basketLines.Select(l => l.ProductId).Distinct().ToList();
-        var products = await catalogClient.GetProductsAsync(productIds, cancellationToken);
         var productsById = products.ToDictionary(p => p.Id);
 
         var items = new List<OrderItem>();
@@ -62,6 +66,32 @@ public sealed class CreateOrderHandler(
         await basketClient.ClearBasketAsync(basketBearerToken, cancellationToken);
 
         return CreateOrderResult.Created(order);
+    }
+
+    // docs/04 Polly section: a dependency outage here must fail checkout
+    // outright (503), not be treated as "basket empty"/"item unavailable" -
+    // those mean the dependency answered but the answer fails a business
+    // rule. Catalog is only queried once we know the basket isn't already
+    // empty, same order as before this was extracted.
+    private async Task<(IReadOnlyList<BasketLine> BasketLines, IReadOnlyList<CatalogProductSummary> Products)?> LoadBasketAndCatalogAsync(
+        string basketBearerToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var basketLines = await basketClient.GetBasketItemsAsync(basketBearerToken, cancellationToken);
+            if (basketLines.Count == 0)
+            {
+                return (basketLines, []);
+            }
+
+            var productIds = basketLines.Select(l => l.ProductId).Distinct().ToList();
+            var products = await catalogClient.GetProductsAsync(productIds, cancellationToken);
+            return (basketLines, products);
+        }
+        catch (DependencyUnavailableException)
+        {
+            return null;
+        }
     }
 
     // 06-api-and-event-conventions.md envelope. correlationId is the order's

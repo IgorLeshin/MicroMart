@@ -1,4 +1,5 @@
 using Basket.Application;
+using BuildingBlocks.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -36,7 +37,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient<ClientCredentialsHandler>();
         services.AddHttpClient<ICatalogClient, HttpCatalogClient>(client => client.BaseAddress = new Uri(catalogClientOptions.BaseUrl))
-            .AddHttpMessageHandler<ClientCredentialsHandler>();
+            .AddHttpMessageHandler<ClientCredentialsHandler>()
+            .AddMicroMartResilienceHandler("catalog");
 
         // FR-BSK-02/ADR-0006: Redis is a read cache in front of Postgres, not
         // a second source of truth - CachedBasketRepository is the only

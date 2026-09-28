@@ -94,6 +94,15 @@ public static class OrderEndpoints
             return BusinessRuleProblem("order.item.unavailable", "One or more basket items are no longer available.");
         }
 
+        if (result.Failure is CreateOrderFailureReason.DependencyUnavailable)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Dependency unavailable",
+                detail: "A dependency required to place this order is temporarily unavailable.",
+                extensions: new Dictionary<string, object?> { ["code"] = "order.dependency.unavailable" });
+        }
+
         var order = result.Order!;
         return Results.Created($"/api/v1/orders/{order.Id}", order.ToDto());
     }

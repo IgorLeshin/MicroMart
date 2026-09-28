@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- IHealthChecksBuilder/IHealthCheck live in the shared framework, not a
+         NuGet package - needed since this is a plain class library, not an
+         SDK.Web project (same reasoning as BuildingBlocks.Observability). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+  </ItemGroup>
+
+</Project>

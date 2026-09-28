@@ -4,6 +4,7 @@ using Basket.Infrastructure;
 using BuildingBlocks.Observability;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -56,6 +57,11 @@ var catalogClientOptions = new CatalogClientOptions(
         ?? throw new InvalidOperationException("Services:Catalog:ClientSecret is not configured."));
 
 builder.Services.AddBasketInfrastructure(connectionString, redisConnectionString, retentionPeriod, catalogClientOptions);
+// docs/04 Polly section: AddBasketInfrastructure's AddMicroMartResilienceHandler
+// call already registered the "catalog-circuit-breaker" check (tag "ready") -
+// this adds the DB check alongside it, so /health/ready degrades independently
+// for each.
+builder.Services.AddHealthChecks().AddDbContextCheck<BasketDbContext>(tags: ["ready"]);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetBasketHandler>();
 builder.Services.AddScoped<ClearBasketHandler>();
@@ -123,8 +129,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/health/live", () => Results.Ok());
-app.MapGet("/health/ready", async (BasketDbContext db, CancellationToken ct) =>
-    await db.Database.CanConnectAsync(ct) ? Results.Ok() : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+// Default ResultStatusCodes: Healthy/Degraded -> 200, Unhealthy -> 503 - a
+// service stays in rotation with an open circuit breaker (Degraded) but
+// drops out if its own database is unreachable (Unhealthy), matching docs/04.
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapBasketEndpoints();
 

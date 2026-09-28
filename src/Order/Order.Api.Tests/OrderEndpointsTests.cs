@@ -57,6 +57,43 @@ public sealed class OrderEndpointsTests(OrderApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task CreateOrder_WhenBasketIsUnavailable_ReturnsServiceUnavailable()
+    {
+        using var client = AuthenticatedClient(out var bearerToken);
+        factory.BasketClient.SeedUnavailable(bearerToken);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+
+        var response = await client.PostAsync("/api/v1/orders", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        problem.GetProperty("code").GetString().ShouldBe("order.dependency.unavailable");
+    }
+
+    [Fact]
+    public async Task CreateOrder_WhenCatalogIsUnavailable_ReturnsServiceUnavailable_WithoutCreatingAnOrder()
+    {
+        using var client = AuthenticatedClient(out var bearerToken);
+        var productId = Guid.CreateVersion7();
+        factory.BasketClient.SeedBasket(bearerToken, new BasketLine(productId, 1));
+        factory.CatalogClient.SeedUnavailable(productId);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+
+        var response = await client.PostAsync("/api/v1/orders", content: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        problem.GetProperty("code").GetString().ShouldBe("order.dependency.unavailable");
+
+        // docs/04: fail closed, don't create an order on incomplete data -
+        // no order was persisted and the basket was never cleared.
+        var listResponse = await client.GetAsync("/api/v1/orders");
+        var page = await listResponse.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").GetArrayLength().ShouldBe(0);
+        factory.BasketClient.WasCleared(bearerToken).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task CreateOrder_WithAvailableItems_CreatesOrderAndClearsBasket()
     {
         using var client = AuthenticatedClient(out var bearerToken);

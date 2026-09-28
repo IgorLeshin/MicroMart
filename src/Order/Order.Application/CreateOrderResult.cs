@@ -6,6 +6,7 @@ public enum CreateOrderFailureReason
 {
     BasketEmpty,
     ItemUnavailable,
+    DependencyUnavailable,
 }
 
 // ADR-0017: expected business outcomes are a Result, not an exception.
