@@ -28,7 +28,7 @@ if (args.Contains("--migrate"))
     return;
 }
 
-builder.AddMicroMartObservability("order-api", tracing => tracing.AddNpgsql());
+builder.AddMicroMartObservability("order-api", tracing => tracing.AddNpgsql().AddSource("Order.Infrastructure.Kafka"));
 
 var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
     ?? throw new InvalidOperationException("Kafka:BootstrapServers is not configured.");

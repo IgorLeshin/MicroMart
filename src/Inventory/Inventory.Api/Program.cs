@@ -29,7 +29,9 @@ if (args.Contains("--migrate"))
 }
 
 builder.AddMicroMartObservability(
-    "inventory-api", tracing => tracing.AddNpgsql(), meterNames: [KafkaDeadLetterMetrics.MeterName]);
+    "inventory-api",
+    tracing => tracing.AddNpgsql().AddSource("Inventory.Infrastructure.Kafka"),
+    meterNames: [KafkaDeadLetterMetrics.MeterName]);
 
 var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");

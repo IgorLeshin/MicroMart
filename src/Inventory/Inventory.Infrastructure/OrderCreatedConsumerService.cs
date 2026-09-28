@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Text;
+using BuildingBlocks.Observability;
 using Confluent.Kafka;
 using Inventory.Application;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +38,14 @@ public sealed partial class OrderCreatedConsumerService(
 
     // docs/06: "<топик>.dlq".
     private const string DeadLetterTopic = "orders.order.v1.dlq";
+
+    // docs/04 "OpenTelemetry": Confluent.Kafka has no OTel instrumentation of
+    // its own, so this manually creates the "<topic> process" span
+    // (NFR-OBS-02), parented to the producer's span via the traceparent
+    // header (BuildingBlocks.Observability.KafkaTraceContext) - registered
+    // with the SDK via AddMicroMartObservability's configureTracing callback
+    // in Inventory.Api/Program.cs (tracing.AddSource).
+    private static readonly ActivitySource ActivitySource = new("Inventory.Infrastructure.Kafka");
 
     // Attempt count per (partition, offset) - in-memory only, reset on
     // process restart (same accepted-risk shape as the rest of this
@@ -74,7 +85,7 @@ public sealed partial class OrderCreatedConsumerService(
 
                 try
                 {
-                    ProcessAsync(result.Message.Value, stoppingToken).GetAwaiter().GetResult();
+                    ProcessAsync(result.Message.Value, result.Message.Headers, stoppingToken).GetAwaiter().GetResult();
                     consumer.Commit(result);
                     attempts.Remove(result.TopicPartitionOffset);
                 }
@@ -147,8 +158,14 @@ public sealed partial class OrderCreatedConsumerService(
         }
     }
 
-    private async Task ProcessAsync(string payload, CancellationToken cancellationToken)
+    private async Task ProcessAsync(string payload, Headers? headers, CancellationToken cancellationToken)
     {
+        var parentContext = KafkaTraceContext.ExtractParentContext(name =>
+            headers is not null && headers.TryGetLastBytes(name, out var bytes) ? Encoding.UTF8.GetString(bytes) : null);
+        using var activity = ActivitySource.StartActivity($"{Topic} process", ActivityKind.Consumer, parentContext ?? default);
+        activity?.SetTag("messaging.system", "kafka");
+        activity?.SetTag("messaging.destination.name", Topic);
+
         var command = OrderCreatedEventParser.Parse(payload);
 
         using var scope = scopeFactory.CreateScope();
