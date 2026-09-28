@@ -113,6 +113,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Catalog: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=catalog-dev-only
+      # Standard OTel SDK env var (docs/04, phase 4) - Aspire Dashboard's
+      # internal-only OTLP/gRPC port (see aspire-dashboard below).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       # ADR-0014 defense in depth: Catalog validates the Bearer token itself,
       # not just Gateway - same dual-issuer reasoning as Gateway's own
       # Authentication__Keycloak__* (internal for JWKS, public because
@@ -179,6 +182,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Basket: Host=postgres-basket;Port=5432;Database=basket;Username=basket;Password=basket-dev-only
       ConnectionStrings__BasketRedis: redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api.
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
@@ -289,6 +293,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Order: Host=postgres-order;Port=5432;Database=order;Username=order;Password=order-dev-only
       Kafka__BootstrapServers: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api/basket-api.
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
@@ -357,6 +362,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Inventory: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=inventory-dev-only
       Kafka__BootstrapServers: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       # ADR-0014 defense in depth: same dual-issuer reasoning as catalog-api/basket-api/order-api.
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
@@ -380,6 +386,7 @@ services:
       dockerfile: src/Gateway/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
       ReverseProxy__Clusters__catalog__Destinations__destination1__Address: http://catalog-api:8080
       ReverseProxy__Clusters__basket__Destinations__destination1__Address: http://basket-api:8080
       ReverseProxy__Clusters__order__Destinations__destination1__Address: http://order-api:8080

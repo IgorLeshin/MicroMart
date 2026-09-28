@@ -1,9 +1,11 @@
 using Basket.Api;
 using Basket.Application;
 using Basket.Infrastructure;
+using BuildingBlocks.Observability;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +29,8 @@ if (args.Contains("--migrate"))
     await migrationContext.Database.MigrateAsync();
     return;
 }
+
+builder.AddMicroMartObservability("basket-api", tracing => tracing.AddNpgsql());
 
 var redisConnectionString = builder.Configuration.GetConnectionString("BasketRedis")
     ?? throw new InvalidOperationException("ConnectionStrings:BasketRedis is not configured.");

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BuildingBlocks.Observability;
 using Catalog.Api;
 using Catalog.Api.Categories;
 using Catalog.Api.Products;
@@ -8,8 +9,11 @@ using Catalog.Infrastructure;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddMicroMartObservability("catalog-api", tracing => tracing.AddNpgsql());
 
 var connectionString = builder.Configuration.GetConnectionString("Catalog")
     ?? throw new InvalidOperationException("ConnectionStrings:Catalog is not configured.");

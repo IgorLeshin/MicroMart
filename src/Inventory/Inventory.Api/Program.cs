@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BuildingBlocks.Observability;
 using Inventory.Api;
 using Inventory.Api.Stock;
 using Inventory.Application;
@@ -6,6 +7,7 @@ using Inventory.Infrastructure;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +27,8 @@ if (args.Contains("--migrate"))
     await migrationContext.Database.MigrateAsync();
     return;
 }
+
+builder.AddMicroMartObservability("inventory-api", tracing => tracing.AddNpgsql());
 
 var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");
