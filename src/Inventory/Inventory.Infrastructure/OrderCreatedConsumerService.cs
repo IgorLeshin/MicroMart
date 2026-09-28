@@ -15,19 +15,37 @@ namespace Inventory.Infrastructure;
 //
 // Auto-commit is disabled: the Kafka offset is only committed after
 // ApplyOrderCreatedHandler's DB transaction (dedupe + decrement) has
-// committed. A crash between those two never loses stock accuracy - the
-// worst case is redelivery, which IStockRepository.ApplyOrderCreatedAsync's
-// eventId dedupe already makes a no-op (NFR-ARC-04). No DLQ/retry-count logic
-// yet - 06-api-and-event-conventions.md marks that as out of scope for phase
-// 3 ("DLQ handling is monitored in phase 4, not consumed by any service in
-// phase 3"); a processing failure here just leaves the offset uncommitted, so
-// the same message is retried indefinitely on the next poll.
+// committed, or after the message has been dead-lettered. A crash between
+// either of those and the commit never loses stock accuracy - the worst case
+// is redelivery, which IStockRepository.ApplyOrderCreatedAsync's eventId
+// dedupe already makes a no-op (NFR-ARC-04).
+//
+// docs/06 "Доставка и потребители" (фаза 4): up to KafkaRetryPolicy.MaxAttempts
+// attempts with exponential backoff (KafkaRetryPolicy), then the payload is
+// forwarded as-is to DeadLetterTopic and the offset is committed so
+// consumption moves on - a poison message no longer blocks the partition
+// forever like it did before phase 4.
 public sealed partial class OrderCreatedConsumerService(
     IConsumer<string, string> consumer,
     IServiceScopeFactory scopeFactory,
+    IDeadLetterPublisher deadLetterPublisher,
     ILogger<OrderCreatedConsumerService> logger) : BackgroundService
 {
     private const string Topic = "orders.order.v1";
+
+    // docs/06: "<топик>.dlq".
+    private const string DeadLetterTopic = "orders.order.v1.dlq";
+
+    // Attempt count per (partition, offset) - in-memory only, reset on
+    // process restart (same accepted-risk shape as the rest of this
+    // consumer's state, see the class comment above). Consume() advances the
+    // fetch position on every call regardless of commit, so
+    // HandleProcessingFailure must explicitly Seek back to a failed
+    // message's offset for the next Consume() to return that SAME message
+    // again - without it, the message would just be skipped, not retried.
+    // With that Seek, this dictionary only ever holds entries for messages
+    // currently stuck - normally zero.
+    private readonly Dictionary<TopicPartitionOffset, int> attempts = new();
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.Run(() => RunLoop(stoppingToken), stoppingToken);
@@ -58,16 +76,74 @@ public sealed partial class OrderCreatedConsumerService(
                 {
                     ProcessAsync(result.Message.Value, stoppingToken).GetAwaiter().GetResult();
                     consumer.Commit(result);
+                    attempts.Remove(result.TopicPartitionOffset);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    LogProcessingFailed(ex, result.Message.Key);
+                    HandleProcessingFailure(result, ex, stoppingToken);
                 }
             }
         }
         finally
         {
             consumer.Close();
+        }
+    }
+
+    private void HandleProcessingFailure(ConsumeResult<string, string> result, Exception error, CancellationToken stoppingToken)
+    {
+        var attempt = attempts.GetValueOrDefault(result.TopicPartitionOffset) + 1;
+        attempts[result.TopicPartitionOffset] = attempt;
+
+        if (attempt < KafkaRetryPolicy.MaxAttempts)
+        {
+            LogProcessingFailed(error, result.Message.Key, attempt, KafkaRetryPolicy.MaxAttempts);
+            // Not committing alone does NOT redeliver this message: Consume()
+            // advances the client's local fetch position on every call
+            // regardless of whether Commit() was ever called - that position
+            // only resets to the last committed offset across a
+            // restart/rebalance, not on the next poll of a still-running
+            // consumer. Seek is what actually makes the next Consume() return
+            // this same offset again.
+            consumer.Seek(result.TopicPartitionOffset);
+            Wait(KafkaRetryPolicy.GetBackoffDelay(attempt), stoppingToken);
+            return;
+        }
+
+        try
+        {
+            var headers = DeadLetterHeaders.Build(Topic, attempt, error);
+            deadLetterPublisher.PublishAsync(DeadLetterTopic, result.Message.Key, result.Message.Value, headers, stoppingToken)
+                .GetAwaiter().GetResult();
+            KafkaDeadLetterMetrics.DeadLettered.Add(1, new KeyValuePair<string, object?>("topic", Topic));
+            LogDeadLettered(error, result.Message.Key, attempt);
+
+            consumer.Commit(result);
+            attempts.Remove(result.TopicPartitionOffset);
+        }
+        catch (Exception dlqError) when (dlqError is not OperationCanceledException)
+        {
+            // The dead-letter publish itself failed (e.g. broker down) - seek
+            // back (see above) and do not commit, so the message is actually
+            // redelivered and this branch is retried. attempt already sits at
+            // MaxAttempts, so the next redelivery takes this same path again
+            // rather than restarting the exponential backoff.
+            consumer.Seek(result.TopicPartitionOffset);
+            LogDeadLetterPublishFailed(dlqError, result.Message.Key);
+            Wait(KafkaRetryPolicy.DeadLetterPublishRetryDelay, stoppingToken);
+        }
+    }
+
+    private static void Wait(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Task.Delay(delay, cancellationToken).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown during backoff - the outer loop's IsCancellationRequested
+            // check ends it on the next iteration.
         }
     }
 
@@ -105,8 +181,14 @@ public sealed partial class OrderCreatedConsumerService(
     [LoggerMessage(Level = LogLevel.Error, Message = "Failed to consume from orders.order.v1; will retry on the next poll.")]
     private partial void LogConsumeFailed(Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to process order.created (key {Key}); offset not committed, will be redelivered.")]
-    private partial void LogProcessingFailed(Exception exception, string key);
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to process order.created (key {Key}), attempt {Attempt}/{MaxAttempts}; offset not committed, will be redelivered after backoff.")]
+    private partial void LogProcessingFailed(Exception exception, string key, int attempt, int maxAttempts);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "order.created (key {Key}) dead-lettered to orders.order.v1.dlq after {Attempts} failed attempts.")]
+    private partial void LogDeadLettered(Exception exception, string key, int attempts);
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Failed to publish dead-lettered order.created (key {Key}) to orders.order.v1.dlq; offset not committed, will retry.")]
+    private partial void LogDeadLetterPublishFailed(Exception exception, string key);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "order.created {EventId} already processed; skipping (at-least-once redelivery).")]
     private partial void LogDuplicateSkipped(Guid eventId);

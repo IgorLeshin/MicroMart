@@ -34,6 +34,15 @@ public static class ServiceCollectionExtensions
             EnableAutoCommit = false,
             AutoOffsetReset = AutoOffsetReset.Earliest,
         }).Build());
+
+        // One producer for the process lifetime, same reasoning as
+        // Order.Infrastructure's IProducer<string,string> registration - used
+        // only to forward poison messages to orders.order.v1.dlq
+        // (docs/06, KafkaRetryPolicy.MaxAttempts).
+        services.AddSingleton<IProducer<string, string>>(_ =>
+            new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = kafkaBootstrapServers }).Build());
+        services.AddSingleton<IDeadLetterPublisher, KafkaDeadLetterPublisher>();
+
         services.AddHostedService<OrderCreatedConsumerService>();
 
         return services;

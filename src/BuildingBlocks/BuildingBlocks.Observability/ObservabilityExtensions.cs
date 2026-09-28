@@ -19,7 +19,8 @@ public static class ObservabilityExtensions
     public static WebApplicationBuilder AddMicroMartObservability(
         this WebApplicationBuilder builder,
         string serviceName,
-        Action<TracerProviderBuilder>? configureTracing = null)
+        Action<TracerProviderBuilder>? configureTracing = null,
+        IReadOnlyCollection<string>? meterNames = null)
     {
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
@@ -32,11 +33,22 @@ public static class ObservabilityExtensions
                 // docker-compose.yml) - no MicroMart-specific variable, per docs/04.
                 tracing.AddOtlpExporter();
             })
-            .WithMetrics(metrics => metrics
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation()
-                .AddOtlpExporter())
+            .WithMetrics(metrics =>
+            {
+                metrics.AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
+                    .AddRuntimeInstrumentation();
+                // Opt-in seam for a service's own System.Diagnostics.Metrics
+                // meters (e.g. Inventory's dead-letter counter) - same shape
+                // as configureTracing above: most services have none, so this
+                // stays null rather than forcing every caller to pass [].
+                if (meterNames is not null)
+                {
+                    metrics.AddMeter([.. meterNames]);
+                }
+
+                metrics.AddOtlpExporter();
+            })
             .WithLogging(logging => logging.AddOtlpExporter());
 
         return builder;
