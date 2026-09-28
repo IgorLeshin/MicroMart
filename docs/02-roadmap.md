@@ -34,7 +34,7 @@
 | 2 | Вход SPA и вызовы между сервисами | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) | BFF в Gateway — **принято** |
 | 3 | Брокер сообщений | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, один брокер) — **принято** |
 | 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка — **принято** |
-| 4 | Бэкенд телеметрии локально | новый ADR | Aspire Dashboard |
+| 4 | Бэкенд телеметрии локально | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **принято** |
 | 5 | Helm или Kustomize | новый ADR | решить по итогам |
 | 7 | Бюджет Azure (число) | [05-cost-policy.md](05-cost-policy.md) | **блокер фазы 7** |
 
@@ -71,7 +71,7 @@
 ## Фаза 4. Наблюдаемость и устойчивость
 
 **Цель:** видеть систему изнутри и пережить сбои.
-**Содержание:** OpenTelemetry (трейсы, метрики, логи), локальный бэкенд (Aspire Dashboard как контейнер, ADR), Polly (timeout, retry, circuit breaker), health checks, мониторинг DLQ, chaos-упражнения (остановка сервиса).
+**Содержание:** OpenTelemetry (трейсы, метрики, логи), локальный бэкенд (Aspire Dashboard как контейнер, ADR), Polly (timeout, retry, circuit breaker), health checks, ограничение числа попыток и DLQ для Kafka-потребителей + мониторинг DLQ (до этой фазы потребители повторяют сообщение без ограничения попыток и без DLQ, см. [docs/06](06-api-and-event-conventions.md#доставка-и-потребители)), chaos-упражнения (остановка сервиса).
 **Требования:** NFR-OBS-01/02, NFR-REL-01/02, NFR-SEC-06.
 **Выход:** единый трейс от браузера через Kafka до потребителя; остановка Catalog не роняет Basket.
 
