@@ -57,6 +57,29 @@ MicroMart/
 
 Порядок работы: TDD (тест сначала, затем реализация). Порог покрытия — 80%.
 
+## Наблюдаемость и устойчивость (фаза 4)
+
+Основание: NFR-OBS-01/02, NFR-REL-01/02, NFR-SEC-06, [02-roadmap.md](02-roadmap.md#фаза-4-наблюдаемость-и-устойчивость), [ADR-0019](adr/0019-local-telemetry-backend.md). DLQ/retry-конвенции для Kafka-потребителей и `traceparent` в заголовках сообщений уже зафиксированы в [docs/06](06-api-and-event-conventions.md#доставка-и-потребители); здесь — остальное: OpenTelemetry SDK, Polly, семантика health checks.
+
+### OpenTelemetry
+
+- Общий код (docs/04 разрешает это для инфраструктуры, в отличие от домена/DTO): `src/BuildingBlocks/BuildingBlocks.Observability` — один `AddMicroMartObservability(builder, serviceName)`, подключаемый во все сервисы и Gateway. Не копируем по сервисам, как `HttpCatalogClient` (то было доменное решение через ADR-0013, это — чистая инфраструктура).
+- `resource.service.name`: `catalog-api`, `basket-api`, `order-api`, `inventory-api`, `gateway` (совпадает с именем контейнера в compose).
+- Экспорт: OTLP/gRPC в Aspire Dashboard, адрес через стандартную переменную окружения SDK `OTEL_EXPORTER_OTLP_ENDPOINT` (не своя переменная — меньше кода в BuildingBlocks).
+- Трейсы: инструментация ASP.NET Core (входящие HTTP) + `HttpClient` (исходящие между сервисами) + Npgsql — все три идут из готовых `OpenTelemetry.Instrumentation.*` пакетов, без ручного кода. Kafka своей OTel-интеграции у Confluent.Kafka нет — producer (outbox relay) вручную создаёт спан `<topic> publish` и инжектит `traceparent` в заголовки сообщения; consumer восстанавливает контекст из заголовков и создаёт дочерний спан `<topic> process` (замыкает NFR-OBS-02 "трейсы сквозь Kafka").
+- Метрики: встроенные ASP.NET Core/HttpClient/runtime-метрики закрывают RED (rate/errors/duration) без ручной инструментации.
+- Логи: `ILogger` + `OpenTelemetry.Extensions.Logging` — `traceId`/`spanId` попадают в каждую строку автоматически через OTel logging provider. Отдельный логер (Serilog и т.п.) не вводим — не нужен.
+- NFR-SEC-06: email/адрес и другие персональные данные не передаются как значение лог-сообщения или span-атрибута ни в одном новом логе/спане этой фазы — только нейтральные идентификаторы (`userId`, `orderId`, `productId`). Проверяется `security-reviewer` для каждого шага, добавляющего логирование/трейсинг вокруг пользовательских данных.
+
+### Polly (устойчивость исходящих вызовов)
+
+- Библиотека: `Microsoft.Extensions.Http.Resilience` (Polly v8 поверх `HttpClient`, `AddStandardResilienceHandler`) — не голый `Polly`, меньше своего кода поверх стандартной сборки политик.
+- Единые параметры для всех исходящих HTTP между сервисами (Basket→Catalog, Order→Basket, Order→Catalog): таймаут попытки 5с, до 3 повторов с экспоненциальным backoff+jitter, circuit breaker размыкается при ≥50% ошибок на скользящем окне из ≥10 вызовов за 10с, полуоткрытое состояние через 30с.
+- Деградация при разомкнутой цепи или отказе зависимости — решение принимается по каждому вызову отдельно, не универсально:
+  - **Обогащение корзины** (`Basket → Catalog`, чтение): полный отказ Catalog трактуется так же, как уже закодированный кейс "товара нет в ответе" (PR-0046) — все строки `isAvailable=false`, без цены/названия, `200`, а не `500` (NFR-REL-02: падение Catalog не роняет Basket).
+  - **Оформление заказа** (`Order → Basket`/`Order → Catalog`, запись): фальшивый заказ собрать нельзя — отказ зависимости возвращает `503` (`application/problem+json`, код `order.dependency.unavailable`), не создавая заказ и не коммитя outbox-запись.
+- Health checks: readiness сервиса, у которого разомкнут circuit breaker к зависимости, помечается `Degraded` (не `Unhealthy`) — сервис остаётся в ротации (у него есть деградированный, но рабочий путь), но это видно в `/health/ready` и в Aspire Dashboard.
+
 ## Definition of Done (для задачи)
 
 - [ ] Требование или ADR, на которые опирается задача, существуют и актуальны
