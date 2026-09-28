@@ -439,6 +439,26 @@ services:
       gateway:
         condition: service_healthy
 
+  # ADR-0019: local OTLP backend for phase 4 - one container, zero AppHost,
+  # accepts traces/metrics/logs over OTLP/gRPC and shows them in one UI. Only
+  # the browser-facing dashboard port is published; the OTLP port stays
+  # internal-only (services reach it as "aspire-dashboard:18889", same as
+  # catalog-api/basket-api never publishing their own ports - NFR-ARC-02's
+  # "only the gateway is host-reachable" spirit applies here too, just for a
+  # dev tool instead of a MicroMart service). Anonymous mode (no login token,
+  # no OTLP API key) is a deliberate dev-only simplification (NFR-SEC-05
+  # spirit, not a secret) - this dashboard never leaves localhost and holds
+  # no data worth protecting (ADR-0019: "dev/debug-инструмент... не хранит
+  # данные долго").
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+      DOTNET_DASHBOARD_OTLP_ENDPOINT_URL: http://0.0.0.0:18889
+      ASPNETCORE_URLS: http://0.0.0.0:18888
+    ports:
+      - "18888:18888"
+
 volumes:
   catalog-db-data:
   basket-db-data:
