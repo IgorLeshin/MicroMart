@@ -35,7 +35,7 @@
 | 3 | Брокер сообщений | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, один брокер) — **принято** |
 | 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка — **принято** |
 | 4 | Бэкенд телеметрии локально | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **принято** |
-| 5 | Helm или Kustomize | новый ADR | решить по итогам |
+| 5 | Helm или Kustomize | [ADR-0020](adr/0020-k8s-manifest-tooling.md) | Kustomize — **принято** |
 | 7 | Бюджет Azure (число) | [05-cost-policy.md](05-cost-policy.md) | **блокер фазы 7** |
 
 Фаза не стартует, пока её решения в статусе Proposed.
