@@ -1,6 +1,6 @@
 # 04. Engineering Handbook
 
-Статус: Draft · Обновлено: 2026-09-21
+Статус: Draft · Обновлено: 2026-09-29
 
 ## Репозиторий (монорепо)
 
@@ -28,7 +28,7 @@ MicroMart/
 ## Секреты и конфигурация
 
 - Секреты только в переменных окружения или secret manager; в git не попадают. В репозитории лежит `.env.example` без значений.
-- Локальные dev-пароли (БД, Keycloak) допустимы в compose и realm-файле **только** с явной пометкой `dev-only` и не используются нигде, кроме локальной среды (NFR-SEC-05).
+- Локальные dev-пароли (БД, Keycloak) допустимы в compose, realm-файле и `deploy/k8s/overlays/local` **только** с явной пометкой `dev-only` и не используются нигде, кроме локальной среды (NFR-SEC-05).
 - Для .NET локально: `dotnet user-secrets` или `.env`, не `appsettings.json` со значениями.
 
 ## Git
@@ -80,6 +80,59 @@ MicroMart/
   - **Оформление заказа** (`Order → Basket`/`Order → Catalog`, запись): фальшивый заказ собрать нельзя — отказ зависимости возвращает `503` (`application/problem+json`, код `order.dependency.unavailable`), не создавая заказ и не коммитя outbox-запись.
 - Health checks: readiness сервиса, у которого разомкнут circuit breaker к зависимости, помечается `Degraded` (не `Unhealthy`) — сервис остаётся в ротации (у него есть деградированный, но рабочий путь), но это видно в `/health/ready` и в Aspire Dashboard.
 
+## Kubernetes (фаза 5)
+
+Основание: NFR-PERF-01, [02-roadmap.md](02-roadmap.md#фаза-5-kubernetes-локально), [ADR-0020](adr/0020-k8s-manifest-tooling.md) (Kustomize). Локальный кластер: **Docker Desktop Kubernetes** (уже установлен вместе с Docker Desktop, отдельный `kind`-бинарник не нужен). Фаза не меняет код сервисов — только деплой; источник истины для переменных окружения и порядка зависимостей — существующий `deploy/compose/docker-compose.yml`.
+
+### Структура манифестов
+
+```
+deploy/k8s/
+├── base/                 общие Deployment/Service/ConfigMap/PVC, без секретов и без конкретных resources
+│   ├── namespace.yaml    namespace micromart (единственный - фаза не вводит мультиарендность)
+│   ├── <component>/      kustomization.yaml + deployment.yaml + service.yaml (+ pvc.yaml, где нужна персистентность)
+│   └── kustomization.yaml
+└── overlays/
+    └── local/            secretGenerator (dev-only значения), resources requests/limits, HPA, Ingress
+        └── kustomization.yaml
+```
+
+`overlays/azure` не создаётся сейчас — по ADR-0020 он появится только перед фазой 7, когда будет что в нём патчить.
+
+### Образы
+
+Docker Desktop Kubernetes работает на том же Docker-демоне, что и `docker build` — реестр не нужен. Тег `micromart/<service>:local`, `imagePullPolicy: Never` (явно запрещает кластеру пытаться тянуть образ из реестра, если тег отсутствует локально — типичная ошибка новичка с Docker Desktop Kubernetes). Dockerfile'ы уже существуют (compose), пересобираются той же командой (`docker build -f src/Catalog/Catalog.Api/Dockerfile -t micromart/catalog-api:local .`) без изменений.
+
+### Секреты и конфигурация
+
+- Несекретные переменные окружения (адреса сервисов, `OTEL_EXPORTER_OTLP_ENDPOINT`, `Authentication__Keycloak__*` без секрета) — `ConfigMap` в `base/<component>`.
+- Пароли БД, client secrets Keycloak — `Secret`, собираемый `secretGenerator` в `overlays/local/kustomization.yaml` с теми же dev-only значениями, что уже в `docker-compose.yml` (одна пара глаз, не расходящиеся креды между средами локальной разработки).
+- `base/` секретов не содержит вообще — на layer'е base нет значений, которые нужно скрывать.
+
+### Персистентность
+
+PostgreSQL (по одному на сервис + Keycloak) и Kafka получают `PersistentVolumeClaim` без явного `storageClassName` (используется StorageClass по умолчанию кластера — на Docker Desktop Kubernetes это `hostpath`, тот же выбор работает без изменений и в AKS в фазе 7). Redis и Aspire Dashboard — без PVC, как и в compose (кэш и dev-инструмент, потеря данных не критична).
+
+### Миграции и seed
+
+Compose использует `depends_on: condition: service_completed_successfully` для one-off контейнеров (`*-migrator`, `catalog-seeder`) — у Kubernetes Deployment такой примитив ожидания нет. Миграции и seed становятся `Job`-ресурсами; порядок (job → `kubectl wait --for=condition=complete` → apply Deployment) фиксируется в скрипте `deploy/k8s/deploy-local.sh`, а не в самих манифестах Kustomize (Kustomize не умеет ordering). EF Core-миграции и seed уже идемпотентны (PR-0011, PR-0012) — случайный повторный запуск Job не опасен.
+
+### Probes
+
+Все пять .NET-сервисов уже отдают `/health/live` (процесс жив) и `/health/ready` (готов принимать трафик, включая деградацию БД/зависимостей — `Degraded` не валит readiness, см. фазу 4) на порту 8080 — новых эндпоинтов для probes не требуется. `livenessProbe` → `/health/live`, `readinessProbe` → `/health/ready`.
+
+### Ingress
+
+Один `ingress-nginx` (устанавливается как кластерная инфраструктура вручную, официальным манифестом — аналогично тому, как Aspire Dashboard в фазе 4 не часть Kustomize-приложения, а инфраструктура) → один `Ingress`-хост (`micromart.local`) → `Service` **`web`** (nginx внутри `web` продолжает проксировать `/api/v1` на `gateway`, как в compose — код `web/` и `Gateway/` не меняется). `gateway` не выставляется через Ingress напрямую — строже, чем compose (там порт 8080 опубликован на хост), но точнее соответствует NFR-ARC-02 («браузер общается только с одним origin»).
+
+### HPA
+
+`HorizontalPodAutoscaler` — только на четыре stateless API-сервиса (`catalog-api`, `basket-api`, `order-api`, `inventory-api`) и `gateway`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизontal scaling для них вне рамок этой фазы). Требует `metrics-server` в кластере (Docker Desktop Kubernetes не ставит его по умолчанию — устанавливается вручную, тот же характер шага, что ingress-controller).
+
+### Нагрузочный тест (k6)
+
+Цель — NFR-PERF-01 дословно: список каталога (`GET /api/v1/products`), p95 < 300мс при 100 RPS, локально. Скрипт — `deploy/k8s/k6/catalog-list.js`, запускается против Ingress-хоста после того, как кластер поднят.
+
 ## Definition of Done (для задачи)
 
 - [ ] Требование или ADR, на которые опирается задача, существуют и актуальны
@@ -105,4 +158,4 @@ MicroMart/
 
 ## Локальное окружение
 
-Обязательное: Docker Desktop, .NET SDK (LTS), Node.js LTS, Git. Позже: kubectl, kind или Docker Desktop Kubernetes, Helm, k6. Azure CLI и Bicep ставятся только перед фазой 7.
+Обязательное: Docker Desktop, .NET SDK (LTS), Node.js LTS, Git. С фазы 5: `kubectl` (идёт с Docker Desktop, версия проверена — 1.36.1 с встроенным Kustomize 5.8.1), Kubernetes включён в настройках Docker Desktop, `ingress-nginx` и `metrics-server` ставятся в кластер вручную (не через Kustomize-манифесты приложения — кластерная инфраструктура, не MicroMart), k6. Azure CLI и Bicep ставятся только перед фазой 7.
