@@ -1,0 +1,57 @@
+# Single replica, Recreate strategy: the PVC below is ReadWriteOnce, so a
+# rolling update trying to start a second pod before the first releases the
+# volume would get stuck (compose-equivalent: one named volume, one
+# container). Same pattern for every postgres-* component in this phase.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-catalog
+  namespace: micromart
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgres-catalog
+  template:
+    metadata:
+      labels:
+        app: postgres-catalog
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - name: POSTGRES_DB
+              value: catalog
+            - name: POSTGRES_USER
+              value: catalog
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-catalog-secret
+                  key: POSTGRES_PASSWORD
+          ports:
+            - containerPort: 5432
+          # postgres:18+ wants the mount at the parent dir, not .../data
+          # directly (same note as docker-compose.yml) - it places data in a
+          # major-version-specific subdirectory itself.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "catalog", "-d", "catalog"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "catalog", "-d", "catalog"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-catalog-data
