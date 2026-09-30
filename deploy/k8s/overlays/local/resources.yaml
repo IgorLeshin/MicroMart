@@ -1,0 +1,237 @@
+# Requests/limits for the local cluster (docs/04 "Ресурсы (requests/limits)").
+# Memory requests: `kubectl top` measured WITH these limits in place (PR-0073)
+# plus headroom - limits change the runtimes' own sizing (.NET GC heap cap,
+# Keycloak's JVM heap as a % of the limit), so pre-limit numbers overstated
+# usage by up to 2x. Limits leave room for load. CPU requests are a starting baseline - idle CPU is ~2-10m and
+# says nothing about load, so they are refined from k6 runs (steps 9-10,
+# docs/runbooks/resource-footprint.md). No CPU limits by design: CFS
+# throttling surfaces as exactly the p95 latency spikes NFR-PERF-01 measures.
+#
+# Measured with limits, after a short in-cluster load run (kubectl top,
+# 2026-09-30): catalog-api 106Mi, inventory-api 99Mi, order-api 92Mi,
+# basket-api 79Mi, gateway 52Mi, keycloak 403Mi, kafka 411Mi,
+# aspire-dashboard 232Mi, postgres-* 25-30Mi, web 16Mi, redis 5Mi.
+#
+# Each patch names `namespace: micromart` explicitly: base's resources already
+# carry it, and a strategic-merge patch without it finds no target (same
+# namespace-matching rule as the secretGenerator note in kustomization.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: catalog-api
+          # .NET: the memory limit also caps the GC heap (75% by default).
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: basket-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: basket-api
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: order-api
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: inventory-api
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: gateway
+          resources:
+            requests: { cpu: 100m, memory: 96Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: web
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+# JVM with a fixed heap (KAFKA_HEAP_OPTS -Xmx512M in base): the limit only
+# has to cover heap + metaspace/direct buffers/threads.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: kafka
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { memory: 1Gi }
+---
+# JVM sized FROM the limit (Keycloak's image: InitialRAMPercentage=50,
+# MaxRAMPercentage=70) - without a limit it sized itself off the whole node.
+# 1536Mi -> heap up to ~1075Mi + ~300Mi non-heap. Measured ~400Mi at idle
+# with this limit (661Mi before it, sized off the whole node).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: keycloak
+          resources:
+            requests: { cpu: 100m, memory: 640Mi }
+            limits: { memory: 1536Mi }
+---
+# Keeps telemetry in memory (ADR-0019) - grows with traffic, hence the wide
+# gap between request and limit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aspire-dashboard
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: aspire-dashboard
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: redis
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+# Postgres x5: shared_buffers defaults to 128MB and counts against the
+# cgroup once touched, so the limit leaves room for it plus connections.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-catalog
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-basket
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-order
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-inventory
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-keycloak
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }

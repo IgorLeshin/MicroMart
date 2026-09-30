@@ -88,8 +88,8 @@ MicroMart/
 
 ```
 deploy/k8s/
-├── cluster/              кластерная инфраструктура вне Kustomize-приложения (GatewayClass; далее metrics-server)
-├── install-cluster-infra.sh  ставит Envoy Gateway (закреплённая версия) + cluster/ — один раз на кластер
+├── cluster/              кластерная инфраструктура вне Kustomize-приложения (GatewayClass, metrics-server)
+├── install-cluster-infra.sh  ставит Envoy Gateway, GatewayClass и metrics-server (закреплённые версии) — один раз на кластер
 ├── deploy-local.sh       сборка образов → registry → apply overlays/local → ожидание Job/Deployment
 ├── base/                 общие Deployment/Service/ConfigMap/PVC, без секретов и без конкретных resources
 │   ├── namespace.yaml    namespace micromart (единственный - фаза не вводит мультиарендность)
@@ -136,9 +136,24 @@ Compose использует `depends_on: condition: service_completed_successfu
 - Цепочка прокси: браузер → Envoy → nginx `web` → Gateway (YARP). Gateway (YARP) доверяет ровно двум хопам `X-Forwarded-For` (`Gateway__TrustedProxyHops=2`, в compose по умолчанию 1): иначе клиентом для rate limiting (NFR-SEC-03) становится IP пода Envoy — проверено вживую до исправления. Ограничение локальной среды: Docker Desktop SNAT-ит трафик с хоста, поэтому все клиенты с этой машины видны как один адрес (`172.18.0.5`) и делят один бюджет rate limit — важно для k6; в AKS (фаза 7) реальный IP клиента сохраняется через `externalTrafficPolicy: Local` на Service Envoy.
 - Envoy Gateway публикует свой `Service` типа `LoadBalancer`; Docker Desktop выставляет его на `localhost:80`. Имена хостов — строка в `hosts` (`127.0.0.1 micromart.local keycloak.micromart.local`), её печатает `deploy-local.sh`.
 
+### Ресурсы (requests/limits)
+
+Задаются в `overlays/local` (патчи `resources.yaml`), не в base — значения зависят от среды; в фазе 7 `overlays/azure` задаёт свои по таблице из `docs/runbooks/resource-footprint.md` (шаг 10).
+
+- **`requests` (CPU и память) — у каждого контейнера**, из измерения (`kubectl top` в покое, затем под нагрузкой k6), а не на глаз. Без `requests` HPA не может считать утилизацию, а планировщик не знает, сколько места занимает под.
+- **Лимит памяти — у каждого контейнера Deployment:** защита узла от утечки. Для .NET он же задаёт потолок GC heap (по умолчанию 75% лимита контейнера), для JVM (Kafka, Keycloak) — размер heap по умолчанию, поэтому лимит для них подбирается с запасом над измеренным.
+- **Лимита CPU нет** (осознанно): CFS-троттлинг при исчерпании квоты проявляется как всплески латентности — ровно p95 из NFR-PERF-01. Справедливость между подами обеспечивают `requests`.
+- Job'ы миграций/seed — без ресурсов (класс QoS BestEffort): одноразовые и короткие, планируются без проблем при отсутствии `LimitRange`, но при нехватке памяти на узле вытесняются первыми — приемлемо, Job перезапустится (миграции и seed идемпотентны).
+- Замер — **с уже выставленными лимитами**: лимит меняет поведение рантайма (потолок GC heap у .NET, heap JVM Keycloak как % лимита), замер «до лимитов» завышал потребление до 2 раз.
+
 ### HPA
 
-`HorizontalPodAutoscaler` — только на четыре stateless API-сервиса (`catalog-api`, `basket-api`, `order-api`, `inventory-api`) и `gateway`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизontal scaling для них вне рамок этой фазы). Требует `metrics-server` в кластере (Docker Desktop Kubernetes не ставит его по умолчанию — ставится `install-cluster-infra.sh`, тот же характер шага, что Envoy Gateway).
+`HorizontalPodAutoscaler` (`autoscaling/v2`, по CPU, цель 70% от `requests`, 1–3 реплики) — на `catalog-api`, `basket-api` и `inventory-api`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизонтальное масштабирование для них вне рамок этой фазы). Метрики — `metrics-server` `v0.9.0` (Docker Desktop Kubernetes не ставит его по умолчанию — ставится `install-cluster-infra.sh` декларативно из `deploy/k8s/cluster/metrics-server/`; только локально нужен флаг `--kubelet-insecure-tls`, т.к. самоподписанный сертификат kubelet в kind-кластере не содержит IP узла).
+
+**Без HPA, ровно 1 реплика** (PR-0073, оба пункта в backlog roadmap):
+
+- **`order-api`** (решение владельца): `OutboxRelayService` выбирает неотправленные сообщения без блокировки, две реплики отправили бы одни и те же события — корректность сохраняется (at-least-once + идемпотентные потребители, NFR-ARC-04), но дубли стали бы нормой. Снимается конкурентным relay (`FOR UPDATE SKIP LOCKED`).
+- **`gateway`** (находка `code-reviewer`): BFF-сессии хранятся в памяти процесса (`InMemoryTicketStore`, ADR-0014), ключи DataProtection у каждого пода свои — запрос на другую реплику теряет сессию, OIDC-callback может не пройти. Следствие и для шага 8: даже rolling update единственной реплики разлогинивает всех пользователей. Снимается хранилищем сессий в Redis + общими ключами DataProtection. `inventory-api` (Kafka consumer group — лишняя реплика простаивает при одной партиции) и `basket-api` (ежедневная очистка идемпотентна) масштабируются безопасно.
 
 ### Нагрузочный тест (k6)
 

@@ -111,4 +111,4 @@
 
 ## Backlog
 
-Гостевая корзина с объединением при входе (FR-BSK-06); аналитика брошенных корзин; отзывы и рейтинги; скидки и промокоды; CQRS/event sourcing для заказов; service mesh; GitOps (Argo CD/Flux); feature flags.
+Гостевая корзина с объединением при входе (FR-BSK-06); аналитика брошенных корзин; отзывы и рейтинги; скидки и промокоды; CQRS/event sourcing для заказов; service mesh; GitOps (Argo CD/Flux); feature flags; конкурентный outbox-relay в `order-api` (`FOR UPDATE SKIP LOCKED`) — снимает запрет HPA для `order-api`; BFF-сессии Gateway в Redis + общие ключи DataProtection — снимает запрет HPA для `gateway` и разлогин при rolling update (фаза 5, PR-0073).

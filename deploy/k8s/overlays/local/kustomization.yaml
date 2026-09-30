@@ -19,6 +19,19 @@ resources:
   # Entry point (ADR-0021) - needs install-cluster-infra.sh run once first.
   - gateway.yaml
   - routes.yaml
+  - hpa.yaml
+patches:
+  - path: resources.yaml
+  # HPA owns the replica count of its targets: with base's `replicas: 1`
+  # left in place, every `kubectl apply` would reset a scaled-out
+  # Deployment back to one pod mid-load. Removed only here, next to the HPA,
+  # so base stays explicit for every other environment/Deployment.
+  - target:
+      kind: Deployment
+      name: catalog-api|basket-api|inventory-api
+    patch: |-
+      - op: remove
+        path: /spec/replicas
 secretGenerator:
   - name: postgres-catalog-secret
     literals:

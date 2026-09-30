@@ -1,0 +1,68 @@
+# docs/04 "HPA": CPU-based, 70% of the container's CPU request (resources.yaml),
+# 1-3 replicas. Pinned at one replica, no HPA (PR-0073, backlog items in
+# docs/02-roadmap.md):
+#   - order-api: OutboxRelayService has no row locking - two replicas would
+#     routinely publish the same events (owner's decision).
+#   - gateway: BFF sessions live in process memory (InMemoryTicketStore) and
+#     DataProtection keys are per-pod - a request landing on another replica
+#     loses the session, the OIDC callback can fail (code-reviewer finding).
+# Stateful/singleton components (Postgres, Kafka, Keycloak, Redis) are out
+# of scope.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: catalog-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: catalog-api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: basket-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: basket-api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+# Kafka consumer group: replicas beyond the topic's partition count sit idle
+# (safe, just not useful) - scales for its HTTP API, not for consumption.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: inventory-api
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: inventory-api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
