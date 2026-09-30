@@ -12,3 +12,9 @@ resources:
   - kafka
   - keycloak
   - aspire-dashboard
+  - catalog-api
+  - basket-api
+  - order-api
+  - inventory-api
+  - gateway
+  - web

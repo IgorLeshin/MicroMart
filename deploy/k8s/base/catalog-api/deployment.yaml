@@ -1,0 +1,58 @@
+# Image/tag: overlays/azure (phase 7) overrides via Kustomize's images:
+# transformer, not a base placeholder - ADR-0020 expects patch-based overlay
+# differences, and image name/tag is exactly what that transformer is for.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+  namespace: micromart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: catalog-api
+  template:
+    metadata:
+      labels:
+        app: catalog-api
+    spec:
+      containers:
+        - name: catalog-api
+          image: micromart/catalog-api:local
+          imagePullPolicy: Never
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            # $(POSTGRES_PASSWORD) below needs this var defined earlier in
+            # the list - k8s only substitutes env references that already
+            # resolved by that point (same order dependency in every
+            # *-api/deployment.yaml and *-migrate/seed Job in this phase).
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-catalog-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Catalog
+              value: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=$(POSTGRES_PASSWORD)
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://aspire-dashboard:18889
+            # ADR-0014 defense in depth: Catalog validates the Bearer token
+            # itself, not just Gateway - same dual-issuer split as compose.
+            - name: Authentication__Keycloak__Authority
+              value: http://keycloak:8080/realms/micromart
+            - name: Authentication__Keycloak__PublicIssuer
+              value: http://keycloak.micromart.local/realms/micromart
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3

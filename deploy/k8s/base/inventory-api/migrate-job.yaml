@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: inventory-migrate
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: inventory-migrate
+          image: micromart/inventory-api:local
+          imagePullPolicy: Never
+          args: ["--migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-inventory-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Inventory
+              value: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=$(POSTGRES_PASSWORD)

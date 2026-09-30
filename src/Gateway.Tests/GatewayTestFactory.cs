@@ -41,6 +41,10 @@ public sealed class GatewayTestFactory : WebApplicationFactory<Program>
         builder.UseSetting("Authentication:Keycloak:PublicBaseUrl", PublicBaseUrl);
         builder.UseSetting("Authentication:Keycloak:ClientId", "gateway-bff");
         builder.UseSetting("Authentication:Keycloak:ClientSecret", "test-secret");
+        // Program.cs fails fast on this too (Gateway:TrustedProxy) - no test
+        // here goes through UseForwardedHeaders behind a real proxy, so any
+        // well-formed single IP satisfies it.
+        builder.UseSetting("Gateway:TrustedProxy", "127.0.0.1");
 
         builder.ConfigureServices(services =>
         {

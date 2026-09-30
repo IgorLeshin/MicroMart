@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-api
+  namespace: micromart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory-api
+  template:
+    metadata:
+      labels:
+        app: inventory-api
+    spec:
+      containers:
+        - name: inventory-api
+          image: micromart/inventory-api:local
+          imagePullPolicy: Never
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-inventory-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Inventory
+              value: Host=postgres-inventory;Port=5432;Database=inventory;Username=inventory;Password=$(POSTGRES_PASSWORD)
+            - name: Kafka__BootstrapServers
+              value: kafka:9092
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://aspire-dashboard:18889
+            - name: Authentication__Keycloak__Authority
+              value: http://keycloak:8080/realms/micromart
+            - name: Authentication__Keycloak__PublicIssuer
+              value: http://keycloak.micromart.local/realms/micromart
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3

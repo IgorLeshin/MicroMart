@@ -397,6 +397,10 @@ services:
       Authentication__Keycloak__ClientId: gateway-bff
       # dev-only (NFR-SEC-05): matches deploy/compose/keycloak/micromart-realm.json's gateway-bff client secret.
       Authentication__Keycloak__ClientSecret: gateway-bff-dev-only-secret
+      # Single pinned IP, not a CIDR - see Program.cs's comment on
+      # Gateway:TrustedProxy for why that split matters and isn't
+      # interchangeable between compose and k8s.
+      Gateway__TrustedProxy: 172.28.0.254
     ports:
       - "8080:8080"
     depends_on:

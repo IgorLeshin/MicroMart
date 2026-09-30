@@ -285,30 +285,40 @@ var app = builder.Build();
 
 // Must run before UseRateLimiter (below), which partitions by
 // Connection.RemoteIpAddress - without this, web's nginx (the only thing
-// between a real browser and Gateway, docker-compose.yml) is the only
-// "client" Gateway ever sees, and every visitor's traffic collapses onto
-// nginx's one container IP (security-reviewer finding: an actual DoS
-// amplification, not just an imprecise metric - one caller floods the
-// shared bucket, every other concurrent visitor gets 429'd).
+// between a real browser and Gateway) is the only "client" Gateway ever
+// sees, and every visitor's traffic collapses onto nginx's one address
+// (security-reviewer finding: an actual DoS amplification, not just an
+// imprecise metric - one caller floods the shared bucket, every other
+// concurrent visitor gets 429'd).
 //
-// KnownProxies with web's single, pinned IP - not KnownNetworks with the
-// whole Compose subnet, which was tried first and proven wrong by live
-// testing: Docker's port-publishing NAT makes a direct external caller
-// hitting Gateway's own published port (ADR-0014 - non-browser clients,
-// e.g. a future mobile app, are meant to call it directly) appear to
-// connect FROM the bridge gateway address, which sits inside that same
-// subnet - trusting the subnet therefore also trusted a spoofed
-// X-Forwarded-For from any direct, untrusted caller, which is exactly the
-// forgery this exists to prevent (an attacker could otherwise dodge their
-// own limit, or get a real client rate-limited by replaying that client's
-// IP in the header). Trusting web's one specific, pinned address closes
-// that gap: only genuine container-to-container traffic from nginx
-// presents that exact source address.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// Gateway:TrustedProxy (single IP or CIDR, environment-specific - see
+// docker-compose.yml/deploy/k8s) picks which of the two is safe, because the
+// two environments have different threat models for the alternative:
+//   - A single IP (KnownProxies) - Compose's web has one pinned address
+//     (172.28.0.254). Compose also publishes Gateway's own port directly
+//     (ADR-0014 - non-browser clients, e.g. a future mobile app, are meant
+//     to call it directly), and trusting the whole bridge subnet instead
+//     (tried first, proven wrong by live testing) let a direct external
+//     caller spoof X-Forwarded-For: Docker's port-publishing NAT makes such
+//     a caller appear to connect FROM the bridge gateway address, which
+//     sits inside that same subnet. One pinned address closes that gap.
+//   - A CIDR (KnownNetworks) - Kubernetes pod IPs are dynamic, so no single
+//     address survives a restart; but Gateway's own Service there is
+//     ClusterIP-only (deploy/k8s - only `web` gets an Ingress route), so
+//     nothing outside the cluster can present a spoofed header in the first
+//     place, and trusting the pod network is safe.
+var trustedProxy = builder.Configuration["Gateway:TrustedProxy"]
+    ?? throw new InvalidOperationException("Gateway:TrustedProxy is not configured.");
+var forwardedHeadersOptions = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
+if (trustedProxy.Contains('/'))
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor,
-    KnownProxies = { IPAddress.Parse("172.28.0.254") },
-});
+    forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(trustedProxy));
+}
+else
+{
+    forwardedHeadersOptions.KnownProxies.Add(IPAddress.Parse(trustedProxy));
+}
+app.UseForwardedHeaders(forwardedHeadersOptions);
 
 // First real middleware in the pipeline otherwise (NFR-SEC-03): rejects an
 // over-limit caller as cheaply as possible, before spending any work on

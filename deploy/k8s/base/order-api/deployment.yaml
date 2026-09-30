@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-api
+  namespace: micromart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: order-api
+  template:
+    metadata:
+      labels:
+        app: order-api
+    spec:
+      containers:
+        - name: order-api
+          image: micromart/order-api:local
+          imagePullPolicy: Never
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-order-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Order
+              value: Host=postgres-order;Port=5432;Database=order;Username=order;Password=$(POSTGRES_PASSWORD)
+            - name: Kafka__BootstrapServers
+              value: kafka:9092
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://aspire-dashboard:18889
+            - name: Authentication__Keycloak__Authority
+              value: http://keycloak:8080/realms/micromart
+            - name: Authentication__Keycloak__PublicIssuer
+              value: http://keycloak.micromart.local/realms/micromart
+            # ADR-0014: Basket call propagates the caller's own JWT; Catalog
+            # call uses Order's own Client Credentials identity (ADR-0013).
+            - name: Services__Basket__BaseUrl
+              value: http://basket-api:8080
+            - name: Services__Catalog__BaseUrl
+              value: http://catalog-api:8080
+            - name: Services__Catalog__ClientId
+              value: order-service
+            - name: Services__Catalog__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-clients-secret
+                  key: ORDER_SERVICE_CLIENT_SECRET
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8080
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3

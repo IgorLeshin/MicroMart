@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: basket-migrate
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: basket-migrate
+          image: micromart/basket-api:local
+          imagePullPolicy: Never
+          args: ["--migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-basket-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Basket
+              value: Host=postgres-basket;Port=5432;Database=basket;Username=basket;Password=$(POSTGRES_PASSWORD)

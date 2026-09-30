@@ -1,0 +1,27 @@
+# One-off job (FR-CAT-05): dev-only, idempotent initial data (PR-0011) - run
+# via deploy-local.sh after catalog-migrate completes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catalog-seed
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: catalog-seed
+          image: micromart/catalog-api:local
+          imagePullPolicy: Never
+          args: ["--seed"]
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Development
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-catalog-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Catalog
+              value: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=$(POSTGRES_PASSWORD)

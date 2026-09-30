@@ -1,0 +1,26 @@
+# Only needs the database (Order.Api/Program.cs checks --migrate before
+# requiring Kafka/Basket/Catalog config - PR-0047), same as compose's
+# order-migrator.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: order-migrate
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: order-migrate
+          image: micromart/order-api:local
+          imagePullPolicy: Never
+          args: ["--migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-order-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Order
+              value: Host=postgres-order;Port=5432;Database=order;Username=order;Password=$(POSTGRES_PASSWORD)
