@@ -124,6 +124,17 @@ Compose использует `depends_on: condition: service_completed_successfu
 
 Все пять .NET-сервисов уже отдают `/health/live` (процесс жив) и `/health/ready` (готов принимать трафик, включая деградацию БД/зависимостей — `Degraded` не валит readiness, см. фазу 4) на порту 8080 — новых эндпоинтов для probes не требуется. `livenessProbe` → `/health/live`, `readinessProbe` → `/health/ready`.
 
+### Rolling update
+
+Цель — rolling update без простоя для stateless HTTP-компонентов на пути запроса: `web`, `gateway`, `catalog-api`, `basket-api`, `order-api`, `inventory-api` (шаг 8, PR-0074).
+
+- **Стратегия явно:** `RollingUpdate` с `maxSurge: 1`, `maxUnavailable: 0` — новый под поднимается и проходит readiness **до** удаления старого. Для 1–3 реплик дефолт (25%/25%) округляется к тому же, но явная запись не зависит от числа реплик (HPA или ручного) и документирует намерение.
+- **Пауза перед SIGTERM:** `lifecycle.preStop.sleep: 5s` (нативное действие kubelet, не `exec sleep` — shell в образе не нужен). Удаление пода из эндпоинтов (Envoy, kube-proxy) и отправка SIGTERM идут **параллельно**; без паузы процесс закрывает listener, пока прокси ещё шлют на него трафик. Пауза входит в `terminationGracePeriodSeconds` (по умолчанию 30 с): после неё остаётся 25 с на штатный shutdown (у `nginx-unprivileged` `STOPSIGNAL SIGQUIT` — graceful). У .NET `HostOptions.ShutdownTimeout` по умолчанию 30 с, т.е. больше остатка: если фоновый сервис зависнет на остановке, под добьёт SIGKILL kubelet, а не таймаут хоста. Сейчас это неважно (остановка укладывается в секунды), но при увеличении паузы или появлении долгих фоновых задач `terminationGracePeriodSeconds` нужно поднимать вместе с ней.
+- **Проверка:** ~8 RPS изнутри кластера через Envoy на `GET /api/v1/products` (ниже лимита rate limit 100/10 с одного клиента) во время `kubectl rollout restart`. До изменения (по одному прогону): `gateway` — 2×`502` + 1 обрыв соединения из 637, `web` — 2×`503` из 680, `catalog-api` — 0 из 669 (гонка недетерминирована). После: 5 прогонов (`gateway`×2, `web`×2, `catalog-api`×1), 3372 запроса — ни одного не-`200`.
+- **Остаточный риск:** проверен только идемпотентный `GET`. Keep-alive соединение к старому поду, закрываемое после паузы, теоретически может оборвать запрос в полёте; YARP не повторяет неидемпотентные запросы (`POST` в `basket-api`/`order-api`). На замере не проявилось.
+- **«Без простоя» — про HTTP, не про фоновую обработку:** у `order-api` (outbox relay) и `inventory-api` (Kafka consumer) rolling update безопасен (идемпотентность, NFR-ARC-04; consumer закрывается штатно и покидает группу), но ребаланс consumer group даёт короткую паузу обработки событий.
+- **Вне цели, осознанно:** `postgres-*` и `kafka` — `Recreate` (ReadWriteOnce PVC), простой при обновлении by design; `keycloak`, `redis`, `aspire-dashboard` — одиночки без HA. Rolling update `gateway` без простоя по HTTP, но **разлогинивает** пользователей (сессии BFF в памяти процесса, см. «HPA» ниже).
+
 ### Входная точка кластера (Gateway API)
 
 **Изменено до реализации (шаг 6, [ADR-0021](adr/0021-cluster-entry-gateway-api.md)):** исходная конвенция PR-0067 называла ingress-nginx + `Ingress`; ingress-nginx выведен из эксплуатации (EOL с марта 2026, без security-фиксов), поэтому используется **Gateway API** с контроллером **Envoy Gateway**.

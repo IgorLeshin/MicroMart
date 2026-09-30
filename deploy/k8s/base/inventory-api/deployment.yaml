@@ -5,6 +5,14 @@ metadata:
   namespace: micromart
 spec:
   replicas: 1
+  # Zero-downtime rollout (docs/04 "Rolling update"): the new pod must pass
+  # readiness before the old one is removed; explicit so it holds at any
+  # HPA replica count, not just where the 25% defaults happen to round to it.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: inventory-api
@@ -35,6 +43,14 @@ spec:
               value: http://keycloak:8080/realms/micromart
             - name: Authentication__Keycloak__PublicIssuer
               value: http://keycloak.micromart.local/realms/micromart
+          # Endpoint removal and SIGTERM race in parallel - pause so Envoy and
+          # kube-proxy stop routing here before the listener closes (without
+          # it: 502/503 measured during rollout). Native sleep action, no
+          # shell needed in the image; counts toward the 30s grace period.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           ports:
             - containerPort: 8080
           readinessProbe:
