@@ -1,0 +1,81 @@
+# Realm/clients/roles are code (ADR-0005), imported on startup from the
+# ConfigMap generated off micromart-realm.json (kustomization.yaml) - never
+# configured by hand, same principle as docker-compose.yml. start-dev (not
+# start): no TLS/hostname setup for Keycloak to enforce in production mode,
+# matching the rest of this local deployment (Gateway itself is plain HTTP
+# through the Ingress too).
+# NOTE: import only applies to a fresh realm - once the postgres-keycloak PVC
+# has data, re-importing does not overwrite it (same caveat as compose).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: micromart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev", "--import-realm"]
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: jdbc:postgresql://postgres-keycloak:5432/keycloak
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-keycloak-secret
+                  key: POSTGRES_PASSWORD
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: admin
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-secret
+                  key: KC_BOOTSTRAP_ADMIN_PASSWORD
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+          ports:
+            - containerPort: 8080
+            - containerPort: 9000
+          volumeMounts:
+            - name: realm-config
+              mountPath: /opt/keycloak/data/import/micromart-realm.json
+              subPath: micromart-realm.json
+              readOnly: true
+          # Slow first boot (realm import) - startupProbe gives it room before
+          # liveness/readiness kick in, same headroom as compose's
+          # start_period: 30s/retries: 20.
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 5
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 9000
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: realm-config
+          configMap:
+            name: keycloak-realm

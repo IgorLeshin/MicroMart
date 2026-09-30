@@ -1,0 +1,90 @@
+{
+  "realm": "micromart",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "accessTokenLifespan": 300,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "maxFailureWaitSeconds": 60,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "permanentLockout": false,
+  "roles": {
+    "realm": [
+      { "name": "customer", "description": "Registered shopper: basket, orders (FR-IDN-02)" },
+      { "name": "admin", "description": "Manages catalog and inventory (FR-IDN-02)" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "gateway-bff",
+      "name": "MicroMart Gateway (BFF)",
+      "description": "Confidential client used only by the Gateway to run the Authorization Code flow on the SPA's behalf (ADR-0014). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "secret": "gateway-bff-dev-only-secret",
+      "redirectUris": ["http://localhost:8080/*", "http://localhost:3000/*", "http://micromart.local/*"],
+      "webOrigins": ["http://localhost:8080", "http://localhost:3000", "http://micromart.local"]
+    },
+    {
+      "clientId": "basket-service",
+      "name": "Basket service account",
+      "description": "Client Credentials grant Basket uses to call Catalog's batchGetProducts (ADR-0014) - reads public product data, not a user's own token (FR-BSK-03/05). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "basket-service-dev-only-secret"
+    },
+    {
+      "clientId": "order-service",
+      "name": "Order service account",
+      "description": "Client Credentials grant Order uses to call Catalog's batchGetProducts for checkout pricing (ADR-0014) - reads public product data, not a user's own token (ADR-0013). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "order-service-dev-only-secret"
+    }
+  ],
+  "users": [
+    {
+      "username": "customer1",
+      "enabled": true,
+      "email": "customer1@micromart.test",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Customer",
+      "credentials": [
+        { "type": "password", "value": "customer1-dev-only", "temporary": false }
+      ],
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@micromart.test",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "Admin",
+      "credentials": [
+        { "type": "password", "value": "admin1-dev-only", "temporary": false }
+      ],
+      "realmRoles": ["admin"]
+    }
+  ]
+}

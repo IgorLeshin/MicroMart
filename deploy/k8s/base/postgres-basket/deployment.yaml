@@ -1,0 +1,52 @@
+# Same pattern as postgres-catalog (deploy/k8s/base/postgres-catalog/deployment.yaml):
+# single replica, Recreate strategy for the ReadWriteOnce PVC below.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-basket
+  namespace: micromart
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: postgres-basket
+  template:
+    metadata:
+      labels:
+        app: postgres-basket
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - name: POSTGRES_DB
+              value: basket
+            - name: POSTGRES_USER
+              value: basket
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-basket-secret
+                  key: POSTGRES_PASSWORD
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "basket", "-d", "basket"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "basket", "-d", "basket"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-basket-data

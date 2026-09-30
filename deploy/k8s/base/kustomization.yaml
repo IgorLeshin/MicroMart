@@ -4,3 +4,11 @@ namespace: micromart
 resources:
   - namespace.yaml
   - postgres-catalog
+  - postgres-basket
+  - postgres-order
+  - postgres-inventory
+  - postgres-keycloak
+  - redis
+  - kafka
+  - keycloak
+  - aspire-dashboard

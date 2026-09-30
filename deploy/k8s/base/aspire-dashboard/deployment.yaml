@@ -1,0 +1,31 @@
+# ADR-0019: local OTLP backend, same image/config as docker-compose.yml.
+# Anonymous mode is a deliberate dev-only simplification (NFR-SEC-05 spirit,
+# not a secret) - no login token, no OTLP API key, never leaves the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aspire-dashboard
+  namespace: micromart
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aspire-dashboard
+  template:
+    metadata:
+      labels:
+        app: aspire-dashboard
+    spec:
+      containers:
+        - name: aspire-dashboard
+          image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+          env:
+            - name: DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS
+              value: "true"
+            - name: DOTNET_DASHBOARD_OTLP_ENDPOINT_URL
+              value: http://0.0.0.0:18889
+            - name: ASPNETCORE_URLS
+              value: http://0.0.0.0:18888
+          ports:
+            - containerPort: 18888
+            - containerPort: 18889
