@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: inventory-api
-          image: micromart/inventory-api:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/inventory-api:local
+          imagePullPolicy: Always
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production

@@ -1,0 +1,43 @@
+# Migrate and seed (NFR-OPS-04, FR-CAT-05/PR-0011) as one Job instead of two
+# separate ones: an initContainer is guaranteed to finish before the main
+# container starts, so seed never races migrate for the same tables the way
+# two independently-scheduled Jobs applied together would. Basket/Order/
+# Inventory only migrate (no seed), so they stay single-container Jobs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catalog-init
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: migrate
+          image: localhost:5000/micromart/catalog-api:local
+          imagePullPolicy: Always
+          args: ["--migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-catalog-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Catalog
+              value: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=$(POSTGRES_PASSWORD)
+      containers:
+        - name: seed
+          image: localhost:5000/micromart/catalog-api:local
+          imagePullPolicy: Always
+          args: ["--seed"]
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Development
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-catalog-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Catalog
+              value: Host=postgres-catalog;Port=5432;Database=catalog;Username=catalog;Password=$(POSTGRES_PASSWORD)

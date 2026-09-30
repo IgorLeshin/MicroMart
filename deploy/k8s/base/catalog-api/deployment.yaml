@@ -18,8 +18,8 @@ spec:
     spec:
       containers:
         - name: catalog-api
-          image: micromart/catalog-api:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/catalog-api:local
+          imagePullPolicy: Always
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production

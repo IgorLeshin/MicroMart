@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Brings the whole MicroMart stack up on Docker Desktop Kubernetes (docs/04
+# "Kubernetes (фаза 5)"). Builds every image, pushes it to a local throwaway
+# registry, applies overlays/local, then waits for the migrate/seed Jobs and
+# Deployments to become ready, so a caller sees one clear go/no-go instead of
+# the transient not-ready state every pod goes through while its Job
+# dependency is still running.
+#
+# Local registry, not imagePullPolicy: Never on the shared Docker daemon
+# (tried first, documented in the PR-0067 convention, proven wrong live):
+# this Docker Desktop installation uses the containerd image-store backend
+# (`docker info` -> Storage Driver: overlayfs, driver-type:
+# io.containerd.snapshotter.v1), where images built via plain `docker build`
+# land in containerd's "moby" namespace but kubelet's CRI looks in "k8s.io" -
+# they don't automatically share, so Never reported ErrImageNeverPull even
+# though `docker images` showed the tag. A registry sidesteps the namespace
+# split entirely and is the same shape phase 7 will need for ACR.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$repo_root"
+
+context=$(kubectl config current-context)
+if [ "$context" != "docker-desktop" ]; then
+  echo "Refusing to continue: current kubectl context is '$context', not 'docker-desktop'." >&2
+  echo "Run 'kubectl config use-context docker-desktop' first, or fix the context - this script applies namespace-wide resources." >&2
+  exit 1
+fi
+
+if ! docker inspect micromart-registry >/dev/null 2>&1; then
+  echo "==> Starting local registry (localhost:5000)"
+  docker run -d --name micromart-registry --restart always -p 5000:5000 registry:2
+fi
+
+echo "==> Building and pushing images (tag :local)"
+build_and_push() {
+  local dockerfile="$1" name="$2"
+  docker build -f "$dockerfile" -t "localhost:5000/micromart/$name:local" .
+  docker push "localhost:5000/micromart/$name:local"
+}
+build_and_push src/Catalog/Catalog.Api/Dockerfile      catalog-api
+build_and_push src/Basket/Basket.Api/Dockerfile        basket-api
+build_and_push src/Order/Order.Api/Dockerfile          order-api
+build_and_push src/Inventory/Inventory.Api/Dockerfile  inventory-api
+build_and_push src/Gateway/Dockerfile                  gateway
+build_and_push web/Dockerfile                          web
+
+# Jobs are immutable after creation (unlike Deployments) - a re-run with a
+# freshly rebuilt :local image would otherwise fail to apply. Jobs are
+# one-off by design, so deleting and recreating on every run is correct, not
+# a workaround.
+echo "==> Deleting any previous migrate/seed Jobs (Job specs are immutable)"
+kubectl delete job --all -n micromart --ignore-not-found
+
+echo "==> Applying deploy/k8s/overlays/local"
+kubectl apply -k deploy/k8s/overlays/local
+
+echo "==> Waiting for migrate/seed Jobs to complete"
+kubectl wait --for=condition=complete --timeout=180s -n micromart \
+  job/catalog-init job/basket-migrate job/order-migrate job/inventory-migrate
+
+echo "==> Waiting for Deployments to become ready"
+for d in postgres-catalog postgres-basket postgres-order postgres-inventory postgres-keycloak \
+         redis kafka keycloak aspire-dashboard \
+         catalog-api basket-api order-api inventory-api gateway web; do
+  kubectl rollout status -n micromart "deployment/$d" --timeout=180s
+done
+
+echo "==> Done. Add to your hosts file (as admin), then open http://micromart.local :"
+echo "    127.0.0.1 micromart.local keycloak.micromart.local"

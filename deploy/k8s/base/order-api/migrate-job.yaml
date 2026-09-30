@@ -13,8 +13,8 @@ spec:
       restartPolicy: Never
       containers:
         - name: order-migrate
-          image: micromart/order-api:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/order-api:local
+          imagePullPolicy: Always
           args: ["--migrate"]
           env:
             - name: POSTGRES_PASSWORD

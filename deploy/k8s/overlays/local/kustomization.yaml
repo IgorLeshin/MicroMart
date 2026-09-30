@@ -1,0 +1,42 @@
+# Dev-only secrets (NFR-SEC-05, docs/04 "Kubernetes (фаза 5)" - never used
+# outside this overlay): same literal values as docker-compose.yml, so the
+# realm.json copy in base/keycloak (whose client secrets are already
+# committed there) and this Secret stay consistent with each other.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Must match base/kustomization.yaml's own `namespace: micromart` - without
+# it, the Secret this file generates gets no namespace while base's
+# Deployments/Jobs already have one stamped on them, and Kustomize's
+# nameReference transformer silently skips rewriting secretKeyRef.name to
+# the generated hash-suffixed name when the namespaces don't match (found
+# live: every secretKeyRef in kubectl kustomize's output pointed at the
+# unhashed "postgres-catalog-secret" etc., which does not exist as a real
+# object - confirmed root cause with an isolated two-kustomization repro
+# before fixing here, not guessed).
+namespace: micromart
+resources:
+  - ../../base
+secretGenerator:
+  - name: postgres-catalog-secret
+    literals:
+      - POSTGRES_PASSWORD=catalog-dev-only
+  - name: postgres-basket-secret
+    literals:
+      - POSTGRES_PASSWORD=basket-dev-only
+  - name: postgres-order-secret
+    literals:
+      - POSTGRES_PASSWORD=order-dev-only
+  - name: postgres-inventory-secret
+    literals:
+      - POSTGRES_PASSWORD=inventory-dev-only
+  - name: postgres-keycloak-secret
+    literals:
+      - POSTGRES_PASSWORD=keycloak-dev-only
+  - name: keycloak-secret
+    literals:
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin-dev-only
+  - name: keycloak-clients-secret
+    literals:
+      - GATEWAY_BFF_CLIENT_SECRET=gateway-bff-dev-only-secret
+      - BASKET_SERVICE_CLIENT_SECRET=basket-service-dev-only-secret
+      - ORDER_SERVICE_CLIENT_SECRET=order-service-dev-only-secret

@@ -31,15 +31,25 @@ spec:
             - name: KAFKA_LISTENERS
               value: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
             - name: KAFKA_ADVERTISED_LISTENERS
-              value: PLAINTEXT://kafka:9092,CONTROLLER://kafka:9093
+              value: PLAINTEXT://kafka:9092,CONTROLLER://localhost:9093
             - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
               value: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
             - name: KAFKA_CONTROLLER_LISTENER_NAMES
               value: CONTROLLER
             - name: KAFKA_INTER_BROKER_LISTENER_NAME
               value: PLAINTEXT
+            # localhost, not the "kafka" Service hostname (found live -
+            # CrashLoopBackOff, "unable to register with the controller
+            # quorum"): a Kubernetes Service only routes to Ready pods, but
+            # this single-node KRaft broker must register with its own
+            # controller (itself, process.roles=broker,controller) before it
+            # can become Ready - a self-referencing deadlock the Service
+            # hostname can never resolve. Only this broker ever needs to
+            # reach its own controller listener, so bypassing the Service
+            # for it is safe (docker-compose.yml's "kafka:9093" worked
+            # because Docker's embedded DNS has no such readiness gating).
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
-              value: 1@kafka:9093
+              value: 1@localhost:9093
             # dev-only (NFR-SEC-05 spirit, not a secret): same fixed ID as
             # docker-compose.yml, so the PVC's persisted data keeps matching
             # this cluster's formatted storage across pod restarts.

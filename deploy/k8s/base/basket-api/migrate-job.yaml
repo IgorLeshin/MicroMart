@@ -10,8 +10,8 @@ spec:
       restartPolicy: Never
       containers:
         - name: basket-migrate
-          image: micromart/basket-api:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/basket-api:local
+          imagePullPolicy: Always
           args: ["--migrate"]
           env:
             - name: POSTGRES_PASSWORD

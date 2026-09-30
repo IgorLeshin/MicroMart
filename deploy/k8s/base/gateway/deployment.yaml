@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: micromart/gateway:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/gateway:local
+          imagePullPolicy: Always
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
@@ -49,11 +49,11 @@ spec:
             # Gateway:TrustedProxy) - Gateway's own Service is ClusterIP-only
             # here (only `web` gets an Ingress route), so trusting the pod
             # network is safe, unlike compose's published-port threat model.
-            # PLACEHOLDER: Docker Desktop Kubernetes' typical pod CIDR -
-            # confirm against the live cluster in step 5
-            # (kubectl get pods -o wide) and patch here if it differs.
+            # Confirmed live against this Docker Desktop Kubernetes cluster
+            # (kubectl get pods -o wide -> 10.244.0.x) - the PR-0070 guess of
+            # 10.1.0.0/16 was wrong.
             - name: Gateway__TrustedProxy
-              value: 10.1.0.0/16
+              value: 10.244.0.0/16
           ports:
             - containerPort: 8080
           readinessProbe:

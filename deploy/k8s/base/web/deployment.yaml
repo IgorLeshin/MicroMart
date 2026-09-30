@@ -21,8 +21,8 @@ spec:
     spec:
       containers:
         - name: web
-          image: micromart/web:local
-          imagePullPolicy: Never
+          image: localhost:5000/micromart/web:local
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
           readinessProbe:

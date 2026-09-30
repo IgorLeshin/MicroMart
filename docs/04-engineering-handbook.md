@@ -101,7 +101,7 @@ deploy/k8s/
 
 ### Образы
 
-Docker Desktop Kubernetes работает на том же Docker-демоне, что и `docker build` — реестр не нужен. Тег `micromart/<service>:local`, `imagePullPolicy: Never` (явно запрещает кластеру пытаться тянуть образ из реестра, если тег отсутствует локально — типичная ошибка новичка с Docker Desktop Kubernetes). Dockerfile'ы уже существуют (compose), пересобираются той же командой (`docker build -f src/Catalog/Catalog.Api/Dockerfile -t micromart/catalog-api:local .`) без изменений.
+**Исправлено по факту живого запуска (шаг 5, PR-0071):** предположение «тот же Docker-демон — реестр не нужен» оказалось неверным для этой машины — `docker info` показывает containerd image store (`driver-type: io.containerd.snapshotter.v1`), где образы из `docker build` попадают в namespace `moby`, а kubelet ищет в `k8s.io`; `imagePullPolicy: Never` стабильно давал `ErrImageNeverPull`, хотя `docker images` образ показывал. Решение — локальный одноразовый registry-контейнер (`registry:2` на `localhost:5000`, поднимается `deploy/k8s/deploy-local.sh` при необходимости): образ собирается и пушится туда (`docker build ... -t localhost:5000/micromart/catalog-api:local . && docker push localhost:5000/micromart/catalog-api:local`), манифесты ссылаются на `localhost:5000/micromart/<service>:local` с `imagePullPolicy: Always` (не `IfNotPresent` — тег `:local` переиспользуется при каждой пересборке, нужен гарантированный свежий pull). Dockerfile'ы не меняются (те же, что у compose). Это и есть форма, которую фаза 7 всё равно введёт для ACR — локальный registry не случайная затычка, а тот же паттерн раньше срока.
 
 ### Секреты и конфигурация
 
