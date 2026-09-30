@@ -1,0 +1,11 @@
+# Cluster-scoped, applied by install-cluster-infra.sh - not part of the
+# Kustomize app (ADR-0021): which controller implements Gateways is a
+# property of the cluster, not of MicroMart. overlays/<env> Gateways refer to
+# it by name, so phase 7 can point "envoy" at a different install without
+# touching the app's routes.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller

@@ -34,7 +34,7 @@ spec:
               value: http://keycloak:8080/realms/micromart
             - name: Authentication__Keycloak__InternalBaseUrl
               value: http://keycloak:8080
-            # Keycloak's own Ingress host (step 6) - the browser is redirected
+            # Keycloak's own HTTPRoute host (ADR-0021) - the browser is redirected
             # here directly for login, same role as compose's localhost:8081.
             - name: Authentication__Keycloak__PublicBaseUrl
               value: http://keycloak.micromart.local
@@ -47,13 +47,23 @@ spec:
                   key: GATEWAY_BFF_CLIENT_SECRET
             # CIDR, not a single IP (see Program.cs's comment on
             # Gateway:TrustedProxy) - Gateway's own Service is ClusterIP-only
-            # here (only `web` gets an Ingress route), so trusting the pod
+            # here (only `web` gets an HTTPRoute), so trusting the pod
             # network is safe, unlike compose's published-port threat model.
             # Confirmed live against this Docker Desktop Kubernetes cluster
             # (kubectl get pods -o wide -> 10.244.0.x) - the PR-0070 guess of
             # 10.1.0.0/16 was wrong.
             - name: Gateway__TrustedProxy
               value: 10.244.0.0/16
+            # Envoy Gateway + web's nginx (ADR-0021). Proven live: with the
+            # default of 1, X-Forwarded-For "<client>, 172.18.0.5,
+            # 10.244.0.22" resolved to Envoy's pod IP - one shared
+            # rate-limit bucket for every visitor (NFR-SEC-03). Must equal the
+            # number of our own proxies in front of Gateway - re-derive it on
+            # ANY change to that chain (ClientTrafficPolicy xForwardedFor,
+            # a cloud LB/CDN in phase 7): too high lets a client-supplied
+            # entry through, too low collapses everyone into one bucket.
+            - name: Gateway__TrustedProxyHops
+              value: "2"
           ports:
             - containerPort: 8080
           readinessProbe:

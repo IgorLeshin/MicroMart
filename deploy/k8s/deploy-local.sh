@@ -27,6 +27,14 @@ if [ "$context" != "docker-desktop" ]; then
   exit 1
 fi
 
+# overlays/local contains a Gateway (ADR-0021) - without the controller and
+# its GatewayClass, apply would fail on the missing CRD (or leave the Gateway
+# silently unprogrammed), so fail here with the actual fix instead.
+if ! kubectl get gatewayclass envoy >/dev/null 2>&1; then
+  echo "GatewayClass 'envoy' not found - run deploy/k8s/install-cluster-infra.sh once first." >&2
+  exit 1
+fi
+
 if ! docker inspect micromart-registry >/dev/null 2>&1; then
   echo "==> Starting local registry (localhost:5000)"
   docker run -d --name micromart-registry --restart always -p 5000:5000 registry:2
@@ -65,6 +73,9 @@ for d in postgres-catalog postgres-basket postgres-order postgres-inventory post
          catalog-api basket-api order-api inventory-api gateway web; do
   kubectl rollout status -n micromart "deployment/$d" --timeout=180s
 done
+
+echo "==> Waiting for the entry point (Envoy Gateway)"
+kubectl wait --for=condition=Programmed --timeout=120s -n micromart gateway/micromart
 
 echo "==> Done. Add to your hosts file (as admin), then open http://micromart.local :"
 echo "    127.0.0.1 micromart.local keycloak.micromart.local"

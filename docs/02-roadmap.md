@@ -36,6 +36,7 @@
 | 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка — **принято** |
 | 4 | Бэкенд телеметрии локально | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **принято** |
 | 5 | Helm или Kustomize | [ADR-0020](adr/0020-k8s-manifest-tooling.md) | Kustomize — **принято** |
+| 5 | Входная точка кластера | [ADR-0021](adr/0021-cluster-entry-gateway-api.md) | Gateway API + Envoy Gateway (ingress-nginx — EOL с 03.2026) — **принято** |
 | 7 | Бюджет Azure (число) | [05-cost-policy.md](05-cost-policy.md) | **блокер фазы 7** |
 
 Фаза не стартует, пока её решения в статусе Proposed.
@@ -78,7 +79,7 @@
 ## Фаза 5. Kubernetes локально
 
 **Цель:** оркестрация без затрат и **измерение ресурсов** для будущей фазы 7.
-**Содержание:** манифесты (Helm или Kustomize — ADR), ingress-controller как балансировщик, ConfigMap/Secret, probes, HPA, rolling update, нагрузочный тест (k6), **замер фактических requests/limits и потребления памяти каждого компонента** (результат в `docs/runbooks/resource-footprint.md`).
+**Содержание:** манифесты (Helm или Kustomize — ADR), ingress-controller как балансировщик (Gateway API + Envoy Gateway, ADR-0021), ConfigMap/Secret, probes, HPA, rolling update, нагрузочный тест (k6), **замер фактических requests/limits и потребления памяти каждого компонента** (результат в `docs/runbooks/resource-footprint.md`).
 **Требования:** NFR-PERF-01.
 **Выход:** система работает в локальном кластере; rolling update без простоя; HPA масштабирует под нагрузкой; таблица ресурсов готова.
 

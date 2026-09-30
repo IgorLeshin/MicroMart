@@ -3,7 +3,7 @@
 # configured by hand, same principle as docker-compose.yml. start-dev (not
 # start): no TLS/hostname setup for Keycloak to enforce in production mode,
 # matching the rest of this local deployment (Gateway itself is plain HTTP
-# through the Ingress too).
+# through Envoy Gateway too).
 # NOTE: import only applies to a fresh realm - once the postgres-keycloak PVC
 # has data, re-importing does not overwrite it (same caveat as compose).
 apiVersion: apps/v1

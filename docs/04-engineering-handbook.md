@@ -88,12 +88,15 @@ MicroMart/
 
 ```
 deploy/k8s/
+├── cluster/              кластерная инфраструктура вне Kustomize-приложения (GatewayClass; далее metrics-server)
+├── install-cluster-infra.sh  ставит Envoy Gateway (закреплённая версия) + cluster/ — один раз на кластер
+├── deploy-local.sh       сборка образов → registry → apply overlays/local → ожидание Job/Deployment
 ├── base/                 общие Deployment/Service/ConfigMap/PVC, без секретов и без конкретных resources
 │   ├── namespace.yaml    namespace micromart (единственный - фаза не вводит мультиарендность)
 │   ├── <component>/      kustomization.yaml + deployment.yaml + service.yaml (+ pvc.yaml, где нужна персистентность)
 │   └── kustomization.yaml
 └── overlays/
-    └── local/            secretGenerator (dev-only значения), resources requests/limits, HPA, Ingress
+    └── local/            secretGenerator (dev-only значения), resources requests/limits, HPA, Gateway + HTTPRoute
         └── kustomization.yaml
 ```
 
@@ -121,17 +124,25 @@ Compose использует `depends_on: condition: service_completed_successfu
 
 Все пять .NET-сервисов уже отдают `/health/live` (процесс жив) и `/health/ready` (готов принимать трафик, включая деградацию БД/зависимостей — `Degraded` не валит readiness, см. фазу 4) на порту 8080 — новых эндпоинтов для probes не требуется. `livenessProbe` → `/health/live`, `readinessProbe` → `/health/ready`.
 
-### Ingress
+### Входная точка кластера (Gateway API)
 
-Один `ingress-nginx` (устанавливается как кластерная инфраструктура вручную, официальным манифестом — аналогично тому, как Aspire Dashboard в фазе 4 не часть Kustomize-приложения, а инфраструктура) → один `Ingress`-хост (`micromart.local`) → `Service` **`web`** (nginx внутри `web` продолжает проксировать `/api/v1` на `gateway`, как в compose — код `web/` и `Gateway/` не меняется). `gateway` не выставляется через Ingress напрямую — строже, чем compose (там порт 8080 опубликован на хост), но точнее соответствует NFR-ARC-02 («браузер общается только с одним origin»).
+**Изменено до реализации (шаг 6, [ADR-0021](adr/0021-cluster-entry-gateway-api.md)):** исходная конвенция PR-0067 называла ingress-nginx + `Ingress`; ingress-nginx выведен из эксплуатации (EOL с марта 2026, без security-фиксов), поэтому используется **Gateway API** с контроллером **Envoy Gateway**.
+
+- Кластерная инфраструктура (`deploy/k8s/install-cluster-infra.sh`, один раз на кластер, вне Kustomize-приложения — как Aspire Dashboard в фазе 4 не был частью кода сервисов): Envoy Gateway `v1.8.3` официальным `install.yaml` через `kubectl apply --server-side` + `GatewayClass envoy` (`deploy/k8s/cluster/`).
+- `overlays/local`: один `Gateway` `micromart` (HTTP :80) и два `HTTPRoute`:
+  - `micromart.local` → `Service web` (nginx внутри `web` продолжает проксировать `/api/v1`, `/bff` на Gateway (YARP), как в compose — код `web/` не меняется);
+  - `keycloak.micromart.local` → `Service keycloak:8080` — браузер уходит сюда на login redirect (роль `localhost:8081` из compose; урок PR-0069). Management-порт 9000 наружу не выставляется.
+- Gateway (YARP) через входную точку напрямую **не** выставляется — строже, чем compose, но точнее NFR-ARC-02 («браузер общается только с одним origin»).
+- Цепочка прокси: браузер → Envoy → nginx `web` → Gateway (YARP). Gateway (YARP) доверяет ровно двум хопам `X-Forwarded-For` (`Gateway__TrustedProxyHops=2`, в compose по умолчанию 1): иначе клиентом для rate limiting (NFR-SEC-03) становится IP пода Envoy — проверено вживую до исправления. Ограничение локальной среды: Docker Desktop SNAT-ит трафик с хоста, поэтому все клиенты с этой машины видны как один адрес (`172.18.0.5`) и делят один бюджет rate limit — важно для k6; в AKS (фаза 7) реальный IP клиента сохраняется через `externalTrafficPolicy: Local` на Service Envoy.
+- Envoy Gateway публикует свой `Service` типа `LoadBalancer`; Docker Desktop выставляет его на `localhost:80`. Имена хостов — строка в `hosts` (`127.0.0.1 micromart.local keycloak.micromart.local`), её печатает `deploy-local.sh`.
 
 ### HPA
 
-`HorizontalPodAutoscaler` — только на четыре stateless API-сервиса (`catalog-api`, `basket-api`, `order-api`, `inventory-api`) и `gateway`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизontal scaling для них вне рамок этой фазы). Требует `metrics-server` в кластере (Docker Desktop Kubernetes не ставит его по умолчанию — устанавливается вручную, тот же характер шага, что ingress-controller).
+`HorizontalPodAutoscaler` — только на четыре stateless API-сервиса (`catalog-api`, `basket-api`, `order-api`, `inventory-api`) и `gateway`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизontal scaling для них вне рамок этой фазы). Требует `metrics-server` в кластере (Docker Desktop Kubernetes не ставит его по умолчанию — ставится `install-cluster-infra.sh`, тот же характер шага, что Envoy Gateway).
 
 ### Нагрузочный тест (k6)
 
-Цель — NFR-PERF-01 дословно: список каталога (`GET /api/v1/products`), p95 < 300мс при 100 RPS, локально. Скрипт — `deploy/k8s/k6/catalog-list.js`, запускается против Ingress-хоста после того, как кластер поднят.
+Цель — NFR-PERF-01 дословно: список каталога (`GET /api/v1/products`), p95 < 300мс при 100 RPS, локально. Скрипт — `deploy/k8s/k6/catalog-list.js`, запускается против хоста `micromart.local` (через Envoy Gateway) после того, как кластер поднят.
 
 ## Definition of Done (для задачи)
 
@@ -158,4 +169,4 @@ Compose использует `depends_on: condition: service_completed_successfu
 
 ## Локальное окружение
 
-Обязательное: Docker Desktop, .NET SDK (LTS), Node.js LTS, Git. С фазы 5: `kubectl` (идёт с Docker Desktop, версия проверена — 1.36.1 с встроенным Kustomize 5.8.1), Kubernetes включён в настройках Docker Desktop, `ingress-nginx` и `metrics-server` ставятся в кластер вручную (не через Kustomize-манифесты приложения — кластерная инфраструктура, не MicroMart), k6. Azure CLI и Bicep ставятся только перед фазой 7.
+Обязательное: Docker Desktop, .NET SDK (LTS), Node.js LTS, Git. С фазы 5: `kubectl` (идёт с Docker Desktop, версия проверена — 1.36.1 с встроенным Kustomize 5.8.1), Kubernetes включён в настройках Docker Desktop, Envoy Gateway (ADR-0021) и `metrics-server` ставятся в кластер скриптом `deploy/k8s/install-cluster-infra.sh` (не через Kustomize-манифесты приложения — кластерная инфраструктура, не MicroMart), k6. Azure CLI и Bicep ставятся только перед фазой 7.

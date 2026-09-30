@@ -54,7 +54,9 @@
 | Node | Машина (VM), на которой работают поды; за неё платим в облаке |
 | Control plane | «Мозг» Kubernetes (API, планировщик). В AKS управляется Azure, на Free-уровне бесплатен |
 | AKS | Azure Kubernetes Service — управляемый Kubernetes от Microsoft |
-| Ingress | Входная точка кластера: внешний балансировщик HTTP-трафика |
+| Ingress | Входная точка кластера: внешний балансировщик HTTP-трафика. Как ресурс Kubernetes (`Ingress`) заморожен; в проекте используется преемник — Gateway API (ADR-0021) |
+| Gateway API | Преемник `Ingress`: `GatewayClass` (какой контроллер), `Gateway` (экземпляр входной точки, листенеры), `HTTPRoute` (правила хост/путь → Service). Не путать с Gateway (YARP, ADR-0004) |
+| Envoy Gateway | Контроллер Gateway API на основе прокси Envoy; реализует входную точку локального кластера (ADR-0021) |
 | HPA | Horizontal Pod Autoscaler — автоматическое изменение числа подов по нагрузке |
 | Probe (liveness / readiness) | Проверки, по которым Kubernetes решает перезапустить под или направлять на него трафик |
 | Teardown | Полное удаление созданных облачных ресурсов после сессии |

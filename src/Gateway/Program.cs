@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
@@ -10,7 +9,6 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -236,13 +234,8 @@ builder.Services.AddRateLimiter(options =>
             return RateLimitPartition.GetNoLimiter("health");
         }
 
-        // Known limitation: this is whoever connects directly to this
-        // container. Behind web's nginx (docker-compose.yml proxies
-        // /api/v1 there), every browser request shares nginx's IP, not the
-        // real client's - fixing that needs a deliberate, explicitly
-        // trusted X-Forwarded-For chain (ForwardedHeadersOptions), not a
-        // blind header read, and isn't set up yet. Direct-to-gateway
-        // traffic (curl, this repo's own tests) is unaffected.
+        // Already rewritten from the trusted X-Forwarded-For chain by
+        // UseForwardedHeaders (below) - the real client, not the proxy.
         var partitionKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
         {
@@ -304,21 +297,17 @@ var app = builder.Build();
 //     sits inside that same subnet. One pinned address closes that gap.
 //   - A CIDR (KnownNetworks) - Kubernetes pod IPs are dynamic, so no single
 //     address survives a restart; but Gateway's own Service there is
-//     ClusterIP-only (deploy/k8s - only `web` gets an Ingress route), so
+//     ClusterIP-only (deploy/k8s - only `web` gets an HTTPRoute), so
 //     nothing outside the cluster can present a spoofed header in the first
 //     place, and trusting the pod network is safe.
+//
+// Gateway:TrustedProxyHops (default 1) - how many of our own proxies sit in
+// front: compose 1 (nginx), Kubernetes 2 (Envoy Gateway + nginx, ADR-0021;
+// proven live that 1 there makes every visitor look like Envoy's pod IP).
 var trustedProxy = builder.Configuration["Gateway:TrustedProxy"]
     ?? throw new InvalidOperationException("Gateway:TrustedProxy is not configured.");
-var forwardedHeadersOptions = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
-if (trustedProxy.Contains('/'))
-{
-    forwardedHeadersOptions.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(trustedProxy));
-}
-else
-{
-    forwardedHeadersOptions.KnownProxies.Add(IPAddress.Parse(trustedProxy));
-}
-app.UseForwardedHeaders(forwardedHeadersOptions);
+var trustedProxyHops = builder.Configuration.GetValue("Gateway:TrustedProxyHops", 1);
+app.UseForwardedHeaders(GatewayForwardedHeaders.Create(trustedProxy, trustedProxyHops));
 
 // First real middleware in the pipeline otherwise (NFR-SEC-03): rejects an
 // over-limit caller as cheaply as possible, before spending any work on

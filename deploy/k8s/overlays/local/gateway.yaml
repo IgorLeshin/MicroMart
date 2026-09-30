@@ -1,0 +1,20 @@
+# The cluster's single entry point (ADR-0021, docs/04 "Входная точка
+# кластера"). Envoy Gateway turns this into an Envoy Deployment plus a
+# LoadBalancer Service, which Docker Desktop publishes on localhost:80.
+# Plain HTTP, like the rest of this local deployment (start-dev Keycloak,
+# RequireHttpsMetadata=false in Gateway (YARP)) - TLS is a phase 7 concern.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: micromart
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      # Only routes from this namespace may attach - nothing else in the
+      # cluster can publish itself through MicroMart's entry point.
+      allowedRoutes:
+        namespaces:
+          from: Same

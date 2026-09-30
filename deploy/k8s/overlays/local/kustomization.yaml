@@ -16,6 +16,9 @@ kind: Kustomization
 namespace: micromart
 resources:
   - ../../base
+  # Entry point (ADR-0021) - needs install-cluster-infra.sh run once first.
+  - gateway.yaml
+  - routes.yaml
 secretGenerator:
   - name: postgres-catalog-secret
     literals:
