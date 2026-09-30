@@ -54,8 +54,14 @@ var ticketStore = new InMemoryTicketStore();
 builder.Services.AddHttpClient(Options.DefaultName, client => client.Timeout = TimeSpan.FromSeconds(5))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
+// Gateway:UpstreamConnectionLifetimeSeconds (default 30) - recycle pooled
+// connections to downstream services so kube-proxy can spread them over
+// replicas added by HPA (see GatewayUpstreamConnections, docs/04 "HPA").
+var upstreamConnectionLifetimeSeconds = builder.Configuration.GetValue("Gateway:UpstreamConnectionLifetimeSeconds", 30);
+
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+    .ConfigureHttpClient(GatewayUpstreamConnections.ConfigureLifetime(upstreamConnectionLifetimeSeconds))
     .AddTransforms(transformBuilderContext =>
     {
         transformBuilderContext.AddRequestTransform(async transformContext =>

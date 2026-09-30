@@ -89,7 +89,9 @@ watch_hpa() {
     sleep 15
   done
 }
-watch_hpa &
+# stderr dropped: killing the loop mid-kubectl makes kubectl complain about
+# its closed output pipe after the report is already printed.
+watch_hpa 2>/dev/null &
 BG_PIDS+=($!)
 # Snapshot of real consumption under load - input for resource-footprint.md (step 10).
 ( sleep "$(secs_until $(( START_AT + DURATION_S * 2 / 3 )))"; kubectl top pod -n micromart >"$OUT/top-under-load.txt" ) &

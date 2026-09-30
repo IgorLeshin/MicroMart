@@ -124,6 +124,8 @@ Compose использует `depends_on: condition: service_completed_successfu
 
 Все пять .NET-сервисов уже отдают `/health/live` (процесс жив) и `/health/ready` (готов принимать трафик, включая деградацию БД/зависимостей — `Degraded` не валит readiness, см. фазу 4) на порту 8080 — новых эндпоинтов для probes не требуется. `livenessProbe` → `/health/live`, `readinessProbe` → `/health/ready`.
 
+**Kafka (шаг 10, PR-0076):** проверка `kafka-broker-api-versions.sh` запускает **отдельную JVM** на каждый вызов — как readiness (10 с) и liveness (15 с) она давала ~250m CPU постоянно при простаивающем брокере (замер `kubectl top` + `top -H` в контейнере). Полная проверка протокола остаётся только в `startupProbe` (выполняется до первого успеха и больше не запускается), `readinessProbe`/`livenessProbe` — `tcpSocket` на 9092. Тот же healthcheck в `docker-compose.yml` стоит столько же — вне рамок фазы 5, в backlog.
+
 ### Rolling update
 
 Цель — rolling update без простоя для stateless HTTP-компонентов на пути запроса: `web`, `gateway`, `catalog-api`, `basket-api`, `order-api`, `inventory-api` (шаг 8, PR-0074).
@@ -160,6 +162,8 @@ Compose использует `depends_on: condition: service_completed_successfu
 ### HPA
 
 `HorizontalPodAutoscaler` (`autoscaling/v2`, по CPU, цель 70% от `requests`, 1–3 реплики) — на `catalog-api`, `basket-api` и `inventory-api`; не на PostgreSQL/Kafka/Keycloak/Redis (stateful или singleton — горизонтальное масштабирование для них вне рамок этой фазы). Метрики — `metrics-server` `v0.9.0` (Docker Desktop Kubernetes не ставит его по умолчанию — ставится `install-cluster-infra.sh` декларативно из `deploy/k8s/cluster/metrics-server/`; только локально нужен флаг `--kubelet-insecure-tls`, т.к. самоподписанный сертификат kubelet в kind-кластере не содержит IP узла).
+
+**Балансировка до новых реплик (шаг 10, PR-0076):** Gateway (YARP) держит keep-alive соединения к `Service` API, а kube-proxy балансирует **соединения**, не запросы — под постоянной нагрузкой соединения никогда не простаивают и остаются на подах, существовавших до scale-up. Замер при k6 100 RPS: после 1→3 все 4 соединения Gateway на старом поде (192m CPU), на новых — 0 (14–19m, только probes). HPA добавлял реплики, но трафик на них не шёл. Решение владельца: `Gateway:UpstreamConnectionLifetimeSeconds` (по умолчанию 30) → `PooledConnectionLifetime` у `SocketsHttpHandler` YARP: соединение старше этого срока не переиспользуется, новое kube-proxy распределяет по всем готовым подам — новая реплика получает трафик не позже чем через 30 с. Цена — одно новое TCP-соединение на пул раз в 30 с. **Проверено вживую, и с оговоркой:** соединения теперь переходят между подами (замеры через 40 и 85 с после scale-up: 1/0/2 → 0/4/0 соединений), но при 100 RPS и ~3 мс латентности YARP почти всё время использует одно активное соединение — трафик **целиком** перескакивает с пода на под раз в ~30 с (CPU 135/15/61m → 2/193/36m). В среднем за время нагрузка распределяется (это и видит HPA), в каждый момент — нет. Поштучная балансировка — через headless `Service` + DNS-destinations YARP или service mesh — в backlog; для NFR-PERF-01 не нужна (один под держит 100 RPS при ~190m и p95 5 мс).
 
 **Без HPA, ровно 1 реплика** (PR-0073, оба пункта в backlog roadmap):
 

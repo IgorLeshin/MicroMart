@@ -2,10 +2,16 @@
 # Memory requests: `kubectl top` measured WITH these limits in place (PR-0073)
 # plus headroom - limits change the runtimes' own sizing (.NET GC heap cap,
 # Keycloak's JVM heap as a % of the limit), so pre-limit numbers overstated
-# usage by up to 2x. Limits leave room for load. CPU requests are a starting baseline - idle CPU is ~2-10m and
-# says nothing about load, so they are refined from k6 runs (steps 9-10,
-# docs/runbooks/resource-footprint.md). No CPU limits by design: CFS
+# usage by up to 2x. Limits leave room for load. No CPU limits by design: CFS
 # throttling surfaces as exactly the p95 latency spikes NFR-PERF-01 measures.
+#
+# CPU requests calibrated from k6 at 100 RPS (step 10, PR-0076,
+# docs/runbooks/resource-footprint.md): catalog-api 200m (~230m total under
+# load - HPA settles at ~2 replicas with room for a 3rd), gateway 150m,
+# web 50m, postgres-catalog 100m and 96Mi (measured 136m/36m/66m, 70Mi);
+# kafka 50m (14-32m once the JVM-spawning probes were fixed). Components the
+# scenario does not exercise keep their starting baseline - no evidence to
+# change them.
 #
 # Measured with limits, after a short in-cluster load run (kubectl top,
 # 2026-09-30): catalog-api 106Mi, inventory-api 99Mi, order-api 92Mi,
@@ -27,7 +33,7 @@ spec:
         - name: catalog-api
           # .NET: the memory limit also caps the GC heap (75% by default).
           resources:
-            requests: { cpu: 100m, memory: 128Mi }
+            requests: { cpu: 200m, memory: 128Mi }
             limits: { memory: 384Mi }
 ---
 apiVersion: apps/v1
@@ -83,7 +89,7 @@ spec:
       containers:
         - name: gateway
           resources:
-            requests: { cpu: 100m, memory: 96Mi }
+            requests: { cpu: 150m, memory: 96Mi }
             limits: { memory: 384Mi }
 ---
 apiVersion: apps/v1
@@ -97,7 +103,7 @@ spec:
       containers:
         - name: web
           resources:
-            requests: { cpu: 25m, memory: 32Mi }
+            requests: { cpu: 50m, memory: 32Mi }
             limits: { memory: 128Mi }
 ---
 # JVM with a fixed heap (KAFKA_HEAP_OPTS -Xmx512M in base): the limit only
@@ -113,7 +119,7 @@ spec:
       containers:
         - name: kafka
           resources:
-            requests: { cpu: 100m, memory: 512Mi }
+            requests: { cpu: 50m, memory: 512Mi }
             limits: { memory: 1Gi }
 ---
 # JVM sized FROM the limit (Keycloak's image: InitialRAMPercentage=50,
@@ -177,7 +183,7 @@ spec:
       containers:
         - name: postgres
           resources:
-            requests: { cpu: 50m, memory: 64Mi }
+            requests: { cpu: 100m, memory: 96Mi }
             limits: { memory: 384Mi }
 ---
 apiVersion: apps/v1

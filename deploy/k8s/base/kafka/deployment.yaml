@@ -69,16 +69,26 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/kafka/data
-          readinessProbe:
+          # The protocol-level check (same as compose's healthcheck) starts a
+          # whole extra JVM per call - as readiness/liveness it burned ~250m
+          # CPU non-stop on an idle broker (PR-0076). It runs only until the
+          # broker first answers; after that cheap TCP checks take over.
+          startupProbe:
             exec:
               command: ["/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
             periodSeconds: 10
             timeoutSeconds: 10
+            failureThreshold: 18
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            periodSeconds: 10
+            timeoutSeconds: 3
           livenessProbe:
-            exec:
-              command: ["/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+            tcpSocket:
+              port: 9092
             periodSeconds: 15
-            timeoutSeconds: 10
+            timeoutSeconds: 3
             failureThreshold: 6
       volumes:
         - name: data

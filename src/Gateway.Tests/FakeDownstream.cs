@@ -22,6 +22,12 @@ public sealed class FakeDownstream : IAsyncDisposable
     public string Address { get; }
     public string? LastAuthorizationHeader { get; private set; }
 
+    // Kestrel's per-TCP-connection id for every request received, in order -
+    // lets tests see whether Gateway reused a pooled upstream connection.
+    public IReadOnlyCollection<string> ConnectionIds => [.. _connectionIds];
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _connectionIds = new();
+
     private FakeDownstream(WebApplication app, string address)
     {
         _app = app;
@@ -39,6 +45,7 @@ public sealed class FakeDownstream : IAsyncDisposable
         app.MapMethods("/{**catchAll}", ["GET", "POST", "PUT", "PATCH", "DELETE"], (HttpContext context) =>
         {
             self!.LastAuthorizationHeader = context.Request.Headers.Authorization.FirstOrDefault();
+            self._connectionIds.Enqueue(context.Connection.Id);
             return Results.Ok();
         });
 
