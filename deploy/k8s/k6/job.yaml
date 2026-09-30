@@ -1,0 +1,53 @@
+# NFR-PERF-01 load generator (docs/04 "Нагрузочный тест (k6)"): PODS k6 pods,
+# each its own pod IP and so its own Gateway rate-limit bucket (NFR-SEC-03:
+# 100 req/10s per client). Applied only by run-load-test.sh, which creates
+# the loadtest namespace and the k6-scenario/k6-params ConfigMaps first - not
+# part of overlays/local, own namespace so it never shows up in micromart's
+# resource footprint.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-catalog-list
+  namespace: loadtest
+spec:
+  completionMode: Indexed
+  # Must equal PODS in run-load-test.sh (the rate split assumes it).
+  completions: 12
+  parallelism: 12
+  # A retried pod would start late and skew the aggregate - fail instead.
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: k6
+          image: grafana/k6:2.3.0
+          envFrom:
+            - configMapRef:
+                name: k6-params
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -o pipefail
+              # Common start moment: without it the first/last seconds of the
+              # run carry less than TOTAL_RPS in total.
+              while [ "$(date +%s)" -lt "$START_AT" ]; do sleep 1; done
+              # Only raw per-request durations reach the log (~40 bytes per
+              # request) - full CSV is ~14 rows per request and would hit the
+              # kubelet's 10Mi log rotation on longer runs.
+              k6 run --quiet --summary-mode=disabled --system-tags=status \
+                --out csv=/dev/stdout /scripts/catalog-list.js \
+                | grep -E '^(metric_name|http_req_duration),'
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: scenario
+              mountPath: /scripts
+      volumes:
+        - name: scenario
+          configMap:
+            name: k6-scenario
