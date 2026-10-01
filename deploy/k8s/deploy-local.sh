@@ -35,9 +35,21 @@ if ! kubectl get gatewayclass envoy >/dev/null 2>&1; then
   exit 1
 fi
 
+# Loopback only: the registry has no auth/TLS and every Deployment pulls with
+# imagePullPolicy: Always, so a registry published on 0.0.0.0 would let anyone
+# on the LAN push a replacement image that the next rollout runs (found by
+# security-reviewer at phase 5 closure). Docker Desktop's kubelet still reaches
+# it as localhost:5000 (verified live). A registry left over from an older run
+# with a non-loopback binding is recreated - images are re-pushed right below.
+registry_host_ip=$(docker inspect micromart-registry \
+  --format '{{(index (index .HostConfig.PortBindings "5000/tcp") 0).HostIp}}' 2>/dev/null || true)
+if docker inspect micromart-registry >/dev/null 2>&1 && [ "$registry_host_ip" != "127.0.0.1" ]; then
+  echo "==> Recreating local registry bound to loopback (was '${registry_host_ip:-0.0.0.0}')"
+  docker rm -f micromart-registry >/dev/null
+fi
 if ! docker inspect micromart-registry >/dev/null 2>&1; then
-  echo "==> Starting local registry (localhost:5000)"
-  docker run -d --name micromart-registry --restart always -p 5000:5000 registry:2
+  echo "==> Starting local registry (127.0.0.1:5000)"
+  docker run -d --name micromart-registry --restart always -p 127.0.0.1:5000:5000 registry:2.8.3
 fi
 
 echo "==> Building and pushing images (tag :local)"
@@ -58,13 +70,14 @@ build_and_push web/Dockerfile                          web
 # one-off by design, so deleting and recreating on every run is correct, not
 # a workaround.
 echo "==> Deleting any previous migrate/seed Jobs (Job specs are immutable)"
-kubectl delete job --all -n micromart --ignore-not-found
+kubectl delete job -n micromart --ignore-not-found \
+  catalog-init basket-migrate order-migrate inventory-migrate
 
 echo "==> Applying deploy/k8s/overlays/local"
 kubectl apply -k deploy/k8s/overlays/local
 
 echo "==> Waiting for migrate/seed Jobs to complete"
-kubectl wait --for=condition=complete --timeout=180s -n micromart \
+kubectl wait --for=condition=complete --timeout=300s -n micromart \
   job/catalog-init job/basket-migrate job/order-migrate job/inventory-migrate
 
 echo "==> Waiting for Deployments to become ready"

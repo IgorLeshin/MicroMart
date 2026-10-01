@@ -8,9 +8,19 @@ metadata:
   namespace: micromart
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 300
   template:
     spec:
       restartPolicy: Never
+      initContainers:
+        # compose has depends_on: service_healthy for the database; a Job
+        # applied together with a cold Postgres (image pull, fresh PVC) would
+        # otherwise burn its few retries on connection refused and fail.
+        # Bounded by activeDeadlineSeconds above (found by code-reviewer at
+        # phase 5 closure).
+        - name: wait-for-db
+          image: postgres:18-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres-order -p 5432 -U order; do sleep 2; done"]
       containers:
         - name: order-migrate
           image: localhost:5000/micromart/order-api:local

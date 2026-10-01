@@ -22,7 +22,7 @@
     {
       "clientId": "gateway-bff",
       "name": "MicroMart Gateway (BFF)",
-      "description": "Confidential client used only by the Gateway to run the Authorization Code flow on the SPA's behalf (ADR-0014). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "description": "Confidential client used only by the Gateway to run the Authorization Code flow on the SPA's behalf (ADR-0014). Dev-only secret below - local cluster only; this realm lives in base and must move to overlays/local before any non-local overlay exists (NFR-SEC-05, roadmap phase 7 prerequisites).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -37,7 +37,7 @@
     {
       "clientId": "basket-service",
       "name": "Basket service account",
-      "description": "Client Credentials grant Basket uses to call Catalog's batchGetProducts (ADR-0014) - reads public product data, not a user's own token (FR-BSK-03/05). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "description": "Client Credentials grant Basket uses to call Catalog's batchGetProducts (ADR-0014) - reads public product data, not a user's own token (FR-BSK-03/05). Dev-only secret below - local cluster only; this realm lives in base and must move to overlays/local before any non-local overlay exists (NFR-SEC-05, roadmap phase 7 prerequisites).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -50,7 +50,7 @@
     {
       "clientId": "order-service",
       "name": "Order service account",
-      "description": "Client Credentials grant Order uses to call Catalog's batchGetProducts for checkout pricing (ADR-0014) - reads public product data, not a user's own token (ADR-0013). Dev-only secret below - never used outside deploy/k8s/overlays/local (NFR-SEC-05).",
+      "description": "Client Credentials grant Order uses to call Catalog's batchGetProducts for checkout pricing (ADR-0014) - reads public product data, not a user's own token (ADR-0013). Dev-only secret below - local cluster only; this realm lives in base and must move to overlays/local before any non-local overlay exists (NFR-SEC-05, roadmap phase 7 prerequisites).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
