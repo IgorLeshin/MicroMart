@@ -7,6 +7,10 @@ info:
     rules: ../../06-api-and-event-conventions.md. Every publisher uses a
     transactional outbox (NFR-ARC-03); every consumer is idempotent on
     eventId (NFR-ARC-04) - at-least-once delivery, duplicates are expected.
+    Since phase 6 a topic carries several event types: a consumer reads
+    eventType first and commits (without acting, without DLQ) any type it
+    does not handle. The order saga these events implement (choreography):
+    ../../07-order-saga.md.
 
 servers:
   kafka:
@@ -18,14 +22,43 @@ channels:
   ordersOrderV1:
     address: orders.order.v1
     description: >
-      One event type today. Partition key is orderId (data.orderId), so all
-      events for one order stay in order. Dead letters after 5 failed
-      attempts go to orders.order.v1.dlq (not modeled here - it carries the
-      same message, DLQ handling is monitored in phase 4, not consumed by
-      any service in phase 3).
+      Order lifecycle facts. Partition key is orderId (data.orderId), so all
+      events for one order stay in order - the saga relies on this: a
+      consumer always sees order.created / order.confirmed before the
+      order.cancelled of the same order (07-order-saga.md, races). Dead
+      letters after 5 failed attempts go to orders.order.v1.dlq (not
+      modeled here - it carries the same message, monitored since phase 4,
+      not consumed by any service).
     messages:
       orderCreated:
         $ref: "#/components/messages/orderCreated"
+      orderConfirmed:
+        $ref: "#/components/messages/orderConfirmed"
+      orderCancelled:
+        $ref: "#/components/messages/orderCancelled"
+
+  inventoryReservationV1:
+    address: inventory.reservation.v1
+    description: >
+      Outcome of a reservation request (one per order). Partition key is
+      orderId. DLQ: inventory.reservation.v1.dlq.
+    messages:
+      reservationCreated:
+        $ref: "#/components/messages/reservationCreated"
+      reservationRejected:
+        $ref: "#/components/messages/reservationRejected"
+
+  paymentsPaymentV1:
+    address: payments.payment.v1
+    description: >
+      Outcome of a charge (one per order). Partition key is orderId. DLQ:
+      payments.payment.v1.dlq. Refunds are not published - nothing consumes
+      them; GET /payments/{orderId} shows them (payment.openapi.yaml).
+    messages:
+      paymentSucceeded:
+        $ref: "#/components/messages/paymentSucceeded"
+      paymentFailed:
+        $ref: "#/components/messages/paymentFailed"
 
 operations:
   publishOrderCreated:
@@ -36,15 +69,92 @@ operations:
     messages:
       - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
 
-  consumeOrderCreatedInInventory:
+  publishOrderConfirmed:
+    action: send
+    channel:
+      $ref: "#/channels/ordersOrderV1"
+    summary: order-service, in the same transaction as Created -> Confirmed on reservation.created (FR-ORD-02).
+    messages:
+      - $ref: "#/channels/ordersOrderV1/messages/orderConfirmed"
+
+  publishOrderCancelled:
+    action: send
+    channel:
+      $ref: "#/channels/ordersOrderV1"
+    summary: order-service, in the same transaction as any transition to Cancelled (FR-ORD-02/06/07).
+    messages:
+      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
+
+  consumeOrdersInInventory:
     action: receive
     channel:
       $ref: "#/channels/ordersOrderV1"
-    summary: inventory-service decrements stock per item (FR-INV-04); a duplicate delivery of the same eventId is a no-op.
+    summary: >
+      inventory-service: order.created -> reserve all or nothing (FR-INV-02/03);
+      order.cancelled -> release the reservation if one is held (FR-INV-02);
+      order.confirmed is skipped.
     messages:
       - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
+      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
+
+  consumeOrdersInPayment:
+    action: receive
+    channel:
+      $ref: "#/channels/ordersOrderV1"
+    summary: >
+      payment-service: order.confirmed -> charge totalAmount once per order
+      (FR-PAY-01); order.cancelled -> refund if charged (FR-PAY-02);
+      order.created is skipped.
+    messages:
+      - $ref: "#/channels/ordersOrderV1/messages/orderConfirmed"
+      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
+
+  publishReservationOutcome:
+    action: send
+    channel:
+      $ref: "#/channels/inventoryReservationV1"
+    summary: inventory-service, in the same transaction as the reservation (or the decision not to reserve).
+    messages:
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationCreated"
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationRejected"
+
+  consumeReservationOutcomeInOrder:
+    action: receive
+    channel:
+      $ref: "#/channels/inventoryReservationV1"
+    summary: order-service - Created -> Confirmed or Cancelled (OutOfStock); ignored if the order already left Created.
+    messages:
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationCreated"
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationRejected"
+
+  publishPaymentOutcome:
+    action: send
+    channel:
+      $ref: "#/channels/paymentsPaymentV1"
+    summary: payment-service, in the same transaction as the Payment record.
+    messages:
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentSucceeded"
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentFailed"
+
+  consumePaymentOutcomeInOrder:
+    action: receive
+    channel:
+      $ref: "#/channels/paymentsPaymentV1"
+    summary: order-service - Confirmed -> Paid or Cancelled (PaymentFailed); ignored if the order already left Confirmed.
+    messages:
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentSucceeded"
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentFailed"
 
 components:
+  messageTraits:
+    traced:
+      headers:
+        type: object
+        description: traceparent (W3C Trace Context) travels as a Kafka message header, not in the payload (06-api-and-event-conventions.md).
+        properties:
+          traceparent:
+            type: string
+
   messages:
     orderCreated:
       name: order.created
@@ -53,9 +163,59 @@ components:
       contentType: application/json
       payload:
         $ref: "./schemas/order.created.v1.json"
-      headers:
-        type: object
-        description: traceparent (W3C Trace Context) travels as a Kafka message header, not in the payload (06-api-and-event-conventions.md).
-        properties:
-          traceparent:
-            type: string
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    orderConfirmed:
+      name: order.confirmed
+      title: Order confirmed
+      summary: Stock is reserved; the order waits for payment.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/order.confirmed.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    orderCancelled:
+      name: order.cancelled
+      title: Order cancelled
+      summary: The order will not be fulfilled; owners of reserved stock / charged money compensate.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/order.cancelled.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    reservationCreated:
+      name: reservation.created
+      title: Reservation created
+      summary: All items reserved for the order.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/reservation.created.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    reservationRejected:
+      name: reservation.rejected
+      title: Reservation rejected
+      summary: Not enough stock; nothing reserved.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/reservation.rejected.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    paymentSucceeded:
+      name: payment.succeeded
+      title: Payment succeeded
+      summary: Order total charged.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/payment.succeeded.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    paymentFailed:
+      name: payment.failed
+      title: Payment failed
+      summary: Charge declined or provider unavailable; nothing charged.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/payment.failed.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"

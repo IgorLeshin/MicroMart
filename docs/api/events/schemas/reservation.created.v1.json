@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/reservation.created.v1.json",
+  "title": "reservation.created v1",
+  "description": "All items of the order were reserved in one transaction (FR-INV-02); available stock is already decreased. Consumed by order-service: Created -> Confirmed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data",
+    "causationId"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "reservation.created"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "inventory-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every event of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId of the order.created that requested the reservation."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "items"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "productId",
+              "quantity"
+            ],
+            "properties": {
+              "productId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Amount reserved for this product."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

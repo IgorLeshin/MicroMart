@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/payment.failed.v1.json",
+  "title": "payment.failed v1",
+  "description": "The charge did not happen: declined, or the provider timed out / kept failing after retries (FR-PAY-01). Consumed by order-service: Confirmed -> Cancelled (PaymentFailed).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data",
+    "causationId"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "payment.failed"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "payment-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every event of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId of the order.confirmed that requested the charge."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "paymentId",
+        "reason"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reason": {
+          "enum": [
+            "Declined",
+            "ProviderTimeout",
+            "ProviderError"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -10,8 +10,11 @@ info:
     order, then clears the basket (FR-BSK-04). Nothing here re-reads Catalog
     or Basket afterwards (ADR-0013) - a later price or catalog change never
     touches an existing order. Placing an order publishes `order.created`
-    (docs/api/events/asyncapi.yaml) via transactional outbox (NFR-ARC-03);
-    Inventory decrements stock from that event, not from this API.
+    (docs/api/events/asyncapi.yaml) via transactional outbox (NFR-ARC-03).
+    From there the order saga (docs/07-order-saga.md, phase 6) moves the
+    status asynchronously - Inventory reserves stock, Payment charges - so a
+    client watches the outcome by reading the order again (getOrderById),
+    not from the createOrder response.
 
 servers:
   - url: /api/v1
@@ -31,9 +34,11 @@ paths:
         one of its products visible (`order.item.unavailable` - FR-BSK-05
         already warns the customer about this before they get here, this is
         the backend refusing rather than silently charging for fewer items
-        than the customer saw). Does not check stock (FR-INV-04 is
-        fire-and-forget until reservations arrive in phase 6), so this only
-        fails on business rules Order itself owns.
+        than the customer saw). Does not check stock - that is Inventory's
+        data (NFR-ARC-01): the order is created as Created and, if stock is
+        short, becomes Cancelled (OutOfStock) shortly after, from the
+        reservation.rejected event (FR-INV-03). So this only fails on
+        business rules Order itself owns.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -118,6 +123,66 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /orders/{id}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: Cancel an order before it is Completed (FR-ORD-06)
+      description: >
+        The owner cancels their own order (another user's id 404s, as in
+        getOrderById); an admin may cancel any order. Allowed from Created,
+        Confirmed and Paid - the order becomes Cancelled (CustomerRequest)
+        and order.cancelled is published in the same transaction, so
+        Inventory releases the reservation and, for a Paid order, Payment
+        refunds (FR-PAY-02) - both asynchronously. Idempotent: an order that
+        is already Cancelled (for any reason) returns 200 with its current
+        state and publishes nothing; a Completed order returns 409. No
+        request body.
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Order, now (or already) Cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidStatus"
+
+  /orders/{id}/complete:
+    post:
+      operationId: completeOrder
+      summary: Mark a Paid order as Completed (FR-ORD-05, admin only)
+      description: >
+        Delivery is not modeled - this is the admin saying "shipped". Allowed
+        only from Paid; Completed is final (no cancellation after it).
+        Idempotent: an already Completed order returns 200; any other status
+        returns 409. Publishes nothing (no consumer, docs/07-order-saga.md).
+        No request body.
+      security:
+        - bearerAuth: [admin]
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Order, now (or already) Completed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InvalidStatus"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -143,6 +208,13 @@ components:
       schema:
         type: string
         format: uuid
+    OrderId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
 
   schemas:
     Money:
@@ -160,11 +232,20 @@ components:
     OrderStatus:
       type: string
       description: >
-        Full lifecycle is Created -> Confirmed -> Paid -> Completed, with
-        Cancelled possible before Completed (FR-ORD-02); only Created and
-        Cancelled exist before phase 6, and nothing in this API can produce
-        Cancelled yet.
+        Created -> Confirmed (stock reserved) -> Paid -> Completed, with
+        Cancelled possible before Completed (FR-ORD-02). Confirmed, Paid and
+        Cancelled are reached asynchronously by the saga
+        (docs/07-order-saga.md); Completed and customer cancellation through
+        this API.
       enum: [Created, Confirmed, Paid, Completed, Cancelled]
+
+    CancellationReason:
+      type: string
+      description: >
+        Why an order is Cancelled: OutOfStock (reservation.rejected,
+        FR-INV-03), PaymentFailed (payment.failed), Timeout (saga deadline,
+        FR-ORD-07), CustomerRequest (cancelOrder, FR-ORD-06).
+      enum: [OutOfStock, PaymentFailed, Timeout, CustomerRequest]
 
     OrderItem:
       type: object
@@ -194,6 +275,11 @@ components:
           format: uuid
         status:
           $ref: "#/components/schemas/OrderStatus"
+        cancellationReason:
+          description: Present (non-null) exactly when status is Cancelled.
+          oneOf:
+            - $ref: "#/components/schemas/CancellationReason"
+            - type: "null"
         items:
           type: array
           minItems: 1
@@ -255,6 +341,21 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
     Unauthorized:
       description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Valid token, but missing the admin role.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    InvalidStatus:
+      description: >
+        The order's current status does not allow this transition
+        (code order.status.invalid_transition, detail names the current
+        status).
       content:
         application/problem+json:
           schema:

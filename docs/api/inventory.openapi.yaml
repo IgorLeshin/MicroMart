@@ -6,10 +6,11 @@ info:
     Stock levels by productId (FR-INV-01). Admin-only: there is no customer-
     facing read here yet, and no dependency on Catalog (ADR-0013) - a
     productId that Catalog does not know about is accepted, not validated.
-    Stock is also decremented by consuming the `order.created` event
-    (docs/api/events/asyncapi.yaml, FR-INV-04); that path is not part of this
-    HTTP API. Reservations (FR-INV-02/03) and the stock check blocking order
-    confirmation are phase 6 - until then a shortage is only logged.
+    Stock is reserved and released by events, not by this API (phase 6,
+    docs/07-order-saga.md): order.created reserves all items or none
+    (FR-INV-02/03) and publishes reservation.created / reservation.rejected;
+    order.cancelled releases a held reservation. Here an admin can only set
+    stock levels and look at reservations.
 
 servers:
   - url: /api/v1
@@ -49,9 +50,10 @@ paths:
       summary: Set the absolute stock level for a product (FR-INV-01)
       description: >
         Upsert - the first call for a productId creates its stock record.
-        This sets an absolute quantity, it does not add to what is there;
-        the `order.created` consumer (FR-INV-04) is the only thing that
-        decrements relative to the current value.
+        This sets an absolute available quantity, it does not add to what is
+        there, and it does not touch reservations already held - reserving
+        (order.created) and releasing (order.cancelled) are the only things
+        that change it relative to the current value.
       parameters:
         - name: productId
           in: path
@@ -79,6 +81,36 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /reservations/{orderId}:
+    get:
+      operationId: getReservation
+      summary: The reservation held (or released) for an order (FR-INV-02)
+      description: >
+        Admin/support view of what the saga did to stock for one order. 404
+        when no reservation was ever made - the order has not reached
+        Inventory yet, or the reservation was rejected (nothing is stored
+        for a rejection; Order holds the outcome as Cancelled/OutOfStock).
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -101,6 +133,38 @@ components:
         quantity:
           type: integer
           minimum: 0
+          description: Available to reserve - units held by reservations are not included.
+        updatedAt:
+          type: string
+          format: date-time
+
+    Reservation:
+      type: object
+      required: [orderId, status, items, createdAt, updatedAt]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: Reserved until order.cancelled releases it; a Paid/Completed order's reservation stays Reserved (delivery is not modeled).
+          enum: [Reserved, Released]
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
+        createdAt:
+          type: string
+          format: date-time
         updatedAt:
           type: string
           format: date-time

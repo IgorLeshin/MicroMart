@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/order.cancelled.v1.json",
+  "title": "order.cancelled v1",
+  "description": "Order moved to Cancelled from any non-final status (FR-ORD-02/06/07). Published on every cancellation, even when nothing needs compensating - inventory-service releases a reservation if it holds one (FR-INV-02), payment-service refunds if it charged (FR-PAY-02).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "order.cancelled"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "order-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every event of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "eventId of reservation.rejected / payment.failed when an event caused it; null for customer cancellation (HTTP) and the saga deadline (timer)."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "reason"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "reason": {
+          "enum": [
+            "OutOfStock",
+            "PaymentFailed",
+            "Timeout",
+            "CustomerRequest"
+          ]
+        }
+      }
+    }
+  }
+}

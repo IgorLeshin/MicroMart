@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: MicroMart Payment API
+  version: "1"
+  description: >
+    Payments for orders, against a fake provider (FR-PAY-01/02, phase 6).
+    Charging and refunding are driven by events, not by this API
+    (docs/07-order-saga.md): order.confirmed charges totalAmount once per
+    order and publishes payment.succeeded / payment.failed; order.cancelled
+    refunds a Succeeded payment. Here an admin can look at a payment and,
+    in local environments only, switch the fake provider's behavior so E2E
+    can drive every saga scenario against one running stack. Admin-only;
+    there is no customer-facing read - the customer sees the outcome as the
+    order status (order.openapi.yaml).
+
+servers:
+  - url: /api/v1
+    description: Reached through the Gateway (ADR-0004); Payment is never exposed directly (NFR-ARC-02).
+
+security:
+  - bearerAuth: [admin]
+
+paths:
+  /payments/{orderId}:
+    get:
+      operationId: getPayment
+      summary: The payment for an order (FR-PAY-01/02)
+      description: >
+        At most one payment per order. 404 when none exists - the order has
+        not been confirmed yet, or was cancelled before order.confirmed
+        reached Payment.
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /fake-provider:
+    description: >
+      Runtime switch for the fake provider (FR-PAY-01). Exists only when
+      Payment__FakeProvider__AllowRuntimeOverride=true (local compose and
+      overlays/local); otherwise both operations return 404 as if the path
+      did not exist. The default behavior at startup comes from
+      Payment__FakeProvider__Mode / Payment__FakeProvider__FailureRate.
+      The setting is in-memory per payment-api replica and is lost on
+      restart - it is a test lever, not configuration.
+    get:
+      operationId: getFakeProviderSettings
+      summary: Current fake provider behavior
+      responses:
+        "200":
+          description: Current settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FakeProviderSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: setFakeProviderSettings
+      summary: Switch fake provider behavior for subsequent charges
+      description: Applies to charges that start after this returns; a charge already in flight keeps the behavior it started with.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FakeProviderSettings"
+      responses:
+        "200":
+          description: Settings now in effect.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FakeProviderSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        The Gateway attaches this (ADR-0014); Payment validates it itself
+        too (defense in depth, same ADR). The admin role comes from the
+        token's realm_access.roles claim.
+
+  schemas:
+    Money:
+      type: object
+      description: Amount as a string to avoid floating-point rounding (06-api-and-event-conventions.md).
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          example: "12.50"
+        currency:
+          type: string
+          example: EUR
+
+    Payment:
+      type: object
+      required: [id, orderId, status, amount, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: Succeeded -> Refunded on order.cancelled (FR-PAY-02); Failed is final.
+          enum: [Succeeded, Failed, Refunded]
+        failureReason:
+          description: Present (non-null) exactly when status is Failed.
+          oneOf:
+            - type: string
+              enum: [Declined, ProviderTimeout, ProviderError]
+            - type: "null"
+        amount:
+          $ref: "#/components/schemas/Money"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    FakeProviderSettings:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          description: >
+            Succeed - every charge and refund succeeds. Decline - charges are
+            declined (refunds still succeed). Timeout - the provider answers
+            later than Payment's Polly timeout, every attempt (refunds still
+            succeed). Random - each attempt fails transiently with
+            probability failureRate, Polly retries, so some charges still
+            succeed.
+          enum: [Succeed, Decline, Timeout, Random]
+        failureRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+          description: Used only by Random.
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457, plus our `code` and `traceId` fields.
+      required: [type, title, status, code, traceId]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          example: payment.not_found
+        traceId:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Validation error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Valid token, but missing the admin role.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
