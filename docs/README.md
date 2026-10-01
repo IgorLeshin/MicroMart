@@ -11,6 +11,7 @@
 | [04-engineering-handbook.md](04-engineering-handbook.md) | Как мы работаем: репозиторий, Git, тесты, Definition of Done |
 | [05-cost-policy.md](05-cost-policy.md) | Как не получить неожиданный счёт от Azure |
 | [06-api-and-event-conventions.md](06-api-and-event-conventions.md) | Единые правила контрактов: REST, события Kafka, ID, деньги, ошибки |
+| [07-order-saga.md](07-order-saga.md) | Как заказ согласуется между Order, Inventory и Payment: события, статусы, компенсации, таймауты (фаза 6) |
 | [glossary.md](glossary.md) | Единые термины |
 | [adr/](adr/) | Архитектурные решения, по одному на файл |
 | [prompts/](prompts/README.md) | Журнал промптов реализации с привязкой к фазе и требованиям |
