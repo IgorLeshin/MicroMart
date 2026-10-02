@@ -1,9 +1,8 @@
-using Confluent.Kafka;
+using BuildingBlocks.Messaging;
 using Order.Application;
 using BuildingBlocks.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Order.Infrastructure;
 
@@ -47,22 +46,10 @@ public static class ServiceCollectionExtensions
             .AddHttpMessageHandler<ClientCredentialsHandler>()
             .AddMicroMartResilienceHandler("catalog");
 
-        // One producer for the process lifetime (ADR-0016/Confluent.Kafka
-        // guidance - the client is thread-safe and expensive to create per
-        // call); disposed by the DI container at shutdown like any other
-        // IDisposable singleton.
-        services.AddSingleton<IProducer<string, string>>(_ =>
-            new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = kafkaBootstrapServers }).Build());
-        services.AddSingleton<IEventPublisher, KafkaEventPublisher>();
-
-        // TimeProvider itself is registered by the caller (Order.Api's
-        // Program.cs), same pattern as Basket's retention cleanup service.
-        services.AddHostedService(provider => new OutboxRelayService(
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            provider.GetRequiredService<IEventPublisher>(),
-            provider.GetRequiredService<TimeProvider>(),
-            OutboxPollInterval,
-            provider.GetRequiredService<ILogger<OutboxRelayService>>()));
+        // Outbox relay (NFR-ARC-03), BuildingBlocks.Messaging. TimeProvider
+        // itself is registered by the caller (Order.Api's Program.cs).
+        services.AddKafkaProducer(kafkaBootstrapServers);
+        services.AddOutboxRelay<OrderDbContext>(new OutboxRelayOptions(OutboxPollInterval, OrderEventTopics.ByEventType));
 
         return services;
     }

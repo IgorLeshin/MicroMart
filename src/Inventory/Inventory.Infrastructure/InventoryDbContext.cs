@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging;
 using Inventory.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,5 +12,6 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(InventoryDbContext).Assembly);
+        modelBuilder.AddProcessedMessages();
     }
 }

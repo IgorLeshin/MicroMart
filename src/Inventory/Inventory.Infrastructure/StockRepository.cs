@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging;
 using Inventory.Application;
 using Inventory.Domain;
 using Microsoft.EntityFrameworkCore;

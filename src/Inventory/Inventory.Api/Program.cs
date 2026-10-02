@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using BuildingBlocks.Messaging;
 using BuildingBlocks.Observability;
 using Inventory.Api;
 using Inventory.Api.Stock;
@@ -30,8 +31,8 @@ if (args.Contains("--migrate"))
 
 builder.AddMicroMartObservability(
     "inventory-api",
-    tracing => tracing.AddNpgsql().AddSource("Inventory.Infrastructure.Kafka"),
-    meterNames: [KafkaDeadLetterMetrics.MeterName]);
+    tracing => tracing.AddNpgsql().AddSource(MessagingTelemetry.ActivitySourceName),
+    meterNames: [MessagingTelemetry.MeterName]);
 
 var keycloakAuthority = builder.Configuration["Authentication:Keycloak:Authority"]
     ?? throw new InvalidOperationException("Authentication:Keycloak:Authority is not configured.");

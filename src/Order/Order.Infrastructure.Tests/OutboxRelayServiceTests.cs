@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging;
 using Order.Application;
 using Order.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -125,19 +126,19 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
             .SingleAsync();
     }
 
-    private OutboxRelayService CreateService(IEventPublisher publisher)
+    private OutboxRelayService<OrderDbContext> CreateService(IEventPublisher publisher)
     {
         var services = new ServiceCollection();
         services.AddDbContext<OrderDbContext>(options =>
             options.UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention());
         var provider = services.BuildServiceProvider();
 
-        return new OutboxRelayService(
+        return new OutboxRelayService<OrderDbContext>(
             provider.GetRequiredService<IServiceScopeFactory>(),
             publisher,
             new FixedTimeProvider(Now),
-            TimeSpan.FromSeconds(2),
-            NullLogger<OutboxRelayService>.Instance);
+            new OutboxRelayOptions(TimeSpan.FromSeconds(2), OrderEventTopics.ByEventType),
+            NullLogger<OutboxRelayService<OrderDbContext>>.Instance);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

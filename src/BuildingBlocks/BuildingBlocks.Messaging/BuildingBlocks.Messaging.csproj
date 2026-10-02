@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- KafkaTraceContext: traceparent in Kafka headers (NFR-OBS-02). -->
+    <ProjectReference Include="..\BuildingBlocks.Observability\BuildingBlocks.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Confluent.Kafka" />
+    <!-- Relational, not just EF Core: OutboxMessage/ProcessedMessage map to
+         named tables (ToTable), which is a relational-only API. No provider
+         (Npgsql) here - each service picks its own. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+</Project>

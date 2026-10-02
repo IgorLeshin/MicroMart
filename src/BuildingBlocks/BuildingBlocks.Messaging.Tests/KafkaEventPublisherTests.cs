@@ -4,11 +4,11 @@ using BuildingBlocks.Observability;
 using Confluent.Kafka;
 using NSubstitute;
 
-namespace Order.Infrastructure.Tests;
+namespace BuildingBlocks.Messaging.Tests;
 
 public sealed class KafkaEventPublisherTests : IDisposable
 {
-    private static readonly ActivitySource Source = new("Order.Infrastructure.Kafka");
+    private static readonly ActivitySource Source = new(MessagingTelemetry.ActivitySourceName);
     private readonly ActivityListener listener;
 
     public KafkaEventPublisherTests()
@@ -19,7 +19,7 @@ public sealed class KafkaEventPublisherTests : IDisposable
         // and KafkaEventPublisher would silently skip the traceparent header.
         listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name == "Order.Infrastructure.Kafka",
+            ShouldListenTo = source => source.Name == MessagingTelemetry.ActivitySourceName,
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
         };
         ActivitySource.AddActivityListener(listener);

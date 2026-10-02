@@ -2,7 +2,7 @@ using System.Text;
 using Confluent.Kafka;
 using NSubstitute;
 
-namespace Inventory.Infrastructure.Tests;
+namespace BuildingBlocks.Messaging.Tests;
 
 public sealed class KafkaDeadLetterPublisherTests
 {

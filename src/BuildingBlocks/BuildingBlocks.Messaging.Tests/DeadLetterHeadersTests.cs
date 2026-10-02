@@ -1,4 +1,4 @@
-namespace Inventory.Infrastructure.Tests;
+namespace BuildingBlocks.Messaging.Tests;
 
 public sealed class DeadLetterHeadersTests
 {

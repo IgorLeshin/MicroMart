@@ -1,3 +1,4 @@
+using BuildingBlocks.Messaging;
 using Order.Application;
 using Order.Domain;
 using Microsoft.EntityFrameworkCore;

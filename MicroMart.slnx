@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/BuildingBlocks.Messaging.Tests/BuildingBlocks.Messaging.Tests.csproj" />
+    <Project Path="src/BuildingBlocks/BuildingBlocks.Messaging/BuildingBlocks.Messaging.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.Observability.Tests/BuildingBlocks.Observability.Tests.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.Observability/BuildingBlocks.Observability.csproj" />
     <Project Path="src/BuildingBlocks/BuildingBlocks.Resilience.Tests/BuildingBlocks.Resilience.Tests.csproj" />

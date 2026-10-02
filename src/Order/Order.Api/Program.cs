@@ -1,6 +1,7 @@
 using Order.Api;
 using Order.Application;
 using Order.Infrastructure;
+using BuildingBlocks.Messaging;
 using BuildingBlocks.Observability;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -28,7 +29,7 @@ if (args.Contains("--migrate"))
     return;
 }
 
-builder.AddMicroMartObservability("order-api", tracing => tracing.AddNpgsql().AddSource("Order.Infrastructure.Kafka"));
+builder.AddMicroMartObservability("order-api", tracing => tracing.AddNpgsql().AddSource(MessagingTelemetry.ActivitySourceName));
 
 var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
     ?? throw new InvalidOperationException("Kafka:BootstrapServers is not configured.");
