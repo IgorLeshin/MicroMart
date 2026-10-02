@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/reservation.released.v1.json",
+  "title": "reservation.released v1",
+  "description": "Reply to release-reservation (07-order-saga.md, Оркестрация). outcome Released: the held reservation was released and stock returned; NothingToRelease: there was no held reservation (rejected, never reserved, or already released). Consumed by order-service: clears the pending stock compensation of the saga.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data",
+    "causationId"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "reservation.released"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "inventory-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every message of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId of the release-reservation command."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "outcome"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "outcome": {
+          "enum": [
+            "Released",
+            "NothingToRelease"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/reserve-stock.v1.json",
+  "title": "reserve-stock v1",
+  "description": "Command from the order saga orchestrator (ADR-0022) to inventory-service: reserve all items or none (FR-INV-02/03). Sent via transactional outbox right after the order is created. Reply: reservation.created or reservation.rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique per delivery attempt of the same fact; consumers dedupe on this (processed_messages table)."
+    },
+    "eventType": {
+      "const": "reserve-stock"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the order was created, not when the message was published."
+    },
+    "producer": {
+      "const": "order-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every message of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "Null - the order is placed by an HTTP request, not by a prior message."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "items"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "productId",
+              "quantity"
+            ],
+            "properties": {
+              "productId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Amount to reserve for this product (all items or none, FR-INV-02/03)."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

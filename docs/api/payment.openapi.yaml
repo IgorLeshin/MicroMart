@@ -4,10 +4,11 @@ info:
   version: "1"
   description: >
     Payments for orders, against a fake provider (FR-PAY-01/02, phase 6).
-    Charging and refunding are driven by events, not by this API
-    (docs/07-order-saga.md): order.confirmed charges totalAmount once per
-    order and publishes payment.succeeded / payment.failed; order.cancelled
-    refunds a Succeeded payment. Here an admin can look at a payment and,
+    Charging and refunding are driven by saga commands on Kafka, not by
+    this API (ADR-0022, docs/07-order-saga.md): charge-payment charges
+    totalAmount once per order and replies payment.succeeded /
+    payment.failed; refund-payment refunds a Succeeded payment and replies
+    payment.refunded. Here an admin can look at a payment and,
     in local environments only, switch the fake provider's behavior so E2E
     can drive every saga scenario against one running stack. Admin-only;
     there is no customer-facing read - the customer sees the outcome as the
@@ -27,7 +28,7 @@ paths:
       summary: The payment for an order (FR-PAY-01/02)
       description: >
         At most one payment per order. 404 when none exists - the order has
-        not been confirmed yet, or was cancelled before order.confirmed
+        not been confirmed yet, or was cancelled before charge-payment
         reached Payment.
       parameters:
         - name: orderId
@@ -137,7 +138,7 @@ components:
           format: uuid
         status:
           type: string
-          description: Succeeded -> Refunded on order.cancelled (FR-PAY-02); Failed is final.
+          description: Succeeded -> Refunded on refund-payment (FR-PAY-02); Failed is final.
           enum: [Succeeded, Failed, Refunded]
         failureReason:
           description: Present (non-null) exactly when status is Failed.

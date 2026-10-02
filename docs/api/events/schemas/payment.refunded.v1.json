@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/payment.refunded.v1.json",
+  "title": "payment.refunded v1",
+  "description": "Reply to refund-payment (07-order-saga.md, Оркестрация). outcome Refunded: the successful charge was refunded (FR-PAY-02), paymentId is set; NothingToRefund: there was no successful charge (failed, never charged, or already refunded). Consumed by order-service: clears the pending payment compensation of the saga.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data",
+    "causationId"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "payment.refunded"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "payment-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every message of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId of the refund-payment command."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "outcome"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "outcome": {
+          "enum": [
+            "Refunded",
+            "NothingToRefund"
+          ]
+        },
+        "paymentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Set only when outcome is Refunded."
+        }
+      },
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "Refunded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "paymentId"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "paymentId"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -156,7 +156,82 @@ sequenceDiagram
 
 ## Оркестрация
 
-Подход принят в [ADR-0022](adr/0022-saga-orchestration-approach.md). Проект (машина состояний саги, команды, компенсации, таймауты шагов, гонки) — следующий шаг, до кода. Хореография на момент замены — тег `saga-choreography` (коммит `1ee6d55`).
+Подход — [ADR-0022](adr/0022-saga-orchestration-approach.md): своя state machine в Order, команды через Kafka, замена хореографии. Хореография на момент замены — тег `saga-choreography` (коммит `1ee6d55`); всё описанное выше в этом документе — её устройство, и оно остаётся как материал для сравнения. Внешнее поведение не меняется: HTTP API, статусы заказа, причины отмены и итоговые состояния из таблицы сценариев те же, `web/e2e/saga.spec.ts` служит регрессией.
+
+### Что меняется по сравнению с хореографией
+
+- **Один координатор.** Модуль саги в Order решает, какой шаг следующий, и отправляет участникам **команды**. Участники больше не слушают `orders.order.v1` и не знают друг о друге; каждый отвечает событием на каждую команду.
+- **Компенсации подтверждаются** (решение владельца, шаг 9). На `release-reservation` Inventory отвечает `reservation.released`, на `refund-payment` Payment отвечает `payment.refunded`, в обоих случаях с `outcome`: `Released`/`NothingToRelease` и `Refunded`/`NothingToRefund`. Сага заканчивается явным состоянием `Compensated`, а незавершённая компенсация видна.
+- **Состояние саги видно в одном месте:** `GET /api/v1/orders/{id}/saga` (только `admin`, решение владельца, шаг 9). E2E проверяет завершение саги одним запросом.
+- **Order перестаёт публиковать `order.created`/`order.confirmed`/`order.cancelled`.** Потребителей у них не остаётся (YAGNI, как в разделе «Топики и события»). Топик `orders.order.v1` и его схемы удаляются из контрактов; если событие понадобится (уведомления, фаза 8), его вернут как новый факт.
+
+### Команды и ответы
+
+Ключ всех сообщений — `orderId`; `correlationId` = `orderId`. `causationId` команды — `eventId` ответа, вызвавшего шаг; у команд, вызванных HTTP-запросом или дедлайном, причины-сообщения нет, и `causationId` = `null` (так же, как у `order.created`/`order.cancelled` сейчас). `causationId` ответа — `eventId` команды.
+
+| Топик | Отправитель | Сообщение | `data` | Получатель → ответ |
+|-------|-------------|-----------|--------|--------------------|
+| `inventory.commands.v1` | Order | `reserve-stock` | `orderId`, `items[productId, quantity]` | Inventory → `reservation.created` / `reservation.rejected` |
+| `inventory.commands.v1` | Order | `release-reservation` | `orderId` | Inventory → `reservation.released` |
+| `payments.commands.v1` | Order | `charge-payment` | `orderId`, `userId`, `totalAmount` | Payment → `payment.succeeded` / `payment.failed` |
+| `payments.commands.v1` | Order | `refund-payment` | `orderId` | Payment → `payment.refunded` |
+| `inventory.reservation.v1` | Inventory | `reservation.released` (новое) | `orderId`, `outcome` (`Released` / `NothingToRelease`) | Order: компенсация резерва завершена |
+| `payments.payment.v1` | Payment | `payment.refunded` (новое) | `orderId`, `outcome` (`Refunded` / `NothingToRefund`), `paymentId` (только при `Refunded`) | Order: компенсация оплаты завершена |
+
+- Ответы на `reserve-stock` и `charge-payment` — существующие события; контракт не меняется, кроме описания `causationId` (теперь это команда).
+- `NothingToRelease`/`NothingToRefund` — не ошибка: компенсация отправляется, когда исход прямого шага ещё неизвестен (см. «Гонки»), и участник отвечает, что откатывать было нечего.
+- Логика участников переносится как есть: «всё или ничего», блокировки, проверка суммы, Polly, ключ идемпотентности. Меняется вход (команда вместо события Order) и появляется ответ на компенсацию.
+- **Повтор команды с тем же `eventId`** отсекается `processed_messages` и ничего не публикует: ответ на первую доставку уже в outbox. Повтор с **новым** `eventId` оркестратор не отправляет — каждая команда уходит ровно из одного перехода саги.
+
+### Машина состояний саги
+
+Таблица `order_sagas` в БД Order: `order_id` (PK), `state`, `release_pending`, `refund_pending`, `created_at`, `updated_at`, токен `xmin`. Шаг саги, переход статуса заказа, команды в outbox и `processed_messages` — **одна транзакция** (тот же приём, что `OrderTransitionRunner`).
+
+| Состояние саги | Триггер | Новое состояние | Заказ | Команды |
+|----------------|---------|-----------------|-------|---------|
+| — | `POST /orders` | `Reserving` | `Created` | `reserve-stock` |
+| `Reserving` | `reservation.created` | `Charging` | → `Confirmed` | `charge-payment` |
+| `Reserving` | `reservation.rejected` | `Rejected` (конец) | → `Cancelled (OutOfStock)` | — |
+| `Charging` | `payment.succeeded` | `Paid` | → `Paid` | — |
+| `Charging` | `payment.failed` | `Compensating` | → `Cancelled (PaymentFailed)` | `release-reservation` |
+| `Reserving` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation` |
+| `Charging` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation`, `refund-payment` |
+| `Paid` | отмена покупателем | `Compensating` | → `Cancelled (CustomerRequest)` | `release-reservation`, `refund-payment` |
+| `Paid` | `POST /orders/{id}/complete` | `Completed` (конец) | → `Completed` | — |
+| `Compensating` | `reservation.released` / `payment.refunded` | `Compensated` (конец), когда оба флага сброшены | — | — |
+
+- `release_pending`/`refund_pending` выставляются вместе с отправкой соответствующей команды и сбрасываются ответом. Ответ на компенсацию, которой не ждали, игнорируется.
+- **Ответ не в своём состоянии игнорируется** с записью в лог, как в хореографии: например, `reservation.created` в `Compensating` — `release-reservation` уже лежит в топике следом за `reserve-stock` и снимет резерв.
+- После `payment.failed` возврат не нужен: Payment гарантирует, что при отказе не списано (упрощение fake-провайдера выше остаётся в силе).
+- Статусы заказа и HTTP-правила (`409`, повтор отмены — `200` без новых команд) не меняются; разрешён ли переход, решает по-прежнему доменная модель заказа, а сага — какие команды отправить.
+- `Paid` — не конец саги: заказ ещё может быть отменён покупателем (FR-ORD-06) с возвратом. Конечные состояния: `Completed`, `Rejected`, `Compensated`.
+
+### Таймауты
+
+- **Дедлайн саги (FR-ORD-07)** переходит к оркестратору без изменения правил: саги в `Reserving`/`Charging` старше `Order__Saga__Timeout` от `created_at` отменяются (`Timeout`) с компенсацией. Отдельных таймаутов на каждый шаг нет — тот же довод, что в шаге 5 (одно поле, один индекс); пересматривается, если оплата начнёт упираться в остаток срока.
+- **Незавершённая компенсация** автоматически не повторяется: «откатить откат» нечем, а команда не потеряна — она в топике или в DLQ. Проход дедлайна находит саги в `Compensating` дольше того же срока от `updated_at` и пишет `Warning` по каждой (`orderId`, какие флаги не сброшены); они же видны в `GET /orders/{id}/saga`. Метрики не заводим, пока нет алертинга (фаза 7).
+
+### Гонки
+
+| Гонка | Что происходит | Итог |
+|-------|----------------|------|
+| Отмена (покупатель или дедлайн) в `Reserving`, резерв ещё не сделан | `release-reservation` идёт в `inventory.commands.v1` **после** `reserve-stock` того же заказа (одна партиция). Inventory сначала резервирует (или отказывает), затем снимает. `reservation.created`/`rejected` в `Compensating` игнорируется | `reservation.released` (`Released` или `NothingToRelease`) → `Compensated` |
+| Отмена в `Charging`, списание ещё идёт (Polly до ~35 с) | `refund-payment` идёт в `payments.commands.v1` после `charge-payment`; Payment обрабатывает команды заказа по порядку | `payment.refunded` (`Refunded`, если списание прошло, иначе `NothingToRefund`) → `Compensated` |
+| HTTP-отмена и ответ участника одновременно | Оба меняют строки `orders` и `order_sagas`; проигравший по `xmin` перечитывает и проверяет состояние заново (до 3 попыток) | Одно из двух, без потерянных команд |
+| Повтор команды или ответа | Получатель дедуплицирует по `eventId`, участники ещё и по `orderId`; оркестратор игнорирует ответ, которого не ждёт | Без повторного эффекта |
+
+Условие то же, что в хореографии: компенсация приходит к участнику **после** прямой команды, потому что обе — в одном топике команд с ключом `orderId`. Отличие в том, кто владеет картиной: теперь оркестратор знает, когда откат закончен, а не только что он запрошен.
+
+### Переход с хореографии
+
+- Миграция Order создаёт строки `order_sagas` для незавершённых заказов: `Created` → `Reserving`, `Confirmed` → `Charging`, `Paid` → `Paid` (флаги `false`). Для `Cancelled`/`Completed` строки не нужны: из этих статусов переходов нет; `GET /orders/{id}/saga` для них — `404`.
+- Новые участники не читают `orders.order.v1`. Заказ, чьё `order.created`/`order.confirmed` старый участник не успел обработать, ответа не получит и будет отменён дедлайном с компенсацией, на которую придёт `NothingTo…`. Состояние сходится ценой отмены заказов, бывших в работе в момент выкатки; для учебного стенда приемлемо.
+- Топики команд новые, поэтому `AutoOffsetReset=Earliest` у новых групп не перечитывает историю (урок шага 6 сюда не относится). Порядок выкатки сервисов не важен: команды ждут в топике, пока участник не поднимется.
+
+### Что вне шага
+
+- Метрики и алерты по зависшим сагам — фаза 7.
+- Повторная попытка оплаты, частичный резерв — по-прежнему вне фазы.
 
 ## Сравнение хореографии и оркестрации
 

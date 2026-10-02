@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micromart.local/schemas/charge-payment.v1.json",
+  "title": "charge-payment v1",
+  "description": "Command from the order saga orchestrator (ADR-0022) to payment-service: charge totalAmount once per order (FR-PAY-01). Sent in the same transaction as Created -> Confirmed. Reply: payment.succeeded or payment.failed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "producer",
+    "correlationId",
+    "data",
+    "causationId"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Consumers dedupe on this (processed_messages table, NFR-ARC-04)."
+    },
+    "eventType": {
+      "const": "charge-payment"
+    },
+    "eventVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 UTC, when the fact happened, not when the message was published."
+    },
+    "producer": {
+      "const": "order-service"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Equal to data.orderId - every message of one order's saga shares it (07-order-saga.md)."
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "eventId of the reservation.created that advanced the saga to Charging."
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "orderId",
+        "userId",
+        "totalAmount"
+      ],
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "userId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "totalAmount": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "amount": {
+              "type": "string",
+              "pattern": "^[0-9]+[.][0-9]{2}$",
+              "description": "Decimal as string, 2 places (06-api-and-event-conventions.md)."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

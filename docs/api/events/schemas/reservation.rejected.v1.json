@@ -43,7 +43,7 @@
     "causationId": {
       "type": "string",
       "format": "uuid",
-      "description": "eventId of the order.created that requested the reservation."
+      "description": "eventId of the reserve-stock command (ADR-0022; under the choreography, tag saga-choreography, it was the order.created event)."
     },
     "data": {
       "type": "object",

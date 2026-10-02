@@ -9,10 +9,11 @@ info:
     batchGetProducts, Client Credentials - ADR-0014), copies them into the
     order, then clears the basket (FR-BSK-04). Nothing here re-reads Catalog
     or Basket afterwards (ADR-0013) - a later price or catalog change never
-    touches an existing order. Placing an order publishes `order.created`
-    (docs/api/events/asyncapi.yaml) via transactional outbox (NFR-ARC-03).
-    From there the order saga (docs/07-order-saga.md, phase 6) moves the
-    status asynchronously - Inventory reserves stock, Payment charges - so a
+    touches an existing order. Placing an order starts the order saga
+    (docs/07-order-saga.md, ADR-0022): the orchestrator inside Order sends
+    reserve-stock (docs/api/events/asyncapi.yaml) via transactional outbox
+    (NFR-ARC-03) and moves the status asynchronously as Inventory reserves
+    stock and Payment charges - so a
     client watches the outcome by reading the order again (getOrderById),
     not from the createOrder response.
 
@@ -131,11 +132,11 @@ paths:
         The owner cancels their own order (another user's id 404s, as in
         getOrderById); an admin may cancel any order. Allowed from Created,
         Confirmed and Paid - the order becomes Cancelled (CustomerRequest)
-        and order.cancelled is published in the same transaction, so
-        Inventory releases the reservation and, for a Paid order, Payment
-        refunds (FR-PAY-02) - both asynchronously. Idempotent: an order that
-        is already Cancelled (for any reason) returns 200 with its current
-        state and publishes nothing; a Completed order returns 409. No
+        and, in the same transaction, the saga sends release-reservation and,
+        for a Confirmed or Paid order, refund-payment (FR-PAY-02); both are
+        processed asynchronously and getOrderSaga shows when they are
+        confirmed. Idempotent: an order that is already Cancelled (for any
+        reason) returns 200 with its current state and sends nothing; a Completed order returns 409. No
         request body.
       parameters:
         - $ref: "#/components/parameters/OrderId"
@@ -161,7 +162,7 @@ paths:
         Delivery is not modeled - this is the admin saying "shipped". Allowed
         only from Paid; Completed is final (no cancellation after it).
         Idempotent: an already Completed order returns 200; any other status
-        returns 409. Publishes nothing (no consumer, docs/07-order-saga.md).
+        returns 409. Sends nothing; the saga ends in Completed.
         No request body.
       security:
         - bearerAuth: [admin]
@@ -182,6 +183,34 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/InvalidStatus"
+
+  /orders/{id}/saga:
+    get:
+      operationId: getOrderSaga
+      summary: Saga orchestrator state of an order (admin only, ADR-0022)
+      description: >
+        Where the order saga stands, in one place (docs/07-order-saga.md,
+        "Оркестрация"): the step it waits for and which compensations are
+        still unconfirmed. Read-only, for operators and E2E. 404 when the
+        order does not exist or has no saga (orders that were already
+        Cancelled/Completed before orchestration was introduced).
+      security:
+        - bearerAuth: [admin]
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Saga state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderSaga"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
 components:
   securitySchemes:
@@ -246,6 +275,41 @@ components:
         FR-INV-03), PaymentFailed (payment.failed), Timeout (saga deadline,
         FR-ORD-07), CustomerRequest (cancelOrder, FR-ORD-06).
       enum: [OutOfStock, PaymentFailed, Timeout, CustomerRequest]
+
+    SagaState:
+      type: string
+      description: >
+        Reserving (waits for reserve-stock reply) -> Charging (waits for
+        charge-payment reply) -> Paid -> Completed; Rejected when stock was
+        short (nothing to compensate); Compensating while release/refund
+        replies are pending, then Compensated. Final: Completed, Rejected,
+        Compensated (docs/07-order-saga.md).
+      enum: [Reserving, Charging, Paid, Completed, Rejected, Compensating, Compensated]
+
+    OrderSaga:
+      type: object
+      additionalProperties: false
+      required: [orderId, state, releasePending, refundPending, createdAt, updatedAt]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/SagaState"
+        releasePending:
+          type: boolean
+          description: release-reservation sent, reservation.released not received yet.
+        refundPending:
+          type: boolean
+          description: refund-payment sent, payment.refunded not received yet.
+        createdAt:
+          type: string
+          format: date-time
+          description: Start of the saga; the saga deadline (FR-ORD-07) counts from here.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last step; a Compensating saga older than the deadline from here is logged as stuck.
 
     OrderItem:
       type: object

@@ -6,11 +6,12 @@ info:
     Stock levels by productId (FR-INV-01). Admin-only: there is no customer-
     facing read here yet, and no dependency on Catalog (ADR-0013) - a
     productId that Catalog does not know about is accepted, not validated.
-    Stock is reserved and released by events, not by this API (phase 6,
-    docs/07-order-saga.md): order.created reserves all items or none
-    (FR-INV-02/03) and publishes reservation.created / reservation.rejected;
-    order.cancelled releases a held reservation. Here an admin can only set
-    stock levels and look at reservations.
+    Stock is reserved and released by saga commands on Kafka, not by this
+    API (phase 6, ADR-0022, docs/07-order-saga.md): reserve-stock reserves
+    all items or none (FR-INV-02/03) and replies reservation.created /
+    reservation.rejected; release-reservation releases a held reservation
+    and replies reservation.released. Here an admin can only set stock
+    levels and look at reservations.
 
 servers:
   - url: /api/v1
@@ -52,7 +53,7 @@ paths:
         Upsert - the first call for a productId creates its stock record.
         This sets an absolute available quantity, it does not add to what is
         there, and it does not touch reservations already held - reserving
-        (order.created) and releasing (order.cancelled) are the only things
+        (reserve-stock) and releasing (release-reservation) are the only things
         that change it relative to the current value.
       parameters:
         - name: productId
@@ -147,7 +148,7 @@ components:
           format: uuid
         status:
           type: string
-          description: Reserved until order.cancelled releases it; a Paid/Completed order's reservation stays Reserved (delivery is not modeled).
+          description: Reserved until release-reservation releases it; a Paid/Completed order's reservation stays Reserved (delivery is not modeled).
           enum: [Reserved, Released]
         items:
           type: array

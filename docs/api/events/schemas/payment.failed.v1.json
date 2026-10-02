@@ -43,7 +43,7 @@
     "causationId": {
       "type": "string",
       "format": "uuid",
-      "description": "eventId of the order.confirmed that requested the charge."
+      "description": "eventId of the charge-payment command (ADR-0022; under the choreography, tag saga-choreography, it was the order.confirmed event)."
     },
     "data": {
       "type": "object",

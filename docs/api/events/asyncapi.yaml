@@ -9,8 +9,13 @@ info:
     eventId (NFR-ARC-04) - at-least-once delivery, duplicates are expected.
     Since phase 6 a topic carries several event types: a consumer reads
     eventType first and commits (without acting, without DLQ) any type it
-    does not handle. The order saga these events implement (choreography):
-    ../../07-order-saga.md.
+    does not handle. The order saga: ../../07-order-saga.md. Since ADR-0022
+    the saga is orchestrated: order-service sends commands to one topic per
+    recipient (inventory.commands.v1, payments.commands.v1) and every
+    command gets a reply event in the recipient's own topic. Command rules:
+    06-api-and-event-conventions.md, section on Kafka commands.
+    orders.order.v1 is the choreography (tag saga-choreography) and is
+    removed when the participants switch to commands.
 
 servers:
   kafka:
@@ -22,6 +27,9 @@ channels:
   ordersOrderV1:
     address: orders.order.v1
     description: >
+      DEPRECATED (ADR-0022) - choreography only; publishing and consuming
+      stop when Inventory and Payment switch to commands, then the channel
+      is removed.
       Order lifecycle facts. Partition key is orderId (data.orderId), so all
       events for one order stay in order - the saga relies on this: a
       consumer always sees order.created / order.confirmed before the
@@ -37,28 +45,59 @@ channels:
       orderCancelled:
         $ref: "#/components/messages/orderCancelled"
 
+  inventoryCommandsV1:
+    address: inventory.commands.v1
+    description: >
+      Commands from the order saga orchestrator to inventory-service, the
+      only consumer. Partition key is orderId, so release-reservation is
+      always processed after reserve-stock of the same order. DLQ:
+      inventory.commands.v1.dlq.
+    messages:
+      reserveStock:
+        $ref: "#/components/messages/reserveStock"
+      releaseReservation:
+        $ref: "#/components/messages/releaseReservation"
+
+  paymentsCommandsV1:
+    address: payments.commands.v1
+    description: >
+      Commands from the order saga orchestrator to payment-service, the only
+      consumer. Partition key is orderId, so refund-payment is always
+      processed after charge-payment of the same order. DLQ:
+      payments.commands.v1.dlq.
+    messages:
+      chargePayment:
+        $ref: "#/components/messages/chargePayment"
+      refundPayment:
+        $ref: "#/components/messages/refundPayment"
+
   inventoryReservationV1:
     address: inventory.reservation.v1
     description: >
-      Outcome of a reservation request (one per order). Partition key is
-      orderId. DLQ: inventory.reservation.v1.dlq.
+      Replies of inventory-service to saga commands: the outcome of
+      reserve-stock (one per order) and of release-reservation. Partition
+      key is orderId. DLQ: inventory.reservation.v1.dlq.
     messages:
       reservationCreated:
         $ref: "#/components/messages/reservationCreated"
       reservationRejected:
         $ref: "#/components/messages/reservationRejected"
+      reservationReleased:
+        $ref: "#/components/messages/reservationReleased"
 
   paymentsPaymentV1:
     address: payments.payment.v1
     description: >
-      Outcome of a charge (one per order). Partition key is orderId. DLQ:
-      payments.payment.v1.dlq. Refunds are not published - nothing consumes
-      them; GET /payments/{orderId} shows them (payment.openapi.yaml).
+      Replies of payment-service to saga commands: the outcome of
+      charge-payment (one per order) and of refund-payment. Partition key is
+      orderId. DLQ: payments.payment.v1.dlq.
     messages:
       paymentSucceeded:
         $ref: "#/components/messages/paymentSucceeded"
       paymentFailed:
         $ref: "#/components/messages/paymentFailed"
+      paymentRefunded:
+        $ref: "#/components/messages/paymentRefunded"
 
 operations:
   publishOrderCreated:
@@ -109,6 +148,55 @@ operations:
       - $ref: "#/channels/ordersOrderV1/messages/orderConfirmed"
       - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
 
+  sendInventoryCommands:
+    action: send
+    channel:
+      $ref: "#/channels/inventoryCommandsV1"
+    summary: >
+      order-service (saga orchestrator), in the same transaction as the saga
+      step: reserve-stock when the order is created; release-reservation
+      when a saga that may hold a reservation is cancelled.
+    messages:
+      - $ref: "#/channels/inventoryCommandsV1/messages/reserveStock"
+      - $ref: "#/channels/inventoryCommandsV1/messages/releaseReservation"
+
+  consumeInventoryCommands:
+    action: receive
+    channel:
+      $ref: "#/channels/inventoryCommandsV1"
+    summary: >
+      inventory-service: reserve-stock -> reserve all or nothing
+      (FR-INV-02/03), reply reservation.created / reservation.rejected;
+      release-reservation -> release if held (FR-INV-02), reply
+      reservation.released.
+    messages:
+      - $ref: "#/channels/inventoryCommandsV1/messages/reserveStock"
+      - $ref: "#/channels/inventoryCommandsV1/messages/releaseReservation"
+
+  sendPaymentCommands:
+    action: send
+    channel:
+      $ref: "#/channels/paymentsCommandsV1"
+    summary: >
+      order-service (saga orchestrator), in the same transaction as the saga
+      step: charge-payment on Reserving -> Charging; refund-payment when a
+      saga in Charging or Paid is cancelled.
+    messages:
+      - $ref: "#/channels/paymentsCommandsV1/messages/chargePayment"
+      - $ref: "#/channels/paymentsCommandsV1/messages/refundPayment"
+
+  consumePaymentCommands:
+    action: receive
+    channel:
+      $ref: "#/channels/paymentsCommandsV1"
+    summary: >
+      payment-service: charge-payment -> charge once per order (FR-PAY-01),
+      reply payment.succeeded / payment.failed; refund-payment -> refund if
+      charged (FR-PAY-02), reply payment.refunded.
+    messages:
+      - $ref: "#/channels/paymentsCommandsV1/messages/chargePayment"
+      - $ref: "#/channels/paymentsCommandsV1/messages/refundPayment"
+
   publishReservationOutcome:
     action: send
     channel:
@@ -117,15 +205,20 @@ operations:
     messages:
       - $ref: "#/channels/inventoryReservationV1/messages/reservationCreated"
       - $ref: "#/channels/inventoryReservationV1/messages/reservationRejected"
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationReleased"
 
   consumeReservationOutcomeInOrder:
     action: receive
     channel:
       $ref: "#/channels/inventoryReservationV1"
-    summary: order-service - Created -> Confirmed or Cancelled (OutOfStock); ignored if the order already left Created.
+    summary: >
+      order-service (saga orchestrator) - Reserving -> Charging or Rejected;
+      reservation.released clears the pending stock compensation. A reply
+      that arrives in another saga state is ignored.
     messages:
       - $ref: "#/channels/inventoryReservationV1/messages/reservationCreated"
       - $ref: "#/channels/inventoryReservationV1/messages/reservationRejected"
+      - $ref: "#/channels/inventoryReservationV1/messages/reservationReleased"
 
   publishPaymentOutcome:
     action: send
@@ -135,15 +228,20 @@ operations:
     messages:
       - $ref: "#/channels/paymentsPaymentV1/messages/paymentSucceeded"
       - $ref: "#/channels/paymentsPaymentV1/messages/paymentFailed"
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentRefunded"
 
   consumePaymentOutcomeInOrder:
     action: receive
     channel:
       $ref: "#/channels/paymentsPaymentV1"
-    summary: order-service - Confirmed -> Paid or Cancelled (PaymentFailed); ignored if the order already left Confirmed.
+    summary: >
+      order-service (saga orchestrator) - Charging -> Paid or Compensating
+      (PaymentFailed); payment.refunded clears the pending payment
+      compensation. A reply that arrives in another saga state is ignored.
     messages:
       - $ref: "#/channels/paymentsPaymentV1/messages/paymentSucceeded"
       - $ref: "#/channels/paymentsPaymentV1/messages/paymentFailed"
+      - $ref: "#/channels/paymentsPaymentV1/messages/paymentRefunded"
 
 components:
   messageTraits:
@@ -217,5 +315,59 @@ components:
       contentType: application/json
       payload:
         $ref: "./schemas/payment.failed.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    reserveStock:
+      name: reserve-stock
+      title: Reserve stock
+      summary: Command - reserve all items of the order or none.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/reserve-stock.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    releaseReservation:
+      name: release-reservation
+      title: Release reservation
+      summary: Compensation command - release the reservation if one is held.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/release-reservation.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    chargePayment:
+      name: charge-payment
+      title: Charge payment
+      summary: Command - charge the order total once.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/charge-payment.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    refundPayment:
+      name: refund-payment
+      title: Refund payment
+      summary: Compensation command - refund if charged.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/refund-payment.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    reservationReleased:
+      name: reservation.released
+      title: Reservation released
+      summary: Reply to release-reservation - Released or NothingToRelease.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/reservation.released.v1.json"
+      traits:
+        - $ref: "#/components/messageTraits/traced"
+    paymentRefunded:
+      name: payment.refunded
+      title: Payment refunded
+      summary: Reply to refund-payment - Refunded or NothingToRefund.
+      contentType: application/json
+      payload:
+        $ref: "./schemas/payment.refunded.v1.json"
       traits:
         - $ref: "#/components/messageTraits/traced"
