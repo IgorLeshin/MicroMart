@@ -7,11 +7,15 @@ namespace Inventory.Infrastructure;
 
 public static class ServiceCollectionExtensions
 {
-    // One consumer group per service; replicas of inventory-api (HPA, phase
-    // 5) share it and split the topic's partitions.
+    // One consumer group per service. inventory-api runs exactly one replica
+    // since phase 6 (outbox relay without locking, docs/04 HPA); the group id
+    // stays so a future scale-out splits partitions instead of duplicating.
     private const string ConsumerGroupId = "inventory-service";
 
     private const string OrdersTopic = "orders.order.v1";
+
+    // Same fixed operational constant as Order's relay.
+    private static readonly TimeSpan OutboxPollInterval = TimeSpan.FromSeconds(2);
 
     public static IServiceCollection AddInventoryInfrastructure(
         this IServiceCollection services, string connectionString, string kafkaBootstrapServers)
@@ -20,12 +24,19 @@ public static class ServiceCollectionExtensions
             options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
         services.AddScoped<IStockRepository, StockRepository>();
-        services.AddScoped<ApplyOrderCreatedHandler>();
+        services.AddScoped<IReservationRepository, ReservationRepository>();
+        services.AddScoped<ReserveStockHandler>();
+        services.AddScoped<ReleaseReservationHandler>();
 
-        // docs/06 "Диспетчеризация по eventType": only order.created has a
-        // handler; every other type on orders.order.v1 is committed unread.
+        // docs/06 dispatch by eventType: order.confirmed (Payment's) is
+        // committed unread here.
         services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [OrdersTopic]);
         services.AddMessageHandler<OrderCreatedMessageHandler>(OrderCreatedMessageHandler.EventType);
+        services.AddMessageHandler<OrderCancelledMessageHandler>(OrderCancelledMessageHandler.EventType);
+
+        // reservation.* through the transactional outbox (NFR-ARC-03).
+        // TimeProvider is registered by the caller (Inventory.Api's Program.cs).
+        services.AddOutboxRelay<InventoryDbContext>(new OutboxRelayOptions(OutboxPollInterval, InventoryEventTopics.ByEventType));
 
         return services;
     }

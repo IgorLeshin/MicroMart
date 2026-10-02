@@ -39,7 +39,7 @@ public sealed class Stock
     }
 
     // PUT sets an absolute level (inventory.openapi.yaml) - it does not add to
-    // what is there; only Decrease (FR-INV-04) is relative to the current value.
+    // what is there; only Reserve/Release (FR-INV-02) are relative to the current value.
     public void Set(int quantity, DateTimeOffset now)
     {
         if (quantity < 0)
@@ -51,20 +51,40 @@ public sealed class Stock
         UpdatedAt = now;
     }
 
-    // FR-INV-04: order.created decrements per item, simplified (no reservations
-    // until phase 6). Never goes negative - Stock.quantity has `minimum: 0` in
-    // the contract - and never throws for a shortage: the caller (Application
-    // layer) logs it using the returned flag, it never blocks the order.
-    public bool Decrease(int amount, DateTimeOffset now)
+    // FR-INV-02: units leave the available quantity when a reservation takes
+    // them. Reservation.TryReserve checks every item before calling this, so
+    // too little stock here is a caller bug - it throws rather than clamping
+    // (the FR-INV-04 decrement it replaces clamped at zero).
+    public void Reserve(int amount, DateTimeOffset now)
     {
-        if (amount < 0)
+        EnsurePositive(amount);
+        if (amount > Quantity)
         {
-            throw new ArgumentOutOfRangeException(nameof(amount), amount, "Decrease amount cannot be negative.");
+            throw new InvalidOperationException(
+                $"Cannot reserve {amount} units of product {ProductId}: only {Quantity} available.");
         }
 
-        var isShortage = amount > Quantity;
-        Quantity = Math.Max(0, Quantity - amount);
+        Quantity -= amount;
         UpdatedAt = now;
-        return isShortage;
+    }
+
+    // FR-INV-02: order.cancelled puts a released reservation's units back.
+    public void Release(int amount, DateTimeOffset now)
+    {
+        EnsurePositive(amount);
+
+        // checked: an admin can PUT a level near int.MaxValue while units are
+        // reserved; unchecked addition would wrap to a negative quantity
+        // (security review, step 4). Throwing sends the event to the DLQ.
+        Quantity = checked(Quantity + amount);
+        UpdatedAt = now;
+    }
+
+    private static void EnsurePositive(int amount)
+    {
+        if (amount <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "Amount must be positive.");
+        }
     }
 }

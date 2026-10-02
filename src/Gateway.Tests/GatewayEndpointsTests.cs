@@ -34,7 +34,7 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
         var config = configProvider.GetConfig();
 
-        config.Routes.Count.ShouldBe(4);
+        config.Routes.Count.ShouldBe(5);
         var catalogRoute = config.Routes.Single(r => r.RouteId == "catalog-route");
         catalogRoute.ClusterId.ShouldBe("catalog");
         catalogRoute.Match.Path.ShouldBe("/api/v1/{**catch-all}");
@@ -88,5 +88,18 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         inventoryRoute.Match.Path.ShouldBe("/api/v1/stock/{**catch-all}");
 
         config.Clusters.ShouldContain(c => c.ClusterId == "inventory");
+    }
+
+    [Fact]
+    public void ReverseProxyConfig_RoutesApiV1ReservationsToInventoryCluster()
+    {
+        // Phase 6 (inventory.openapi.yaml getReservation): without its own
+        // route /api/v1/reservations/** would fall into catalog-route.
+        var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
+        var config = configProvider.GetConfig();
+
+        var route = config.Routes.Single(r => r.RouteId == "inventory-reservations-route");
+        route.ClusterId.ShouldBe("inventory");
+        route.Match.Path.ShouldBe("/api/v1/reservations/{**catch-all}");
     }
 }

@@ -76,6 +76,17 @@ kubectl delete job -n micromart --ignore-not-found \
 echo "==> Applying deploy/k8s/overlays/local"
 kubectl apply -k deploy/k8s/overlays/local
 
+# The tag never changes (:local), so `kubectl apply` sees an unchanged pod
+# template and keeps the old pods running the old image - a rebuild alone
+# deploys nothing (found in phase 6, PR-0081: the E2E passed against
+# pre-change code). Restarting recreates the pods, and imagePullPolicy:
+# Always pulls the image just pushed. Digest pinning (phase 7 prerequisite,
+# docs/02-roadmap.md) makes this unnecessary.
+echo "==> Restarting Deployments built from :local images"
+kubectl rollout restart -n micromart \
+  deployment/catalog-api deployment/basket-api deployment/order-api \
+  deployment/inventory-api deployment/gateway deployment/web
+
 echo "==> Waiting for migrate/seed Jobs to complete"
 kubectl wait --for=condition=complete --timeout=300s -n micromart \
   job/catalog-init job/basket-migrate job/order-migrate job/inventory-migrate

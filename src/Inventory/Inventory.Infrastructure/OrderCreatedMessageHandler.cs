@@ -4,14 +4,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Inventory.Infrastructure;
 
-// FR-INV-04: order.created -> decrement stock per item (reservations replace
-// this in phase 6, docs/07-order-saga.md). This was the body of
-// OrderCreatedConsumerService.ProcessAsync until the Kafka loop moved to
-// BuildingBlocks.Messaging.KafkaConsumerService - this class now only knows
-// what order.created means for Inventory, not how Kafka delivers it.
+// FR-INV-02/03: order.created -> reserve all items or none (docs/07). Only
+// knows what order.created means for Inventory; the Kafka loop, retries and
+// DLQ are BuildingBlocks.Messaging.KafkaConsumerService's job.
 // Public: unit-tested directly (no InternalsVisibleTo in this codebase).
 public sealed partial class OrderCreatedMessageHandler(
-    ApplyOrderCreatedHandler handler,
+    ReserveStockHandler handler,
     ILogger<OrderCreatedMessageHandler> logger) : IMessageHandler
 {
     public const string EventType = "order.created";
@@ -19,37 +17,31 @@ public sealed partial class OrderCreatedMessageHandler(
     public async Task HandleAsync(ConsumedEvent message, CancellationToken cancellationToken)
     {
         var command = OrderCreatedEventParser.Parse(message.Payload);
-        var result = await handler.HandleAsync(command, cancellationToken);
+        var outcome = await handler.HandleAsync(command, cancellationToken);
 
-        if (result.WasDuplicate)
+        switch (outcome)
         {
-            LogDuplicateSkipped(command.EventId);
-            return;
-        }
-
-        foreach (var item in result.Items)
-        {
-            switch (item.Outcome)
-            {
-                case StockDecreaseOutcome.Shortage:
-                    LogShortage(command.OrderId, item.ProductId);
-                    break;
-                case StockDecreaseOutcome.UnknownProduct:
-                    LogUnknownProduct(command.OrderId, item.ProductId);
-                    break;
-                case StockDecreaseOutcome.Applied:
-                default:
-                    break;
-            }
+            case ReserveStockOutcome.Rejected:
+                LogRejected(command.OrderId);
+                break;
+            case ReserveStockOutcome.AlreadyReserved:
+                LogAlreadyReserved(command.OrderId, command.EventId);
+                break;
+            case ReserveStockOutcome.Duplicate:
+                LogDuplicateSkipped(command.EventId);
+                break;
+            case ReserveStockOutcome.Reserved:
+            default:
+                break;
         }
     }
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Not enough stock for order {OrderId}; nothing reserved, reservation.rejected queued (FR-INV-03).")]
+    private partial void LogRejected(Guid orderId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Order {OrderId} already holds a reservation; order.created {EventId} ignored.")]
+    private partial void LogAlreadyReserved(Guid orderId, Guid eventId);
+
     [LoggerMessage(Level = LogLevel.Debug, Message = "order.created {EventId} already processed; skipping (at-least-once redelivery).")]
     private partial void LogDuplicateSkipped(Guid eventId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Stock shortage for product {ProductId} while applying order {OrderId}; clamped to zero, order not blocked (FR-INV-04).")]
-    private partial void LogShortage(Guid orderId, Guid productId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Order {OrderId} referenced product {ProductId}, which has no stock record; nothing to decrement.")]
-    private partial void LogUnknownProduct(Guid orderId, Guid productId);
 }

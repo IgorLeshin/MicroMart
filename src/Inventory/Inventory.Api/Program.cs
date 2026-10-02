@@ -2,6 +2,7 @@ using System.Security.Claims;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Observability;
 using Inventory.Api;
+using Inventory.Api.Reservations;
 using Inventory.Api.Stock;
 using Inventory.Application;
 using Inventory.Infrastructure;
@@ -45,6 +46,7 @@ builder.Services.AddInventoryInfrastructure(connectionString, kafkaBootstrapServ
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetStockHandler>();
 builder.Services.AddScoped<SetStockHandler>();
+builder.Services.AddScoped<GetReservationHandler>();
 builder.Services.AddScoped<IValidator<SetStockCommand>, SetStockCommandValidator>();
 
 // ADR-0014: defense in depth - Inventory validates the token itself rather
@@ -100,6 +102,7 @@ app.MapGet("/health/ready", async (InventoryDbContext db, CancellationToken ct) 
     await db.Database.CanConnectAsync(ct) ? Results.Ok() : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 
 app.MapStockEndpoints();
+app.MapReservationEndpoints();
 
 app.Run();
 

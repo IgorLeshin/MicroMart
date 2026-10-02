@@ -350,10 +350,9 @@ services:
         condition: service_healthy
 
   # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
-  # Kafka__BootstrapServers feeds the order.created consumer (FR-INV-04,
-  # OrderCreatedConsumerService) - the admin PUT/GET /stock HTTP surface
-  # (inventory.openapi.yaml) does not need it, but Program.cs reads it
-  # unconditionally outside the --migrate path, same as order-api.
+  # Kafka__BootstrapServers feeds the orders.order.v1 consumer (order.created
+  # -> reserve, order.cancelled -> release) and the outbox relay that
+  # publishes reservation.* (phase 6, docs/07-order-saga.md).
   inventory-api:
     build:
       context: ../..

@@ -51,48 +51,77 @@ public class StockTests
     }
 
     [Fact]
-    public void Decrease_WithSufficientStock_ReducesQuantityAndReportsNoShortage()
+    public void Reserve_WithinAvailableStock_ReducesQuantity()
     {
         var stock = Stock.Create(Guid.CreateVersion7(), 10, Now);
         var later = Now.AddHours(1);
 
-        var isShortage = stock.Decrease(4, later);
+        stock.Reserve(4, later);
 
-        isShortage.ShouldBeFalse();
         stock.Quantity.ShouldBe(6);
         stock.UpdatedAt.ShouldBe(later);
     }
 
-    // FR-INV-04: shortage is only logged (by the Application layer, using this
-    // return value) - it never blocks and quantity never goes negative, since
-    // the API's own Stock.quantity schema has `minimum: 0`.
     [Fact]
-    public void Decrease_BeyondAvailableStock_ClampsToZeroAndReportsShortage()
+    public void Reserve_ExactlyAvailableStock_ReachesZero()
+    {
+        var stock = Stock.Create(Guid.CreateVersion7(), 5, Now);
+
+        stock.Reserve(5, Now);
+
+        stock.Quantity.ShouldBe(0);
+    }
+
+    // FR-INV-03: a shortage is decided before any Stock is touched
+    // (Reservation.TryReserve) - reaching Reserve with too little stock is a
+    // bug in the caller, so it throws instead of clamping like FR-INV-04 did.
+    [Fact]
+    public void Reserve_BeyondAvailableStock_ThrowsAndKeepsQuantity()
     {
         var stock = Stock.Create(Guid.CreateVersion7(), 3, Now);
 
-        var isShortage = stock.Decrease(5, Now);
-
-        isShortage.ShouldBeTrue();
-        stock.Quantity.ShouldBe(0);
+        Should.Throw<InvalidOperationException>(() => stock.Reserve(5, Now));
+        stock.Quantity.ShouldBe(3);
     }
 
-    [Fact]
-    public void Decrease_ExactlyAvailableStock_ReachesZeroWithoutShortage()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Reserve_WithNonPositiveAmount_Throws(int amount)
     {
         var stock = Stock.Create(Guid.CreateVersion7(), 5, Now);
 
-        var isShortage = stock.Decrease(5, Now);
-
-        isShortage.ShouldBeFalse();
-        stock.Quantity.ShouldBe(0);
+        Should.Throw<ArgumentOutOfRangeException>(() => stock.Reserve(amount, Now));
     }
 
     [Fact]
-    public void Decrease_WithNegativeAmount_Throws()
+    public void Release_ReturnsUnitsToAvailableStock()
+    {
+        var stock = Stock.Create(Guid.CreateVersion7(), 2, Now);
+        var later = Now.AddHours(1);
+
+        stock.Release(3, later);
+
+        stock.Quantity.ShouldBe(5);
+        stock.UpdatedAt.ShouldBe(later);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Release_WithNonPositiveAmount_Throws(int amount)
     {
         var stock = Stock.Create(Guid.CreateVersion7(), 5, Now);
 
-        Should.Throw<ArgumentOutOfRangeException>(() => stock.Decrease(-1, Now));
+        Should.Throw<ArgumentOutOfRangeException>(() => stock.Release(amount, Now));
+    }
+
+    [Fact]
+    public void Release_BeyondIntMaxValue_ThrowsInsteadOfWrappingNegative()
+    {
+        var stock = Stock.Create(Guid.CreateVersion7(), int.MaxValue, Now);
+
+        Should.Throw<OverflowException>(() => stock.Release(1, Now));
+        stock.Quantity.ShouldBe(int.MaxValue);
     }
 }

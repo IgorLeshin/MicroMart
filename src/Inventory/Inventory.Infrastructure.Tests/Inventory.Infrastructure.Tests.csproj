@@ -30,10 +30,16 @@
 
   <ItemGroup>
     <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
-         образцах схемы" - OrderCreatedEventParserTests' fixture must itself
-         be a contract-valid message, not just something the parser accepts. -->
+         образцах схемы" - parser fixtures must themselves be contract-valid
+         messages, and so must every event Inventory publishes. -->
     <None Include="..\..\..\docs\api\events\schemas\order.created.v1.json"
           Link="Contracts\order.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
+          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.created.v1.json"
+          Link="Contracts\reservation.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.rejected.v1.json"
+          Link="Contracts\reservation.rejected.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

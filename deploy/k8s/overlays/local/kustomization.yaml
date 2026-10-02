@@ -28,7 +28,7 @@ patches:
   # so base stays explicit for every other environment/Deployment.
   - target:
       kind: Deployment
-      name: catalog-api|basket-api|inventory-api
+      name: catalog-api|basket-api
     patch: |-
       - op: remove
         path: /spec/replicas
