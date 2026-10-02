@@ -14,12 +14,18 @@ public static class ServiceCollectionExtensions
     // treatment as Basket's RetentionCheckInterval.
     private static readonly TimeSpan OutboxPollInterval = TimeSpan.FromSeconds(2);
 
+    // One consumer group per service (docs/06).
+    private const string ConsumerGroupId = "order-service";
+
+    private const string ReservationsTopic = "inventory.reservation.v1";
+
     public static IServiceCollection AddOrderInfrastructure(
         this IServiceCollection services,
         string connectionString,
         string kafkaBootstrapServers,
         string basketBaseUrl,
-        CatalogClientOptions catalogClientOptions)
+        CatalogClientOptions catalogClientOptions,
+        SagaSettings sagaSettings)
     {
         services.AddDbContext<OrderDbContext>(options =>
             options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
@@ -50,6 +56,23 @@ public static class ServiceCollectionExtensions
         // itself is registered by the caller (Order.Api's Program.cs).
         services.AddKafkaProducer(kafkaBootstrapServers);
         services.AddOutboxRelay<OrderDbContext>(new OutboxRelayOptions(OutboxPollInterval, OrderEventTopics.ByEventType));
+
+        // Saga (docs/07): every transition goes through OrderTransitionRunner.
+        services.AddScoped<OrderTransitionRunner>();
+        services.AddScoped<ReservationOutcomeHandler>();
+        services.AddSingleton(new SagaOptions(sagaSettings.Timeout));
+        services.AddScoped<ExpireOverdueOrdersHandler>();
+        services.AddHostedService(provider => new SagaDeadlineService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<TimeProvider>(),
+            sagaSettings.SweepInterval,
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SagaDeadlineService>>()));
+
+        // Inventory answers on its own topic; other types on it (none yet)
+        // are committed unread (docs/06 dispatch by eventType).
+        services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [ReservationsTopic]);
+        services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.ReservedEventType);
+        services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.RejectedEventType);
 
         return services;
     }

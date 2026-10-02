@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Shouldly" />
@@ -25,6 +26,19 @@
     <ProjectReference Include="..\Order.Application\Order.Application.csproj" />
     <ProjectReference Include="..\Order.Domain\Order.Domain.csproj" />
     <ProjectReference Include="..\Order.Infrastructure\Order.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- docs/06: published events and consumed fixtures are validated
+         against the schemas themselves (EventContractTests). -->
+    <None Include="..\..\..\docs\api\events\schemas\order.confirmed.v1.json"
+          Link="Contracts\order.confirmed.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
+          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.created.v1.json"
+          Link="Contracts\reservation.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.rejected.v1.json"
+          Link="Contracts\reservation.rejected.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

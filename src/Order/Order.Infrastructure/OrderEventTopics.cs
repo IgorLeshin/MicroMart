@@ -1,3 +1,5 @@
+using Order.Application;
+
 namespace Order.Infrastructure;
 
 // docs/06: <domain>.<aggregate>.v<N>. Which topic each outbox message Type
@@ -8,6 +10,8 @@ public static class OrderEventTopics
 {
     public static readonly IReadOnlyDictionary<string, string> ByEventType = new Dictionary<string, string>
     {
-        ["order.created"] = "orders.order.v1",
+        [OrderEvents.CreatedType] = "orders.order.v1",
+        [OrderEvents.ConfirmedType] = "orders.order.v1",
+        [OrderEvents.CancelledType] = "orders.order.v1",
     };
 }

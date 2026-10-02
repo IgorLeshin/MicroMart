@@ -14,6 +14,9 @@ public sealed class CustomerOrder
     public Guid Id { get; }
     public Guid UserId { get; }
     public OrderStatus Status { get; private set; }
+
+    // Set exactly when Status is Cancelled (order.openapi.yaml).
+    public CancellationReason? CancellationReason { get; private set; }
     public IReadOnlyCollection<OrderItem> Items => _items;
     public Money TotalAmount { get; }
     public DateTimeOffset CreatedAt { get; }
@@ -60,4 +63,58 @@ public sealed class CustomerOrder
         var total = Money.Create(items.Sum(i => i.UnitPrice.Amount * i.Quantity), currency);
         return new CustomerOrder(Guid.CreateVersion7(), userId, items, total, now);
     }
+
+    // reservation.created (docs/07): stock is held, payment may start.
+    public TransitionOutcome Confirm() => MoveTo(OrderStatus.Confirmed, from: OrderStatus.Created);
+
+    // payment.succeeded.
+    public TransitionOutcome MarkPaid() => MoveTo(OrderStatus.Paid, from: OrderStatus.Confirmed);
+
+    // FR-ORD-05: admin marks a paid order as shipped. Final.
+    public TransitionOutcome Complete() => MoveTo(OrderStatus.Completed, from: OrderStatus.Paid);
+
+    // FR-ORD-02/06/07: each reason may cancel only from the statuses where it
+    // can happen. An already cancelled order keeps its first reason - no
+    // second order.cancelled, no second compensation.
+    public TransitionOutcome Cancel(CancellationReason reason)
+    {
+        if (Status == OrderStatus.Cancelled)
+        {
+            return TransitionOutcome.AlreadyInState;
+        }
+
+        if (!CancellableFrom(reason).Contains(Status))
+        {
+            return TransitionOutcome.NotAllowed;
+        }
+
+        Status = OrderStatus.Cancelled;
+        CancellationReason = reason;
+        return TransitionOutcome.Applied;
+    }
+
+    private TransitionOutcome MoveTo(OrderStatus target, OrderStatus from)
+    {
+        if (Status == target)
+        {
+            return TransitionOutcome.AlreadyInState;
+        }
+
+        if (Status != from)
+        {
+            return TransitionOutcome.NotAllowed;
+        }
+
+        Status = target;
+        return TransitionOutcome.Applied;
+    }
+
+    private static OrderStatus[] CancellableFrom(CancellationReason reason) => reason switch
+    {
+        Domain.CancellationReason.OutOfStock => [OrderStatus.Created],
+        Domain.CancellationReason.PaymentFailed => [OrderStatus.Confirmed],
+        Domain.CancellationReason.Timeout => [OrderStatus.Created, OrderStatus.Confirmed],
+        Domain.CancellationReason.CustomerRequest => [OrderStatus.Created, OrderStatus.Confirmed, OrderStatus.Paid],
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Unknown cancellation reason."),
+    };
 }

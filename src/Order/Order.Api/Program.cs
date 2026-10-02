@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Order.Api;
 using Order.Application;
 using Order.Infrastructure;
@@ -53,7 +54,13 @@ var catalogClientOptions = new CatalogClientOptions(
     ClientSecret: builder.Configuration["Services:Catalog:ClientSecret"]
         ?? throw new InvalidOperationException("Services:Catalog:ClientSecret is not configured."));
 
-builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers, basketBaseUrl, catalogClientOptions);
+// FR-ORD-07 (docs/07): optional, defaults 5 min / 15 s. TimeSpan format,
+// e.g. Order__Saga__Timeout=00:05:00.
+var sagaSettings = new SagaSettings(
+    builder.Configuration.GetValue("Order:Saga:Timeout", SagaSettings.Default.Timeout),
+    builder.Configuration.GetValue("Order:Saga:SweepInterval", SagaSettings.Default.SweepInterval));
+
+builder.Services.AddOrderInfrastructure(connectionString, kafkaBootstrapServers, basketBaseUrl, catalogClientOptions, sagaSettings);
 // docs/04 Polly section: AddOrderInfrastructure's AddMicroMartResilienceHandler
 // calls already registered "basket-circuit-breaker"/"catalog-circuit-breaker"
 // checks (tag "ready") - this adds the DB check alongside them.
@@ -62,6 +69,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<CreateOrderHandler>();
 builder.Services.AddScoped<ListOrdersHandler>();
 builder.Services.AddScoped<GetOrderByIdHandler>();
+builder.Services.AddScoped<CancelOrderHandler>();
+builder.Services.AddScoped<CompleteOrderHandler>();
 builder.Services.AddScoped<IValidator<ListOrdersQuery>, ListOrdersQueryValidator>();
 
 // ADR-0014: defense in depth - Order validates the token itself rather than
@@ -77,8 +86,17 @@ builder.Services
         options.RequireHttpsMetadata = false;
         options.TokenValidationParameters.ValidateAudience = false;
         options.TokenValidationParameters.ValidIssuers = [keycloakAuthority, keycloakPublicIssuer];
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                RealmRoleClaimsMapper.AddRealmRoles((ClaimsIdentity)context.Principal!.Identity!);
+                return Task.CompletedTask;
+            },
+        };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AdminAuthorization.PolicyName, policy => policy.RequireRole(AdminAuthorization.RoleName));
 
 builder.Services.AddProblemDetails(options =>
 {
@@ -111,6 +129,7 @@ app.MapGet("/health/live", () => Results.Ok());
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 
 app.MapOrderEndpoints();
+app.MapOrderTransitionEndpoints();
 
 app.Run();
 

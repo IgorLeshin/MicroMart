@@ -15,12 +15,18 @@ public static class TestJwt
     public static readonly SymmetricSecurityKey SigningKey =
         new(System.Text.Encoding.UTF8.GetBytes("test-signing-key-at-least-32-bytes-long"));
 
-    public static string CreateAccessToken(Guid userId)
+    // roles go into realm_access.roles, the way Keycloak issues them.
+    public static string CreateAccessToken(Guid userId, params string[] roles)
     {
+        var realmAccess = $$"""{"roles":[{{string.Join(",", roles.Select(r => $"\"{r}\""))}}]}""";
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = Issuer,
-            Subject = new ClaimsIdentity([new Claim("sub", userId.ToString())]),
+            Subject = new ClaimsIdentity(
+            [
+                new Claim("sub", userId.ToString()),
+                new Claim("realm_access", realmAccess, JsonClaimValueTypes.Json),
+            ]),
             Expires = DateTime.UtcNow.AddMinutes(5),
             SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256),
         };

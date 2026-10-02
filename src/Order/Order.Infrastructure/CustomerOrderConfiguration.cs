@@ -13,6 +13,16 @@ public sealed class CustomerOrderConfiguration : IEntityTypeConfiguration<Custom
         builder.Property(o => o.UserId).IsRequired();
         builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(o => o.CreatedAt).IsRequired();
+        builder.Property(o => o.CancellationReason).HasConversion<string>().HasMaxLength(20);
+
+        // docs/07: the reservation consumer, the saga deadline and HTTP
+        // cancel/complete can transition the same order at once. PostgreSQL
+        // system column xmin changes on every UPDATE of the row, so it works
+        // as a free row version - no column to add, no value to maintain.
+        builder.Property<uint>("Version").IsRowVersion();
+
+        // FR-ORD-07 sweep: WHERE status IN (Created, Confirmed) AND created_at < cutoff.
+        builder.HasIndex(o => new { o.Status, o.CreatedAt });
 
         // Money as an owned type, not EF's newer ComplexProperty (the form
         // Catalog.Infrastructure.ProductConfiguration uses for Price): a CLR

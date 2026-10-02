@@ -1,8 +1,8 @@
 namespace Order.Domain;
 
 // Full lifecycle is Created -> Confirmed -> Paid -> Completed, with Cancelled
-// possible before Completed (FR-ORD-02). Only Created is reachable before
-// phase 6 - nothing yet transitions a CustomerOrder to any other status.
+// possible before Completed (FR-ORD-02). Transitions live in CustomerOrder
+// (docs/07-order-saga.md state machine).
 public enum OrderStatus
 {
     Created,

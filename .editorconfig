@@ -28,6 +28,11 @@ dotnet_naming_symbols.private_fields.applicable_accessibilities = private
 dotnet_naming_style.underscore_camel.required_prefix = _
 dotnet_naming_style.underscore_camel.capitalization = camel_case
 
+# EF Core scaffolds these; analyzers (CA1861 on composite index columns,
+# first hit in phase 6) are not ours to satisfy in generated code.
+[**/Migrations/*.cs]
+generated_code = true
+
 [*.{ts,tsx,js,jsx,json}]
 indent_size = 2
 

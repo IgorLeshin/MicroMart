@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Order.Domain;
 
 namespace Order.Application;
@@ -54,8 +53,7 @@ public sealed class CreateOrderHandler(
 
         var now = timeProvider.GetUtcNow();
         var order = CustomerOrder.Create(userId, items, now);
-        var eventId = Guid.CreateVersion7();
-        var pendingEvent = new PendingEvent(eventId, "order.created", order.Id.ToString(), BuildOrderCreatedPayload(order, eventId, now));
+        var pendingEvent = OrderEvents.Created(order, now);
 
         await orderRepository.AddAsync(order, pendingEvent, now, cancellationToken);
         await idempotencyStore.RecordAsync(idempotencyKey, order.Id, now, cancellationToken);
@@ -93,25 +91,4 @@ public sealed class CreateOrderHandler(
             return null;
         }
     }
-
-    // 06-api-and-event-conventions.md envelope. correlationId is the order's
-    // own id (this is the root event of its lifecycle); causationId is null
-    // (triggered by an HTTP request, not a prior message).
-    private static string BuildOrderCreatedPayload(CustomerOrder order, Guid eventId, DateTimeOffset now) =>
-        JsonSerializer.Serialize(new
-        {
-            eventId,
-            eventType = "order.created",
-            eventVersion = 1,
-            occurredAt = now,
-            producer = "order-service",
-            correlationId = order.Id,
-            causationId = (Guid?)null,
-            data = new
-            {
-                orderId = order.Id,
-                userId = order.UserId,
-                items = order.Items.Select(i => new { productId = i.ProductId, quantity = i.Quantity }),
-            },
-        });
 }
