@@ -55,4 +55,15 @@
     <Project Path="src/Inventory/Inventory.Infrastructure.Tests/Inventory.Infrastructure.Tests.csproj" />
     <Project Path="src/Inventory/Inventory.Infrastructure/Inventory.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Payment/">
+    <Project Path="src/Payment/Payment.Api.Tests/Payment.Api.Tests.csproj" />
+    <Project Path="src/Payment/Payment.Api/Payment.Api.csproj" />
+    <Project Path="src/Payment/Payment.Application.Tests/Payment.Application.Tests.csproj" />
+    <Project Path="src/Payment/Payment.Application/Payment.Application.csproj" />
+    <Project Path="src/Payment/Payment.ArchitectureTests/Payment.ArchitectureTests.csproj" />
+    <Project Path="src/Payment/Payment.Domain.Tests/Payment.Domain.Tests.csproj" />
+    <Project Path="src/Payment/Payment.Domain/Payment.Domain.csproj" />
+    <Project Path="src/Payment/Payment.Infrastructure.Tests/Payment.Infrastructure.Tests.csproj" />
+    <Project Path="src/Payment/Payment.Infrastructure/Payment.Infrastructure.csproj" />
+  </Folder>
 </Solution>

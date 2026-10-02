@@ -38,6 +38,8 @@ spec:
               value: http://order-api:8080
             - name: ReverseProxy__Clusters__inventory__Destinations__destination1__Address
               value: http://inventory-api:8080
+            - name: ReverseProxy__Clusters__payment__Destinations__destination1__Address
+              value: http://payment-api:8080
             - name: Authentication__Keycloak__Authority
               value: http://keycloak:8080/realms/micromart
             - name: Authentication__Keycloak__InternalBaseUrl

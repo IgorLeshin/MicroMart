@@ -78,6 +78,22 @@ spec:
             requests: { cpu: 100m, memory: 128Mi }
             limits: { memory: 384Mi }
 ---
+# payment-api (phase 6): not measured yet - starts from inventory-api's
+# numbers, the closest sibling (same shape: one consumer, one relay, EF).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: payment-api
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -218,6 +234,20 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: postgres-inventory
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 384Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-payment
   namespace: micromart
 spec:
   template:

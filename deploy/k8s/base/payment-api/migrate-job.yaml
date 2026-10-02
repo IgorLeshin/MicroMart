@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payment-migrate
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        # Same wait-for-db as the other migrate Jobs (PR-0077): a cold
+        # Postgres would otherwise burn the few retries on connection refused.
+        - name: wait-for-db
+          image: postgres:18-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres-payment -p 5432 -U payment; do sleep 2; done"]
+      containers:
+        - name: payment-migrate
+          image: localhost:5000/micromart/payment-api:local
+          imagePullPolicy: Always
+          args: ["--migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-payment-secret
+                  key: POSTGRES_PASSWORD
+            - name: ConnectionStrings__Payment
+              value: Host=postgres-payment;Port=5432;Database=payment;Username=payment;Password=$(POSTGRES_PASSWORD)

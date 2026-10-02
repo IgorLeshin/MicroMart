@@ -379,6 +379,67 @@ services:
       keycloak:
         condition: service_healthy
 
+  postgres-payment:
+    image: postgres:18-alpine
+    environment:
+      # dev-only (NFR-SEC-05): local Compose credentials, never used outside this file.
+      POSTGRES_DB: payment
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: payment-dev-only
+    volumes:
+      - payment-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment -d payment"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-off job (NFR-OPS-04): same pattern as inventory-migrator.
+  payment-migrator:
+    build:
+      context: ../..
+      dockerfile: src/Payment/Payment.Api/Dockerfile
+    command: ["--migrate"]
+    environment:
+      ConnectionStrings__Payment: Host=postgres-payment;Port=5432;Database=payment;Username=payment;Password=payment-dev-only
+    depends_on:
+      postgres-payment:
+        condition: service_healthy
+
+  # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
+  # Consumes orders.order.v1 (order.confirmed -> charge, order.cancelled ->
+  # refund) and publishes payment.* through its outbox (phase 6, docs/07).
+  payment-api:
+    build:
+      context: ../..
+      dockerfile: src/Payment/Payment.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Payment: Host=postgres-payment;Port=5432;Database=payment;Username=payment;Password=payment-dev-only
+      Kafka__BootstrapServers: kafka:9092
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+      # ADR-0014 defense in depth: same dual-issuer reasoning as inventory-api.
+      Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
+      Authentication__Keycloak__PublicIssuer: http://localhost:8081/realms/micromart
+      # FR-PAY-01: default fake provider behavior; the runtime switch
+      # (PUT /api/v1/fake-provider, admin) exists only in local environments
+      # like this one, so E2E can drive every saga scenario on one stack.
+      Payment__FakeProvider__Mode: Succeed
+      Payment__FakeProvider__AllowRuntimeOverride: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 10
+    depends_on:
+      payment-migrator:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
   gateway:
     build:
       context: ../..
@@ -390,6 +451,7 @@ services:
       ReverseProxy__Clusters__basket__Destinations__destination1__Address: http://basket-api:8080
       ReverseProxy__Clusters__order__Destinations__destination1__Address: http://order-api:8080
       ReverseProxy__Clusters__inventory__Destinations__destination1__Address: http://inventory-api:8080
+      ReverseProxy__Clusters__payment__Destinations__destination1__Address: http://payment-api:8080
       Authentication__Keycloak__Authority: http://keycloak:8080/realms/micromart
       Authentication__Keycloak__InternalBaseUrl: http://keycloak:8080
       Authentication__Keycloak__PublicBaseUrl: http://localhost:8081
@@ -413,6 +475,8 @@ services:
       order-api:
         condition: service_healthy
       inventory-api:
+        condition: service_healthy
+      payment-api:
         condition: service_healthy
       keycloak:
         condition: service_healthy
@@ -474,6 +538,7 @@ volumes:
   basket-db-data:
   order-db-data:
   inventory-db-data:
+  payment-db-data:
   keycloak-db-data:
   kafka-data:
 

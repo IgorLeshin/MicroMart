@@ -7,6 +7,7 @@ resources:
   - postgres-basket
   - postgres-order
   - postgres-inventory
+  - postgres-payment
   - postgres-keycloak
   - redis
   - kafka
@@ -16,5 +17,6 @@ resources:
   - basket-api
   - order-api
   - inventory-api
+  - payment-api
   - gateway
   - web

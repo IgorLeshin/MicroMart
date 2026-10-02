@@ -5,6 +5,7 @@
 #     routinely publish the same events (owner's decision).
 #   - inventory-api: since phase 6 it has the same outbox relay
 #     (reservation.*), so the same rule applies (owner's decision, phase 6).
+#   - payment-api: the same outbox relay (payment.*), same rule (phase 6).
 #   - gateway: BFF sessions live in process memory (InMemoryTicketStore) and
 #     DataProtection keys are per-pod - a request landing on another replica
 #     loses the session, the OIDC callback can fail (code-reviewer finding).

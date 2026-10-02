@@ -62,6 +62,7 @@ build_and_push src/Catalog/Catalog.Api/Dockerfile      catalog-api
 build_and_push src/Basket/Basket.Api/Dockerfile        basket-api
 build_and_push src/Order/Order.Api/Dockerfile          order-api
 build_and_push src/Inventory/Inventory.Api/Dockerfile  inventory-api
+build_and_push src/Payment/Payment.Api/Dockerfile      payment-api
 build_and_push src/Gateway/Dockerfile                  gateway
 build_and_push web/Dockerfile                          web
 
@@ -71,7 +72,7 @@ build_and_push web/Dockerfile                          web
 # a workaround.
 echo "==> Deleting any previous migrate/seed Jobs (Job specs are immutable)"
 kubectl delete job -n micromart --ignore-not-found \
-  catalog-init basket-migrate order-migrate inventory-migrate
+  catalog-init basket-migrate order-migrate inventory-migrate payment-migrate
 
 echo "==> Applying deploy/k8s/overlays/local"
 kubectl apply -k deploy/k8s/overlays/local
@@ -85,16 +86,16 @@ kubectl apply -k deploy/k8s/overlays/local
 echo "==> Restarting Deployments built from :local images"
 kubectl rollout restart -n micromart \
   deployment/catalog-api deployment/basket-api deployment/order-api \
-  deployment/inventory-api deployment/gateway deployment/web
+  deployment/inventory-api deployment/payment-api deployment/gateway deployment/web
 
 echo "==> Waiting for migrate/seed Jobs to complete"
 kubectl wait --for=condition=complete --timeout=300s -n micromart \
-  job/catalog-init job/basket-migrate job/order-migrate job/inventory-migrate
+  job/catalog-init job/basket-migrate job/order-migrate job/inventory-migrate job/payment-migrate
 
 echo "==> Waiting for Deployments to become ready"
-for d in postgres-catalog postgres-basket postgres-order postgres-inventory postgres-keycloak \
+for d in postgres-catalog postgres-basket postgres-order postgres-inventory postgres-payment postgres-keycloak \
          redis kafka keycloak aspire-dashboard \
-         catalog-api basket-api order-api inventory-api gateway web; do
+         catalog-api basket-api order-api inventory-api payment-api gateway web; do
   kubectl rollout status -n micromart "deployment/$d" --timeout=180s
 done
 

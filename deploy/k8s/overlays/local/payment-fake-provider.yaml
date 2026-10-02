@@ -1,0 +1,17 @@
+# FR-PAY-01: the fake provider's runtime switch (PUT /api/v1/fake-provider,
+# admin) exists only in local environments - here and in compose - so E2E
+# can drive every saga scenario on one running cluster (docs/07 Payment).
+# base leaves it off; an environment without this patch answers 404.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-api
+  namespace: micromart
+spec:
+  template:
+    spec:
+      containers:
+        - name: payment-api
+          env:
+            - name: Payment__FakeProvider__AllowRuntimeOverride
+              value: "true"

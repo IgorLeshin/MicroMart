@@ -99,7 +99,7 @@
 - утверждён **числовой бюджет** (NFR-CST-01), настроен budget alert;
 - по таблице ресурсов из фазы 5 выбран размер ноды или сокращён набор компонентов (одна маленькая нода почти наверняка не вместит всю систему);
 - выполнен cost pre-flight по [05-cost-policy.md](05-cost-policy.md) и получено явное подтверждение владельца.
-- `base` пригоден для облака (находки ревью при закрытии фазы 5, PR-0077): realm Keycloak с dev-only client secrets и пользователями перенесён из `base` в `overlays/local`; `NetworkPolicy` (default-deny + разрешения по сервисам) и `securityContext` (non-root, без эскалации, `drop: [ALL]`); образы закреплены по digest; `Gateway__TrustedProxy` (CIDR pod-сети Docker Desktop) переопределён в overlay.
+- `base` пригоден для облака (находки ревью при закрытии фазы 5, PR-0077): realm Keycloak с dev-only client secrets и пользователями перенесён из `base` в `overlays/local`; `NetworkPolicy` (default-deny + разрешения по сервисам) и `securityContext` (non-root, без эскалации, `drop: [ALL]`); образы закреплены по digest; `Gateway__TrustedProxy` (CIDR pod-сети Docker Desktop) переопределён в overlay; `overlays/azure` **не** включает патч `payment-fake-provider.yaml` — переключатель fake-провайдера защищён только конфигурацией (security review фазы 6, шаг 6).
 
 **Содержание:** Bicep, AKS (размер по замеру), выбор бэкенда телеметрии, деплой из CI, обязательный teardown.
 **Требования:** NFR-CST-01.

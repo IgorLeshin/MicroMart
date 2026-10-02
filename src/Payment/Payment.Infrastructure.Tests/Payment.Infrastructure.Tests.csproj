@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- CA1707 forbids underscores; xUnit's Method_Scenario_Expected convention needs them. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Payment.Application\Payment.Application.csproj" />
+    <ProjectReference Include="..\Payment.Domain\Payment.Domain.csproj" />
+    <ProjectReference Include="..\Payment.Infrastructure\Payment.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
+         образцах схемы" - parser fixtures must themselves be contract-valid
+         messages, and so must every event Payment publishes. -->
+    <None Include="..\..\..\docs\api\events\schemas\order.confirmed.v1.json"
+          Link="Contracts\order.confirmed.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
+          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.succeeded.v1.json"
+          Link="Contracts\payment.succeeded.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.failed.v1.json"
+          Link="Contracts\payment.failed.v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

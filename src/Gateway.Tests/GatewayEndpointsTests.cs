@@ -34,12 +34,12 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
         var config = configProvider.GetConfig();
 
-        config.Routes.Count.ShouldBe(5);
+        config.Routes.Count.ShouldBe(7);
         var catalogRoute = config.Routes.Single(r => r.RouteId == "catalog-route");
         catalogRoute.ClusterId.ShouldBe("catalog");
         catalogRoute.Match.Path.ShouldBe("/api/v1/{**catch-all}");
 
-        config.Clusters.Count.ShouldBe(4);
+        config.Clusters.Count.ShouldBe(5);
         config.Clusters.ShouldContain(c => c.ClusterId == "catalog");
     }
 
@@ -101,5 +101,21 @@ public sealed class GatewayEndpointsTests(GatewayTestFactory factory) : IClassFi
         var route = config.Routes.Single(r => r.RouteId == "inventory-reservations-route");
         route.ClusterId.ShouldBe("inventory");
         route.Match.Path.ShouldBe("/api/v1/reservations/{**catch-all}");
+    }
+
+    // Phase 6 (payment.openapi.yaml): Payment's two admin paths, each with
+    // its own route - otherwise both would fall into catalog-route.
+    [Theory]
+    [InlineData("payment-route", "/api/v1/payments/{**catch-all}")]
+    [InlineData("payment-fake-provider-route", "/api/v1/fake-provider/{**catch-all}")]
+    public void ReverseProxyConfig_RoutesPaymentPathsToPaymentCluster(string routeId, string path)
+    {
+        var configProvider = factory.Services.GetRequiredService<IProxyConfigProvider>();
+        var config = configProvider.GetConfig();
+
+        var route = config.Routes.Single(r => r.RouteId == routeId);
+        route.ClusterId.ShouldBe("payment");
+        route.Match.Path.ShouldBe(path);
+        config.Clusters.ShouldContain(c => c.ClusterId == "payment");
     }
 }
