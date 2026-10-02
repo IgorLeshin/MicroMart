@@ -34,6 +34,17 @@ public sealed class ServiceCollectionExtensionsTests
         scope.ServiceProvider.GetKeyedService<IMessageHandler>(eventType).ShouldBeOfType<ReservationOutcomeMessageHandler>();
     }
 
+    [Theory]
+    [InlineData("payment.succeeded")]
+    [InlineData("payment.failed")]
+    public void RegistersThePaymentOutcomeHandler(string eventType)
+    {
+        using var provider = Build();
+        using var scope = provider.CreateScope();
+
+        scope.ServiceProvider.GetKeyedService<IMessageHandler>(eventType).ShouldBeOfType<PaymentOutcomeMessageHandler>();
+    }
+
     [Fact]
     public void RegistersTheSagaDeadline()
     {

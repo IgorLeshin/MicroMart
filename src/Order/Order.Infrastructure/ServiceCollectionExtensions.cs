@@ -19,6 +19,8 @@ public static class ServiceCollectionExtensions
 
     private const string ReservationsTopic = "inventory.reservation.v1";
 
+    private const string PaymentsTopic = "payments.payment.v1";
+
     public static IServiceCollection AddOrderInfrastructure(
         this IServiceCollection services,
         string connectionString,
@@ -60,6 +62,7 @@ public static class ServiceCollectionExtensions
         // Saga (docs/07): every transition goes through OrderTransitionRunner.
         services.AddScoped<OrderTransitionRunner>();
         services.AddScoped<ReservationOutcomeHandler>();
+        services.AddScoped<PaymentOutcomeHandler>();
         services.AddSingleton(new SagaOptions(sagaSettings.Timeout));
         services.AddScoped<ExpireOverdueOrdersHandler>();
         services.AddHostedService(provider => new SagaDeadlineService(
@@ -68,11 +71,15 @@ public static class ServiceCollectionExtensions
             sagaSettings.SweepInterval,
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SagaDeadlineService>>()));
 
-        // Inventory answers on its own topic; other types on it (none yet)
-        // are committed unread (docs/06 dispatch by eventType).
-        services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [ReservationsTopic]);
+        // Inventory and Payment answer on their own topics; other types on
+        // them (none yet) are committed unread (docs/06 dispatch by eventType).
+        // Both topics are keyed by orderId, but there is no ordering between
+        // topics - each transition is checked against the current status.
+        services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [ReservationsTopic, PaymentsTopic]);
         services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.ReservedEventType);
         services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.RejectedEventType);
+        services.AddMessageHandler<PaymentOutcomeMessageHandler>(PaymentOutcomeMessageHandler.SucceededEventType);
+        services.AddMessageHandler<PaymentOutcomeMessageHandler>(PaymentOutcomeMessageHandler.FailedEventType);
 
         return services;
     }

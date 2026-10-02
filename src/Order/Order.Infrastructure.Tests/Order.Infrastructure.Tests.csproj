@@ -39,6 +39,10 @@
           Link="Contracts\reservation.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\reservation.rejected.v1.json"
           Link="Contracts\reservation.rejected.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.succeeded.v1.json"
+          Link="Contracts\payment.succeeded.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.failed.v1.json"
+          Link="Contracts\payment.failed.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

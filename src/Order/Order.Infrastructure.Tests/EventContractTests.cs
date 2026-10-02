@@ -42,6 +42,14 @@ public sealed class EventContractTests
     public void ReservationRejectedFixture_MatchesTheSchema() =>
         ShouldMatch("reservation.rejected.v1.json", SagaFixtures.ReservationRejected);
 
+    [Fact]
+    public void PaymentSucceededFixture_MatchesTheSchema() =>
+        ShouldMatch("payment.succeeded.v1.json", SagaFixtures.PaymentSucceeded);
+
+    [Fact]
+    public void PaymentFailedFixture_MatchesTheSchema() =>
+        ShouldMatch("payment.failed.v1.json", SagaFixtures.PaymentFailed);
+
     [Theory]
     [InlineData(OrderEvents.CreatedType)]
     [InlineData(OrderEvents.ConfirmedType)]

@@ -9,6 +9,8 @@ public class SagaEventParserTests
     [Theory]
     [InlineData(SagaFixtures.ReservationCreated, "0192f0c8-0000-7000-8000-000000000021")]
     [InlineData(SagaFixtures.ReservationRejected, "0192f0c8-0000-7000-8000-000000000022")]
+    [InlineData(SagaFixtures.PaymentSucceeded, "0192f0c8-0000-7000-8000-000000000041")]
+    [InlineData(SagaFixtures.PaymentFailed, "0192f0c8-0000-7000-8000-000000000042")]
     public void ReadIds_TakesTheEventIdAndTheOrderId(string payload, string eventId)
     {
         var (readEventId, orderId) = SagaEventParser.ReadIds(payload);
