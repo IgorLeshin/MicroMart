@@ -3,8 +3,9 @@ using Order.Application;
 
 namespace Order.Api;
 
-// cancelOrder (FR-ORD-06) and completeOrder (FR-ORD-05), order.openapi.yaml.
-// Both are idempotent: AlreadyInState answers 200 with the current order.
+// cancelOrder (FR-ORD-06), completeOrder (FR-ORD-05) and getOrderSaga
+// (admin, ADR-0022), order.openapi.yaml. Cancel and complete are
+// idempotent: AlreadyInState answers 200 with the current order.
 public static class OrderTransitionEndpoints
 {
     public static IEndpointRouteBuilder MapOrderTransitionEndpoints(this IEndpointRouteBuilder app)
@@ -13,6 +14,7 @@ public static class OrderTransitionEndpoints
 
         group.MapPost("/{id:guid}/cancel", CancelOrder);
         group.MapPost("/{id:guid}/complete", CompleteOrder).RequireAuthorization(AdminAuthorization.PolicyName);
+        group.MapGet("/{id:guid}/saga", GetOrderSaga).RequireAuthorization(AdminAuthorization.PolicyName);
 
         return app;
     }
@@ -27,6 +29,13 @@ public static class OrderTransitionEndpoints
     private static async Task<IResult> CompleteOrder(Guid id, CompleteOrderHandler handler, CancellationToken cancellationToken) =>
         ToResult(await handler.HandleAsync(id, cancellationToken));
 
+    // 404 also for an order without a saga (final before orchestration,
+    // docs/07 "Переход").
+    private static async Task<IResult> GetOrderSaga(Guid id, GetOrderSagaHandler handler, CancellationToken cancellationToken) =>
+        await handler.HandleAsync(id, cancellationToken) is { } saga
+            ? Results.Ok(saga.ToDto())
+            : NotFound();
+
     private static IResult ToResult(TransitionResult result) => result.Status switch
     {
         TransitionStatus.Applied or TransitionStatus.AlreadyInState => Results.Ok(result.Order!.ToDto()),
@@ -35,9 +44,11 @@ public static class OrderTransitionEndpoints
             title: "Invalid status transition",
             detail: $"The order is {result.Order!.Status}.",
             extensions: new Dictionary<string, object?> { ["code"] = "order.status.invalid_transition" }),
-        _ => Results.Problem(
-            statusCode: StatusCodes.Status404NotFound,
-            title: "Order not found",
-            extensions: new Dictionary<string, object?> { ["code"] = "order.not_found" }),
+        _ => NotFound(),
     };
+
+    private static IResult NotFound() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Order not found",
+        extensions: new Dictionary<string, object?> { ["code"] = "order.not_found" });
 }

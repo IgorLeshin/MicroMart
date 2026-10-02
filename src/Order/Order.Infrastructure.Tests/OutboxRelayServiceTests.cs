@@ -19,17 +19,17 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
     public async Task RunOnceAsync_PublishesPendingMessagesAndMarksThemProcessed()
     {
         var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
-        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", order.Id.ToString(), "{}");
+        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, pendingEvent, Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
 
         var publisher = Substitute.For<IEventPublisher>();
         var service = CreateService(publisher);
 
         await service.RunOnceAsync(CancellationToken.None);
 
-        await publisher.Received(1).PublishAsync("orders.order.v1", order.Id.ToString(), "{}", Arg.Any<CancellationToken>());
+        await publisher.Received(1).PublishAsync("inventory.commands.v1", order.Id.ToString(), "{}", Arg.Any<CancellationToken>());
         (await GetProcessedAtAsync(pendingEvent.Id)).ShouldBe(Now);
     }
 
@@ -48,10 +48,10 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
     public async Task RunOnceAsync_WithAnAlreadyProcessedMessage_DoesNotPublishItAgain()
     {
         var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
-        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", order.Id.ToString(), "{}");
+        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, pendingEvent, Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
 
         var firstPublisher = Substitute.For<IEventPublisher>();
         await CreateService(firstPublisher).RunOnceAsync(CancellationToken.None);
@@ -69,19 +69,19 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
     public async Task RunOnceAsync_WithAnUnknownMessageType_SkipsItButStillPublishesOthers()
     {
         var knownOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
-        var knownEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", knownOrder.Id.ToString(), "{}");
+        var knownEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", knownOrder.Id.ToString(), "{}");
         var unknownOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
         var unknownEvent = new PendingEvent(Guid.CreateVersion7(), "order.something_else", unknownOrder.Id.ToString(), "{}");
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(unknownOrder, unknownEvent, Now, CancellationToken.None);
-        await repository.AddAsync(knownOrder, knownEvent, Now, CancellationToken.None);
+        await repository.AddAsync(unknownOrder, OrderSaga.Start(unknownOrder.Id, Now).Saga, [unknownEvent], Now, CancellationToken.None);
+        await repository.AddAsync(knownOrder, OrderSaga.Start(knownOrder.Id, Now).Saga, [knownEvent], Now, CancellationToken.None);
 
         var publisher = Substitute.For<IEventPublisher>();
         await CreateService(publisher).RunOnceAsync(CancellationToken.None);
 
-        await publisher.Received(1).PublishAsync("orders.order.v1", knownOrder.Id.ToString(), "{}", Arg.Any<CancellationToken>());
+        await publisher.Received(1).PublishAsync("inventory.commands.v1", knownOrder.Id.ToString(), "{}", Arg.Any<CancellationToken>());
         (await GetProcessedAtAsync(unknownEvent.Id)).ShouldBeNull();
     }
 
@@ -92,10 +92,10 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
     public async Task RunOnceAsync_WhenPublisherFails_LeavesMessageUnprocessedForRetry()
     {
         var order = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
-        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "order.created", order.Id.ToString(), "{}");
+        var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, pendingEvent, Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
 
         var brokenPublisher = Substitute.For<IEventPublisher>();
         brokenPublisher
@@ -110,7 +110,7 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
         await CreateService(recoveredPublisher).RunOnceAsync(CancellationToken.None);
 
         await recoveredPublisher.Received(1)
-            .PublishAsync("orders.order.v1", order.Id.ToString(), "{}", Arg.Any<CancellationToken>());
+            .PublishAsync("inventory.commands.v1", order.Id.ToString(), "{}", Arg.Any<CancellationToken>());
         (await GetProcessedAtAsync(pendingEvent.Id)).ShouldBe(Now);
     }
 
@@ -137,7 +137,7 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
             provider.GetRequiredService<IServiceScopeFactory>(),
             publisher,
             new FixedTimeProvider(Now),
-            new OutboxRelayOptions(TimeSpan.FromSeconds(2), OrderEventTopics.ByEventType),
+            new OutboxRelayOptions(TimeSpan.FromSeconds(2), OrderMessageTopics.ByType),
             NullLogger<OutboxRelayService<OrderDbContext>>.Instance);
     }
 

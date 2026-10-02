@@ -57,9 +57,10 @@ public static class ServiceCollectionExtensions
         // Outbox relay (NFR-ARC-03), BuildingBlocks.Messaging. TimeProvider
         // itself is registered by the caller (Order.Api's Program.cs).
         services.AddKafkaProducer(kafkaBootstrapServers);
-        services.AddOutboxRelay<OrderDbContext>(new OutboxRelayOptions(OutboxPollInterval, OrderEventTopics.ByEventType));
+        services.AddOutboxRelay<OrderDbContext>(new OutboxRelayOptions(OutboxPollInterval, OrderMessageTopics.ByType));
 
-        // Saga (docs/07): every transition goes through OrderTransitionRunner.
+        // Saga orchestrator (docs/07 "Оркестрация", ADR-0022): every step
+        // goes through OrderTransitionRunner.
         services.AddScoped<OrderTransitionRunner>();
         services.AddScoped<ReservationOutcomeHandler>();
         services.AddScoped<PaymentOutcomeHandler>();
@@ -71,15 +72,17 @@ public static class ServiceCollectionExtensions
             sagaSettings.SweepInterval,
             provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<SagaDeadlineService>>()));
 
-        // Inventory and Payment answer on their own topics; other types on
-        // them (none yet) are committed unread (docs/06 dispatch by eventType).
-        // Both topics are keyed by orderId, but there is no ordering between
-        // topics - each transition is checked against the current status.
+        // Inventory and Payment reply on their own topics; other types on
+        // them are committed unread (docs/06 dispatch by eventType). Both
+        // topics are keyed by orderId, but there is no ordering between
+        // topics - each reply is checked against the current saga state.
         services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [ReservationsTopic, PaymentsTopic]);
         services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.ReservedEventType);
         services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.RejectedEventType);
+        services.AddMessageHandler<ReservationOutcomeMessageHandler>(ReservationOutcomeMessageHandler.ReleasedEventType);
         services.AddMessageHandler<PaymentOutcomeMessageHandler>(PaymentOutcomeMessageHandler.SucceededEventType);
         services.AddMessageHandler<PaymentOutcomeMessageHandler>(PaymentOutcomeMessageHandler.FailedEventType);
+        services.AddMessageHandler<PaymentOutcomeMessageHandler>(PaymentOutcomeMessageHandler.RefundedEventType);
 
         return services;
     }

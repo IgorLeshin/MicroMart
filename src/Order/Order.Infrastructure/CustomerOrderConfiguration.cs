@@ -21,9 +21,6 @@ public sealed class CustomerOrderConfiguration : IEntityTypeConfiguration<Custom
         // as a free row version - no column to add, no value to maintain.
         builder.Property<uint>("Version").IsRowVersion();
 
-        // FR-ORD-07 sweep: WHERE status IN (Created, Confirmed) AND created_at < cutoff.
-        builder.HasIndex(o => new { o.Status, o.CreatedAt });
-
         // Money as an owned type, not EF's newer ComplexProperty (the form
         // Catalog.Infrastructure.ProductConfiguration uses for Price): a CLR
         // type cannot be mapped as both a complex type and an owned entity

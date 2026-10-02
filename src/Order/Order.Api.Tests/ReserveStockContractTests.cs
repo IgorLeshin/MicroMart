@@ -10,17 +10,17 @@ namespace Order.Api.Tests;
 
 // docs/06-api-and-event-conventions.md: "издатель валидирует исходящее" -
 // proves the actual outbox payload CreateOrderHandler builds is valid
-// against docs/api/events/schemas/order.created.v1.json, not just that
+// against docs/api/events/schemas/reserve-stock.v1.json, not just that
 // Inventory's parser happens to accept whatever Order currently sends.
-public sealed class OrderCreatedContractTests(OrderApiFactory factory) : IClassFixture<OrderApiFactory>
+public sealed class ReserveStockContractTests(OrderApiFactory factory) : IClassFixture<OrderApiFactory>
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly JsonSchema Schema = JsonSchema.FromText(
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Contracts", "order.created.v1.json")));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Contracts", "reserve-stock.v1.json")));
 
     [Fact]
-    public async Task CreateOrder_WritesAnOutboxPayload_ThatMatchesTheOrderCreatedSchema()
+    public async Task CreateOrder_QueuesAReserveStockCommand_ThatMatchesItsSchema()
     {
         var token = TestJwt.CreateAccessToken(Guid.CreateVersion7());
         using var client = factory.CreateClient();

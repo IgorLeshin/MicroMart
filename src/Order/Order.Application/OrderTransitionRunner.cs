@@ -2,28 +2,30 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// The one place every saga transition of an order goes through (docs/07):
-// dedupe by the triggering eventId, load the order for update, apply the
-// domain transition, and save the new status, the follow-up event (only
-// when the status actually changed) and the processed eventId in one
-// transaction. On a concurrency conflict it starts over from a fresh read,
-// so the loser re-checks the status instead of overwriting the winner.
+// The one place every saga transition goes through (docs/07 "Оркестрация"):
+// dedupe by the triggering eventId, load the order and its saga for update,
+// apply the step, and save both, the commands it asks for (only when it was
+// Applied) and the processed eventId in one transaction. On a concurrency
+// conflict it starts over from a fresh read, so the loser re-checks the
+// state instead of overwriting the winner.
 public sealed class OrderTransitionRunner(IOrderRepository repository, TimeProvider timeProvider)
 {
     public const int MaxAttempts = 3;
 
+    // sourceEventId is the reply that triggered the step, or null for HTTP
+    // and the deadline timer - it also becomes the causationId of the
+    // commands (docs/07 "Команды и ответы").
     public async Task<TransitionResult> RunAsync(
         Guid orderId,
         Guid? sourceEventId,
-        Func<CustomerOrder, TransitionOutcome> transition,
-        Func<CustomerOrder, DateTimeOffset, PendingEvent>? eventWhenApplied,
+        Func<CustomerOrder, OrderSaga?, DateTimeOffset, StepResult> step,
         CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await RunOnceAsync(orderId, sourceEventId, transition, eventWhenApplied, cancellationToken);
+                return await RunOnceAsync(orderId, sourceEventId, step, cancellationToken);
             }
             catch (OrderConcurrencyException) when (attempt < MaxAttempts)
             {
@@ -35,8 +37,7 @@ public sealed class OrderTransitionRunner(IOrderRepository repository, TimeProvi
     private async Task<TransitionResult> RunOnceAsync(
         Guid orderId,
         Guid? sourceEventId,
-        Func<CustomerOrder, TransitionOutcome> transition,
-        Func<CustomerOrder, DateTimeOffset, PendingEvent>? eventWhenApplied,
+        Func<CustomerOrder, OrderSaga?, DateTimeOffset, StepResult> step,
         CancellationToken cancellationToken)
     {
         if (sourceEventId is { } eventId && await repository.IsProcessedAsync(eventId, cancellationToken))
@@ -48,24 +49,28 @@ public sealed class OrderTransitionRunner(IOrderRepository repository, TimeProvi
         var order = await repository.GetForUpdateAsync(orderId, cancellationToken);
         if (order is null)
         {
-            // An event about an order this service does not have: nothing to
+            // A reply about an order this service does not have: nothing to
             // do, but it is recorded so a redelivery is not re-examined.
             if (sourceEventId is not null)
             {
-                await repository.SaveTransitionAsync(null, sourceEventId, now, cancellationToken);
+                await repository.SaveTransitionAsync([], sourceEventId, now, cancellationToken);
             }
 
             return TransitionResult.NotFound;
         }
 
-        var outcome = transition(order);
-        var pendingEvent = outcome == TransitionOutcome.Applied ? eventWhenApplied?.Invoke(order, now) : null;
-        if (outcome == TransitionOutcome.Applied || sourceEventId is not null)
+        var saga = await repository.GetSagaForUpdateAsync(orderId, cancellationToken);
+        var result = step(order, saga, now);
+        var applied = result.Outcome == TransitionOutcome.Applied;
+        if (applied || sourceEventId is not null)
         {
-            await repository.SaveTransitionAsync(pendingEvent, sourceEventId, now, cancellationToken);
+            var commands = applied
+                ? result.Commands.Select(c => OrderCommands.Build(c, order, sourceEventId, now)).ToList()
+                : [];
+            await repository.SaveTransitionAsync(commands, sourceEventId, now, cancellationToken);
         }
 
-        return new TransitionResult(ToStatus(outcome), order);
+        return new TransitionResult(ToStatus(result.Outcome), order, saga);
     }
 
     private static TransitionStatus ToStatus(TransitionOutcome outcome) => outcome switch

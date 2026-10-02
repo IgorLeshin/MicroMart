@@ -26,6 +26,7 @@ public sealed class ServiceCollectionExtensionsTests
     [Theory]
     [InlineData("reservation.created")]
     [InlineData("reservation.rejected")]
+    [InlineData("reservation.released")]
     public void RegistersTheReservationOutcomeHandler(string eventType)
     {
         using var provider = Build();
@@ -37,6 +38,7 @@ public sealed class ServiceCollectionExtensionsTests
     [Theory]
     [InlineData("payment.succeeded")]
     [InlineData("payment.failed")]
+    [InlineData("payment.refunded")]
     public void RegistersThePaymentOutcomeHandler(string eventType)
     {
         using var provider = Build();

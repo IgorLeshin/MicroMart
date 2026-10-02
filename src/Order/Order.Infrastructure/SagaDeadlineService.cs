@@ -16,6 +16,12 @@ public sealed partial class SagaDeadlineService(
     TimeSpan sweepInterval,
     ILogger<SagaDeadlineService> logger) : BackgroundService
 {
+    // Stuck sagas already reported by this process. Security review, step
+    // 10: without it a saga that never leaves Compensating logged a Warning
+    // every sweep, forever (~24k lines/hour at the batch cap), burying real
+    // signals. Only the sweep loop touches it - no concurrent access.
+    private readonly HashSet<Guid> _reportedStuck = [];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(sweepInterval, timeProvider);
@@ -37,6 +43,8 @@ public sealed partial class SagaDeadlineService(
                 LogExpired(result.Expired);
             }
 
+            ReportStuck(result.StuckCompensations);
+
             foreach (var orderId in result.Failed)
             {
                 LogOrderFailed(orderId);
@@ -50,8 +58,23 @@ public sealed partial class SagaDeadlineService(
         }
     }
 
+    // docs/07 timeouts: visible, not retried - the command is in its topic
+    // or in the DLQ. Each stuck saga is reported once per process; one that
+    // settled is forgotten, so a later stuck episode is reported again.
+    private void ReportStuck(IReadOnlyList<Domain.OrderSaga> stuck)
+    {
+        _reportedStuck.IntersectWith(stuck.Select(s => s.OrderId));
+        foreach (var saga in stuck.Where(s => _reportedStuck.Add(s.OrderId)))
+        {
+            LogStuckCompensation(saga.OrderId, saga.ReleasePending, saga.RefundPending, saga.UpdatedAt);
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Saga deadline cancelled {Count} overdue order(s) (FR-ORD-07).")]
     private partial void LogExpired(int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Saga of order {OrderId} still compensating (release pending: {ReleasePending}, refund pending: {RefundPending}) since {UpdatedAt}; check the command topics and their DLQ (docs/07).")]
+    private partial void LogStuckCompensation(Guid orderId, bool releasePending, bool refundPending, DateTimeOffset updatedAt);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Saga deadline could not cancel overdue order {OrderId}; skipped, retried on the next tick.")]
     private partial void LogOrderFailed(Guid orderId);

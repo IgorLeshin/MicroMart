@@ -115,10 +115,50 @@ namespace Order.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_orders");
 
-                    b.HasIndex("Status", "CreatedAt")
-                        .HasDatabaseName("ix_orders_status_created_at");
-
                     b.ToTable("orders", (string)null);
+                });
+
+            modelBuilder.Entity("Order.Domain.OrderSaga", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("RefundPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("refund_pending");
+
+                    b.Property<bool>("ReleasePending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("release_pending");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("OrderId")
+                        .HasName("pk_order_sagas");
+
+                    b.HasIndex("State", "CreatedAt")
+                        .HasDatabaseName("ix_order_sagas_state_created_at");
+
+                    b.ToTable("order_sagas", (string)null);
                 });
 
             modelBuilder.Entity("Order.Infrastructure.IdempotencyRecord", b =>
@@ -237,6 +277,16 @@ namespace Order.Infrastructure.Migrations
 
                     b.Navigation("TotalAmount")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Order.Domain.OrderSaga", b =>
+                {
+                    b.HasOne("Order.Domain.CustomerOrder", null)
+                        .WithOne()
+                        .HasForeignKey("Order.Domain.OrderSaga", "OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_sagas_orders_order_id");
                 });
 #pragma warning restore 612, 618
         }

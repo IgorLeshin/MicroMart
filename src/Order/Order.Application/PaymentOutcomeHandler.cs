@@ -2,22 +2,33 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// docs/07: what Payment did with the charge for an order.
-// payment.succeeded -> Paid (publishes nothing - order.paid has no consumer);
-// payment.failed -> Cancelled (PaymentFailed) + order.cancelled, so
-// Inventory releases the reservation. In any other status the event is
-// ignored: if the deadline or the customer cancelled first, Payment refunds
-// on that order.cancelled (docs/07 races).
+// docs/07 "Оркестрация": Payment's replies.
+// payment.succeeded -> saga and order Paid;
+// payment.failed -> Compensating, order Cancelled (PaymentFailed),
+// release-reservation (nothing was charged, nothing to refund);
+// payment.refunded -> the payment compensation is confirmed.
+// A reply that does not fit the saga state is ignored (docs/07 races).
 public sealed class PaymentOutcomeHandler(OrderTransitionRunner runner)
 {
     public Task<TransitionResult> HandleSucceededAsync(Guid eventId, Guid orderId, CancellationToken cancellationToken = default) =>
-        runner.RunAsync(orderId, eventId, order => order.MarkPaid(), eventWhenApplied: null, cancellationToken);
+        runner.RunAsync(
+            orderId,
+            eventId,
+            (order, saga, now) => SagaSteps.OnReply(order, saga, s => s.OnPaymentSucceeded(now), o => o.MarkPaid()),
+            cancellationToken);
 
     public Task<TransitionResult> HandleFailedAsync(Guid eventId, Guid orderId, CancellationToken cancellationToken = default) =>
         runner.RunAsync(
             orderId,
             eventId,
-            order => order.Cancel(CancellationReason.PaymentFailed),
-            (order, now) => OrderEvents.Cancelled(order, eventId, now),
+            (order, saga, now) => SagaSteps.OnReply(
+                order, saga, s => s.OnPaymentFailed(now), o => o.Cancel(CancellationReason.PaymentFailed)),
+            cancellationToken);
+
+    public Task<TransitionResult> HandleRefundedAsync(Guid eventId, Guid orderId, CancellationToken cancellationToken = default) =>
+        runner.RunAsync(
+            orderId,
+            eventId,
+            (order, saga, now) => SagaSteps.OnReply(order, saga, s => s.OnPaymentRefunded(now)),
             cancellationToken);
 }

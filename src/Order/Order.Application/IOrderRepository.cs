@@ -4,11 +4,12 @@ namespace Order.Application;
 
 public interface IOrderRepository
 {
-    // Persists the order and its outbox row in one transaction (NFR-ARC-03) -
-    // this port only promises atomicity between "the order exists" and "the
-    // event to publish it is durably queued"; it does not know or construct
-    // event envelopes itself, that is the caller's job (CreateOrderHandler).
-    Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken);
+    // Persists the order, its saga and the saga's first commands in one
+    // transaction (NFR-ARC-03) - this port only promises atomicity; it does
+    // not know or construct envelopes itself, that is the caller's job
+    // (CreateOrderHandler, OrderCommands).
+    Task AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken);
 
     // Null, not throw, when the id doesn't exist - used both for the idempotent
     // replay path (FR-ORD-04) and by getOrderById (GetOrderByIdHandler adds
@@ -24,15 +25,27 @@ public interface IOrderRepository
     // the returned order are saved by SaveTransitionAsync.
     Task<CustomerOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken);
 
+    // The saga of the order, tracked like the order - call after
+    // GetForUpdateAsync (which resets the unit of work). Null for orders
+    // that were already final before orchestration (docs/07 "Переход").
+    Task<OrderSaga?> GetSagaForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
+
+    // getOrderSaga (admin). Read-only.
+    Task<OrderSaga?> GetSagaAsync(Guid orderId, CancellationToken cancellationToken);
+
     Task<bool> IsProcessedAsync(Guid eventId, CancellationToken cancellationToken);
 
-    // One transaction: the order loaded by GetForUpdateAsync (checked against
-    // its concurrency token), pendingEvent into the outbox, processedEventId
-    // into processed_messages - each only when not null. Throws
-    // OrderConcurrencyException if the order changed since it was read.
-    Task SaveTransitionAsync(PendingEvent? pendingEvent, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken);
+    // One transaction: the order and saga loaded for update (each checked
+    // against its concurrency token), messages into the outbox,
+    // processedEventId into processed_messages when not null. Throws
+    // OrderConcurrencyException if either row changed since it was read.
+    Task SaveTransitionAsync(
+        IReadOnlyList<PendingEvent> messages, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken);
 
-    // FR-ORD-07: ids of Created/Confirmed orders created before the cutoff,
-    // oldest first.
+    // FR-ORD-07: ids of orders whose saga is still Reserving/Charging and
+    // started before the cutoff, oldest first.
     Task<IReadOnlyList<Guid>> ListOverdueAsync(DateTimeOffset createdBefore, int limit, CancellationToken cancellationToken);
+
+    // docs/07 timeouts: sagas still Compensating since before the cutoff.
+    Task<IReadOnlyList<OrderSaga>> ListStuckCompensationsAsync(DateTimeOffset updatedBefore, int limit, CancellationToken cancellationToken);
 }

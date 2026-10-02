@@ -14,20 +14,23 @@ public sealed class OrderTransitionEndpointsTests(OrderApiFactory factory) : ICl
     {
         var now = DateTimeOffset.UtcNow;
         var order = CustomerOrder.Create(userId, [new OrderItem(Guid.CreateVersion7(), "Mug", 1, Money.Create(9.99m, "EUR"))], now);
+        var (saga, _) = OrderSaga.Start(order.Id, now);
         if (status is OrderStatus.Paid or OrderStatus.Completed)
         {
             order.Confirm();
             order.MarkPaid();
+            saga.OnReserved(now);
+            saga.OnPaymentSucceeded(now);
         }
 
         if (status is OrderStatus.Completed)
         {
             order.Complete();
+            saga.Complete(now);
         }
 
         using var scope = factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IOrderRepository>()
-            .AddAsync(order, OrderEvents.Created(order, now), now, CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<IOrderRepository>().AddAsync(order, saga, [], now, CancellationToken.None);
         return order;
     }
 
@@ -148,6 +151,48 @@ public sealed class OrderTransitionEndpointsTests(OrderApiFactory factory) : ICl
         body!.Status.ShouldBe("Created");
         body.CancellationReason.ShouldBeNull();
     }
+
+    // getOrderSaga (ADR-0022): the cancellation of a Paid order shows up as
+    // a saga waiting for both compensations.
+    [Fact]
+    public async Task GetSaga_ByAnAdmin_ShowsWhatTheSagaWaitsFor()
+    {
+        var order = await SeedAsync(Guid.CreateVersion7(), OrderStatus.Paid);
+        using var admin = ClientFor(Guid.CreateVersion7(), "admin");
+        await admin.PostAsync($"/api/v1/orders/{order.Id}/cancel", null);
+
+        var saga = await admin.GetFromJsonAsync<SagaResponse>($"/api/v1/orders/{order.Id}/saga");
+
+        saga!.OrderId.ShouldBe(order.Id);
+        saga.State.ShouldBe("Compensating");
+        saga.ReleasePending.ShouldBeTrue();
+        saga.RefundPending.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetSaga_ByTheOwner_IsForbidden()
+    {
+        var userId = Guid.CreateVersion7();
+        var order = await SeedAsync(userId, OrderStatus.Created);
+        using var client = ClientFor(userId);
+
+        var response = await client.GetAsync($"/api/v1/orders/{order.Id}/saga");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task GetSaga_OfAnUnknownOrder_IsNotFound()
+    {
+        using var admin = ClientFor(Guid.CreateVersion7(), "admin");
+
+        var response = await admin.GetAsync($"/api/v1/orders/{Guid.CreateVersion7()}/saga");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await response.Content.ReadFromJsonAsync<ProblemResponse>())!.Code.ShouldBe("order.not_found");
+    }
+
+    private sealed record SagaResponse(Guid OrderId, string State, bool ReleasePending, bool RefundPending);
 
     private sealed record OrderResponse(Guid Id, string Status, string? CancellationReason);
 

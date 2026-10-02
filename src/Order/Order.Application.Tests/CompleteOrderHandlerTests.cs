@@ -11,7 +11,7 @@ public class CompleteOrderHandlerTests
         _handler = new CompleteOrderHandler(new OrderTransitionRunner(_repository, TestSupport.FixedClock()));
 
     [Fact]
-    public async Task APaidOrder_IsCompletedAndNothingIsPublished()
+    public async Task APaidOrder_IsCompletedAndNothingIsSent()
     {
         var order = _repository.Seed(OrderStatus.Paid, TestSupport.Now);
 
@@ -19,6 +19,7 @@ public class CompleteOrderHandlerTests
 
         result.Status.ShouldBe(TransitionStatus.Applied);
         order.Status.ShouldBe(OrderStatus.Completed);
+        _repository.Sagas[order.Id].State.ShouldBe(SagaState.Completed);
         _repository.Outbox.ShouldBeEmpty();
     }
 

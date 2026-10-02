@@ -4,15 +4,17 @@ using Order.Application;
 
 namespace Order.Infrastructure;
 
-// payment.succeeded / payment.failed from payments.payment.v1 (docs/07).
-// Same shape as ReservationOutcomeMessageHandler: registered under both
-// event types, the type on the message says which. Public: unit-tested directly.
-public sealed partial class PaymentOutcomeMessageHandler(
+// Payment's replies from payments.payment.v1 (docs/07 "Оркестрация"):
+// payment.succeeded / failed answer charge-payment, payment.refunded
+// answers refund-payment. Same shape as ReservationOutcomeMessageHandler.
+// Public: unit-tested directly.
+public sealed class PaymentOutcomeMessageHandler(
     PaymentOutcomeHandler handler,
     ILogger<PaymentOutcomeMessageHandler> logger) : IMessageHandler
 {
     public const string SucceededEventType = "payment.succeeded";
     public const string FailedEventType = "payment.failed";
+    public const string RefundedEventType = "payment.refunded";
 
     public async Task HandleAsync(ConsumedEvent message, CancellationToken cancellationToken)
     {
@@ -21,28 +23,10 @@ public sealed partial class PaymentOutcomeMessageHandler(
         {
             SucceededEventType => await handler.HandleSucceededAsync(eventId, orderId, cancellationToken),
             FailedEventType => await handler.HandleFailedAsync(eventId, orderId, cancellationToken),
-            _ => throw new InvalidOperationException($"Unexpected event type {message.EventType} for this handler."),
+            RefundedEventType => await handler.HandleRefundedAsync(eventId, orderId, cancellationToken),
+            _ => throw new InvalidOperationException("Unexpected event type for this handler (registration bug)."),
         };
 
-        switch (result.Status)
-        {
-            case TransitionStatus.NotAllowed:
-                LogIgnored(message.EventType, orderId, result.Order!.Status);
-                break;
-            case TransitionStatus.NotFound:
-                LogUnknownOrder(message.EventType, orderId);
-                break;
-            case TransitionStatus.Applied:
-            case TransitionStatus.AlreadyInState:
-            case TransitionStatus.Duplicate:
-            default:
-                break;
-        }
+        SagaReplyLog.Outcome(logger, message.EventType, orderId, result);
     }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "{EventType} for order {OrderId} ignored: order is {Status} (docs/07 races).")]
-    private partial void LogIgnored(string eventType, Guid orderId, Order.Domain.OrderStatus status);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{EventType} refers to unknown order {OrderId}; ignored.")]
-    private partial void LogUnknownOrder(string eventType, Guid orderId);
 }

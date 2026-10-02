@@ -2,24 +2,27 @@ using Order.Domain;
 
 namespace Order.Application.Tests;
 
-// In-memory IOrderRepository. Returns the stored instance itself, so a
+// In-memory IOrderRepository. Returns the stored instances themselves, so a
 // "retry after a concurrency conflict that then succeeds" cannot be modeled
-// here (the instance is already mutated) - that path is proven against real
-// PostgreSQL in Order.Infrastructure.Tests. ConflictsToThrow only lets a test
-// see the runner give up.
+// here (the instances are already mutated) - that path is proven against
+// real PostgreSQL in Order.Infrastructure.Tests. ConflictsToThrow only lets
+// a test see the runner give up.
 public sealed class FakeOrderRepository : IOrderRepository
 {
     public Dictionary<Guid, CustomerOrder> Orders { get; } = [];
+    public Dictionary<Guid, OrderSaga> Sagas { get; } = [];
     public HashSet<Guid> ProcessedEventIds { get; } = [];
     public List<PendingEvent> Outbox { get; } = [];
     public int SaveCalls { get; private set; }
     public int ConflictsToThrow { get; set; }
     public HashSet<Guid> FailingOrderIds { get; } = [];
 
-    public Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken)
     {
         Orders.Add(order.Id, order);
-        Outbox.Add(pendingEvent);
+        Sagas.Add(saga.OrderId, saga);
+        Outbox.AddRange(messages);
         return Task.CompletedTask;
     }
 
@@ -31,6 +34,12 @@ public sealed class FakeOrderRepository : IOrderRepository
             ? throw new InvalidOperationException("Simulated failure for this order.")
             : Task.FromResult(Orders.GetValueOrDefault(id));
 
+    public Task<OrderSaga?> GetSagaForUpdateAsync(Guid orderId, CancellationToken cancellationToken) =>
+        Task.FromResult(Sagas.GetValueOrDefault(orderId));
+
+    public Task<OrderSaga?> GetSagaAsync(Guid orderId, CancellationToken cancellationToken) =>
+        Task.FromResult(Sagas.GetValueOrDefault(orderId));
+
     public Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
@@ -38,7 +47,7 @@ public sealed class FakeOrderRepository : IOrderRepository
         Task.FromResult(ProcessedEventIds.Contains(eventId));
 
     public Task SaveTransitionAsync(
-        PendingEvent? pendingEvent, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyList<PendingEvent> messages, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         SaveCalls++;
         if (ConflictsToThrow > 0)
@@ -47,11 +56,7 @@ public sealed class FakeOrderRepository : IOrderRepository
             throw new OrderConcurrencyException("Simulated concurrent update.");
         }
 
-        if (pendingEvent is not null)
-        {
-            Outbox.Add(pendingEvent);
-        }
-
+        Outbox.AddRange(messages);
         if (processedEventId is { } eventId)
         {
             ProcessedEventIds.Add(eventId);
@@ -61,14 +66,53 @@ public sealed class FakeOrderRepository : IOrderRepository
     }
 
     public Task<IReadOnlyList<Guid>> ListOverdueAsync(DateTimeOffset createdBefore, int limit, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Guid>>(Orders.Values
-            .Where(o => o.Status is OrderStatus.Created or OrderStatus.Confirmed && o.CreatedAt < createdBefore)
+        Task.FromResult<IReadOnlyList<Guid>>(Sagas.Values
+            .Where(s => s.State is SagaState.Reserving or SagaState.Charging && s.CreatedAt < createdBefore)
+            .OrderBy(s => s.CreatedAt)
             .Take(limit)
-            .Select(o => o.Id)
+            .Select(s => s.OrderId)
             .ToList());
 
-    // Seeds an order already moved to status (through the real transitions).
+    public Task<IReadOnlyList<OrderSaga>> ListStuckCompensationsAsync(DateTimeOffset updatedBefore, int limit, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<OrderSaga>>(Sagas.Values
+            .Where(s => s.State == SagaState.Compensating && s.UpdatedAt < updatedBefore)
+            .Take(limit)
+            .ToList());
+
+    // Seeds an order and its saga moved together to status (through the
+    // real transitions), the way the orchestrator would have left them.
+    // A Cancelled order was cancelled while Reserving (release pending).
     public CustomerOrder Seed(OrderStatus status, DateTimeOffset createdAt, Guid? userId = null)
+    {
+        var order = SeedWithoutSaga(status, createdAt, userId);
+        var (saga, _) = OrderSaga.Start(order.Id, createdAt);
+        if (status is OrderStatus.Confirmed or OrderStatus.Paid or OrderStatus.Completed)
+        {
+            saga.OnReserved(createdAt);
+        }
+
+        if (status is OrderStatus.Paid or OrderStatus.Completed)
+        {
+            saga.OnPaymentSucceeded(createdAt);
+        }
+
+        if (status is OrderStatus.Completed)
+        {
+            saga.Complete(createdAt);
+        }
+
+        if (status is OrderStatus.Cancelled)
+        {
+            saga.Cancel(createdAt);
+        }
+
+        Sagas.Add(order.Id, saga);
+        return order;
+    }
+
+    // An order that reached a final status before orchestration existed
+    // (docs/07 "Переход") - or a deliberately broken pairing in a test.
+    public CustomerOrder SeedWithoutSaga(OrderStatus status, DateTimeOffset createdAt, Guid? userId = null)
     {
         var order = CustomerOrder.Create(
             userId ?? Guid.CreateVersion7(),
@@ -96,5 +140,13 @@ public sealed class FakeOrderRepository : IOrderRepository
 
         Orders.Add(order.Id, order);
         return order;
+    }
+
+    // What a cancellation that already happened left behind (another
+    // writer, earlier): both the order and its saga.
+    public void CancelBoth(CustomerOrder order, CancellationReason reason)
+    {
+        order.Cancel(reason);
+        Sagas[order.Id].Cancel(order.CreatedAt);
     }
 }

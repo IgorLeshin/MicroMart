@@ -5,8 +5,9 @@ using Order.Domain;
 
 namespace Order.Infrastructure.Tests;
 
-// The transition runner against real PostgreSQL: atomic save, xmin
-// conflicts and the retry that re-reads the winner (docs/07).
+// The transition runner against real PostgreSQL: the order, its saga, the
+// commands and processed_messages commit together; xmin conflicts on either
+// row and the retry that re-reads the winner (docs/07 "Оркестрация").
 public sealed class OrderTransitionTests : PostgresIntegrationTestBase
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
@@ -15,18 +16,22 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
     {
         var order = CustomerOrder.Create(
             Guid.CreateVersion7(), [new OrderItem(Guid.CreateVersion7(), "Widget", 1, Money.Create(10m, "EUR"))], createdAt ?? Now);
+        var (saga, commands) = OrderSaga.Start(order.Id, order.CreatedAt);
         await using var context = CreateContext();
+
         // Outbox time from the real clock, like the transitions below (they
         // use TimeProvider.System) - the outbox is read in OccurredAt order.
         var occurredAt = TimeProvider.System.GetUtcNow();
-        await new OrderRepository(context).AddAsync(order, OrderEvents.Created(order, occurredAt), occurredAt, CancellationToken.None);
+        var messages = commands.Select(c => OrderCommands.Build(c, order, null, occurredAt)).ToList();
+        await new OrderRepository(context).AddAsync(order, saga, messages, occurredAt, CancellationToken.None);
         return order;
     }
 
-    private async Task<CustomerOrder> ReloadAsync(Guid orderId)
+    private async Task<(CustomerOrder Order, OrderSaga Saga)> ReloadAsync(Guid orderId)
     {
         await using var context = CreateContext();
-        return await context.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+        return (await context.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId),
+                await context.Sagas.AsNoTracking().SingleAsync(s => s.OrderId == orderId));
     }
 
     private async Task<List<string>> OutboxTypesAsync(Guid orderId)
@@ -34,23 +39,30 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
         await using var context = CreateContext();
         var key = orderId.ToString();
         return await context.Set<OutboxMessage>().AsNoTracking()
-            .Where(m => m.Key == key).OrderBy(m => m.OccurredAt).Select(m => m.Type).ToListAsync();
+            .Where(m => m.Key == key).OrderBy(m => m.OccurredAt).ThenBy(m => m.Id).Select(m => m.Type).ToListAsync();
     }
 
+    private static ReservationOutcomeHandler Reservations(IOrderRepository repository) =>
+        new(new OrderTransitionRunner(repository, TimeProvider.System));
+
+    private static PaymentOutcomeHandler Payments(IOrderRepository repository) =>
+        new(new OrderTransitionRunner(repository, TimeProvider.System));
+
     [Fact]
-    public async Task Reserved_CommitsStatusEventAndProcessedTogether()
+    public async Task Reserved_CommitsOrderSagaCommandAndProcessedTogether()
     {
         var order = await SeedAsync();
         var eventId = Guid.CreateVersion7();
 
         await using (var context = CreateContext())
         {
-            var runner = new OrderTransitionRunner(new OrderRepository(context), TimeProvider.System);
-            (await new ReservationOutcomeHandler(runner).HandleReservedAsync(eventId, order.Id)).Status.ShouldBe(TransitionStatus.Applied);
+            (await Reservations(new OrderRepository(context)).HandleReservedAsync(eventId, order.Id)).Status.ShouldBe(TransitionStatus.Applied);
         }
 
-        (await ReloadAsync(order.Id)).Status.ShouldBe(OrderStatus.Confirmed);
-        (await OutboxTypesAsync(order.Id)).ShouldBe(["order.created", "order.confirmed"]);
+        var (reloaded, saga) = await ReloadAsync(order.Id);
+        reloaded.Status.ShouldBe(OrderStatus.Confirmed);
+        saga.State.ShouldBe(SagaState.Charging);
+        (await OutboxTypesAsync(order.Id)).ShouldBe(["reserve-stock", "charge-payment"]);
         await using var verify = CreateContext();
         (await new OrderRepository(verify).IsProcessedAsync(eventId, CancellationToken.None)).ShouldBeTrue();
     }
@@ -69,12 +81,12 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
         stale.Confirm();
 
         await Should.ThrowAsync<OrderConcurrencyException>(() =>
-            staleRepository.SaveTransitionAsync(null, null, Now, CancellationToken.None));
+            staleRepository.SaveTransitionAsync([], null, Now, CancellationToken.None));
     }
 
-    // docs/07 race "the deadline and reservation.created": the reservation
-    // loses, its retry re-reads Cancelled and the event is ignored - one
-    // final status and exactly one follow-up event.
+    // docs/07 race "a cancellation and reservation.created": the reply
+    // loses, its retry re-reads Compensating and the reply is ignored - one
+    // final state and the compensation sent exactly once.
     [Fact]
     public async Task ALostRace_IsRetriedAgainstTheWinnersState()
     {
@@ -83,20 +95,49 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new InterferingRepository(new OrderRepository(context), () => CancelElsewhereAsync(order.Id));
-        var result = await new ReservationOutcomeHandler(new OrderTransitionRunner(repository, TimeProvider.System))
-            .HandleReservedAsync(eventId, order.Id);
+        var result = await Reservations(repository).HandleReservedAsync(eventId, order.Id);
 
         result.Status.ShouldBe(TransitionStatus.NotAllowed);
         repository.Interfered.ShouldBeTrue();
-        (await ReloadAsync(order.Id)).CancellationReason.ShouldBe(CancellationReason.Timeout);
-        (await OutboxTypesAsync(order.Id)).ShouldBe(["order.created", "order.cancelled"]);
+        var (reloaded, saga) = await ReloadAsync(order.Id);
+        reloaded.CancellationReason.ShouldBe(CancellationReason.CustomerRequest);
+        saga.State.ShouldBe(SagaState.Compensating);
+        (await OutboxTypesAsync(order.Id)).ShouldBe(["reserve-stock", "release-reservation"]);
         await using var verify = CreateContext();
         (await new OrderRepository(verify).IsProcessedAsync(eventId, CancellationToken.None)).ShouldBeTrue();
     }
 
-    // Two consumers apply the same event at once and the order does not
-    // change (ignored event): only processed_messages collides. The loser
-    // must end as Duplicate, not fail the message.
+    // The two compensation confirmations change only the saga row. Without
+    // its own row version the second writer would decide on the stale flag
+    // it read ("refund still pending") and leave the saga Compensating
+    // forever, with both flags cleared.
+    [Fact]
+    public async Task TwoConfirmationsAtOnce_BothCount()
+    {
+        var order = await SeedAsync();
+        await using (var context = CreateContext())
+        {
+            await Reservations(new OrderRepository(context)).HandleReservedAsync(Guid.CreateVersion7(), order.Id);
+        }
+
+        await CancelElsewhereAsync(order.Id);
+
+        await using var released = CreateContext();
+        var repository = new InterferingRepository(new OrderRepository(released), async () =>
+        {
+            await using var other = CreateContext();
+            await Payments(new OrderRepository(other)).HandleRefundedAsync(Guid.CreateVersion7(), order.Id);
+        });
+        (await Reservations(repository).HandleReleasedAsync(Guid.CreateVersion7(), order.Id)).Status.ShouldBe(TransitionStatus.Applied);
+
+        repository.Interfered.ShouldBeTrue();
+        var (_, saga) = await ReloadAsync(order.Id);
+        saga.State.ShouldBe(SagaState.Compensated);
+    }
+
+    // Two consumers apply the same reply at once and nothing changes
+    // (ignored reply): only processed_messages collides. The loser must end
+    // as Duplicate, not fail the message.
     [Fact]
     public async Task TheSameEventCommittedConcurrently_EndsAsDuplicate()
     {
@@ -108,18 +149,16 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
         var repository = new InterferingRepository(new OrderRepository(context), async () =>
         {
             await using var other = CreateContext();
-            await new ReservationOutcomeHandler(new OrderTransitionRunner(new OrderRepository(other), TimeProvider.System))
-                .HandleReservedAsync(eventId, order.Id);
+            await Reservations(new OrderRepository(other)).HandleReservedAsync(eventId, order.Id);
         });
-        var result = await new ReservationOutcomeHandler(new OrderTransitionRunner(repository, TimeProvider.System))
-            .HandleReservedAsync(eventId, order.Id);
+        var result = await Reservations(repository).HandleReservedAsync(eventId, order.Id);
 
         repository.Interfered.ShouldBeTrue();
         result.Status.ShouldBe(TransitionStatus.Duplicate);
     }
 
     [Fact]
-    public async Task ListOverdueAsync_ReturnsOnlyInFlightOrdersPastTheCutoff_OldestFirst()
+    public async Task ListOverdueAsync_ReturnsOnlyInFlightSagasPastTheCutoff_OldestFirst()
     {
         var oldest = await SeedAsync(Now.AddMinutes(-30));
         var old = await SeedAsync(Now.AddMinutes(-10));
@@ -134,16 +173,30 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
         overdue.ShouldNotContain(fresh.Id);
     }
 
+    [Fact]
+    public async Task ListStuckCompensationsAsync_ReturnsOnlyCompensatingSagasNotUpdatedSinceTheCutoff()
+    {
+        var stuck = await SeedAsync();
+        await CancelElsewhereAsync(stuck.Id);
+        await SeedAsync();
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+
+        (await repository.ListStuckCompensationsAsync(DateTimeOffset.UtcNow.AddMinutes(1), 10, CancellationToken.None))
+            .ShouldHaveSingleItem().OrderId.ShouldBe(stuck.Id);
+        (await repository.ListStuckCompensationsAsync(DateTimeOffset.UtcNow.AddMinutes(-1), 10, CancellationToken.None))
+            .ShouldBeEmpty();
+    }
+
+    // A cancellation by an admin in another connection, through the real
+    // handler: order Cancelled (CustomerRequest), saga Compensating.
     private async Task CancelElsewhereAsync(Guid orderId)
     {
         await using var context = CreateContext();
-        var runner = new OrderTransitionRunner(new OrderRepository(context), TimeProvider.System);
-        await runner.RunAsync(
-            orderId,
-            sourceEventId: null,
-            o => o.Cancel(CancellationReason.Timeout),
-            (o, now) => OrderEvents.Cancelled(o, causationId: null, now),
-            CancellationToken.None);
+        var repository = new OrderRepository(context);
+        await new CancelOrderHandler(repository, new OrderTransitionRunner(repository, TimeProvider.System))
+            .HandleAsync(new OrderCaller(Guid.CreateVersion7(), IsAdmin: true), orderId);
     }
 
     // Runs a competing transition in another connection right before the
@@ -152,8 +205,9 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
     {
         public bool Interfered { get; private set; }
 
-        public Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken) =>
-            inner.AddAsync(order, pendingEvent, now, cancellationToken);
+        public Task AddAsync(
+            CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken) =>
+            inner.AddAsync(order, saga, messages, now, cancellationToken);
 
         public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) => inner.GetByIdAsync(id, cancellationToken);
 
@@ -162,9 +216,15 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
 
         public Task<CustomerOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken) => inner.GetForUpdateAsync(id, cancellationToken);
 
+        public Task<OrderSaga?> GetSagaForUpdateAsync(Guid orderId, CancellationToken cancellationToken) =>
+            inner.GetSagaForUpdateAsync(orderId, cancellationToken);
+
+        public Task<OrderSaga?> GetSagaAsync(Guid orderId, CancellationToken cancellationToken) => inner.GetSagaAsync(orderId, cancellationToken);
+
         public Task<bool> IsProcessedAsync(Guid eventId, CancellationToken cancellationToken) => inner.IsProcessedAsync(eventId, cancellationToken);
 
-        public async Task SaveTransitionAsync(PendingEvent? pendingEvent, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
+        public async Task SaveTransitionAsync(
+            IReadOnlyList<PendingEvent> messages, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
         {
             if (!Interfered)
             {
@@ -172,10 +232,14 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
                 await interfere();
             }
 
-            await inner.SaveTransitionAsync(pendingEvent, processedEventId, now, cancellationToken);
+            await inner.SaveTransitionAsync(messages, processedEventId, now, cancellationToken);
         }
 
         public Task<IReadOnlyList<Guid>> ListOverdueAsync(DateTimeOffset createdBefore, int limit, CancellationToken cancellationToken) =>
             inner.ListOverdueAsync(createdBefore, limit, cancellationToken);
+
+        public Task<IReadOnlyList<OrderSaga>> ListStuckCompensationsAsync(
+            DateTimeOffset updatedBefore, int limit, CancellationToken cancellationToken) =>
+            inner.ListStuckCompensationsAsync(updatedBefore, limit, cancellationToken);
     }
 }

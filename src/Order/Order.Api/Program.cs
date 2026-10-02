@@ -71,6 +71,7 @@ builder.Services.AddScoped<ListOrdersHandler>();
 builder.Services.AddScoped<GetOrderByIdHandler>();
 builder.Services.AddScoped<CancelOrderHandler>();
 builder.Services.AddScoped<CompleteOrderHandler>();
+builder.Services.AddScoped<GetOrderSagaHandler>();
 builder.Services.AddScoped<IValidator<ListOrdersQuery>, ListOrdersQueryValidator>();
 
 // ADR-0014: defense in depth - Order validates the token itself rather than

@@ -31,9 +31,9 @@
 
   <ItemGroup>
     <!-- docs/06-api-and-event-conventions.md: the publisher validates its
-         outbox payload against the contract (OrderCreatedContractTests). -->
-    <None Include="..\..\..\docs\api\events\schemas\order.created.v1.json"
-          Link="Contracts\order.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
+         outbox payload against the contract (ReserveStockContractTests). -->
+    <None Include="..\..\..\docs\api\events\schemas\reserve-stock.v1.json"
+          Link="Contracts\reserve-stock.v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

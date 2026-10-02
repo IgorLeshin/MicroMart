@@ -10,9 +10,8 @@ public class PaymentOutcomeHandlerTests
     public PaymentOutcomeHandlerTests() =>
         _handler = new PaymentOutcomeHandler(new OrderTransitionRunner(_repository, TestSupport.FixedClock()));
 
-    // Paid publishes nothing: order.paid has no consumer (docs/07, YAGNI).
     [Fact]
-    public async Task Succeeded_MarksTheOrderPaidWithoutPublishing()
+    public async Task Succeeded_MarksTheOrderPaidAndSendsNothing()
     {
         var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
         var eventId = Guid.CreateVersion7();
@@ -21,12 +20,14 @@ public class PaymentOutcomeHandlerTests
 
         result.Status.ShouldBe(TransitionStatus.Applied);
         order.Status.ShouldBe(OrderStatus.Paid);
+        _repository.Sagas[order.Id].State.ShouldBe(SagaState.Paid);
         _repository.ProcessedEventIds.ShouldContain(eventId);
         _repository.Outbox.ShouldBeEmpty();
     }
 
+    // Nothing was charged, so only the reservation is compensated.
     [Fact]
-    public async Task Failed_CancelsAsPaymentFailedAndQueuesOrderCancelled()
+    public async Task Failed_CancelsAsPaymentFailedAndSendsReleaseReservation()
     {
         var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
         var eventId = Guid.CreateVersion7();
@@ -34,41 +35,38 @@ public class PaymentOutcomeHandlerTests
         var result = await _handler.HandleFailedAsync(eventId, order.Id);
 
         result.Status.ShouldBe(TransitionStatus.Applied);
-        order.Status.ShouldBe(OrderStatus.Cancelled);
         order.CancellationReason.ShouldBe(CancellationReason.PaymentFailed);
+        var saga = _repository.Sagas[order.Id];
+        saga.State.ShouldBe(SagaState.Compensating);
+        saga.RefundPending.ShouldBeFalse();
         var queued = _repository.Outbox.ShouldHaveSingleItem();
-        queued.Key.ShouldBe(order.Id.ToString());
-        var envelope = TestSupport.Envelope(queued);
-        envelope.GetProperty("eventType").GetString().ShouldBe("order.cancelled");
-        envelope.GetProperty("causationId").GetGuid().ShouldBe(eventId);
-        envelope.GetProperty("data").GetProperty("reason").GetString().ShouldBe("PaymentFailed");
+        queued.Type.ShouldBe("release-reservation");
+        TestSupport.Envelope(queued).GetProperty("causationId").GetGuid().ShouldBe(eventId);
     }
 
-    // docs/07 races: the deadline cancelled a Confirmed order while Payment
-    // was charging. payment.succeeded is ignored here; Payment refunds on the
-    // order.cancelled it reads next in orders.order.v1.
+    // docs/07 races: the deadline cancelled the saga while Payment was
+    // charging; payment.succeeded is ignored here - refund-payment, already
+    // behind charge-payment in payments.commands.v1, undoes it.
     [Fact]
-    public async Task Succeeded_ForAnOrderCancelledByTheDeadline_IsIgnoredButMarkedProcessed()
+    public async Task Succeeded_AfterTheDeadline_IsIgnoredButMarkedProcessed()
     {
         var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
-        order.Cancel(CancellationReason.Timeout);
+        _repository.CancelBoth(order, CancellationReason.Timeout);
         var eventId = Guid.CreateVersion7();
 
         var result = await _handler.HandleSucceededAsync(eventId, order.Id);
 
         result.Status.ShouldBe(TransitionStatus.NotAllowed);
-        order.Status.ShouldBe(OrderStatus.Cancelled);
         order.CancellationReason.ShouldBe(CancellationReason.Timeout);
         _repository.ProcessedEventIds.ShouldContain(eventId);
         _repository.Outbox.ShouldBeEmpty();
     }
 
-    // A customer cancellation got there first: no second order.cancelled.
     [Fact]
-    public async Task Failed_ForAnAlreadyCancelledOrder_KeepsTheFirstReasonAndPublishesNothing()
+    public async Task Failed_AfterACustomerCancellation_KeepsTheFirstReasonAndSendsNothing()
     {
         var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
-        order.Cancel(CancellationReason.CustomerRequest);
+        _repository.CancelBoth(order, CancellationReason.CustomerRequest);
 
         await _handler.HandleFailedAsync(Guid.CreateVersion7(), order.Id);
 
@@ -76,19 +74,32 @@ public class PaymentOutcomeHandlerTests
         _repository.Outbox.ShouldBeEmpty();
     }
 
-    // payment.failed can never follow payment.succeeded for one order (one
-    // payment per order), but a forged or misrouted one must not undo Paid.
+    // One payment per order, so payment.failed never follows succeeded - but
+    // a forged or misrouted one must not undo Paid.
     [Fact]
-    public async Task Failed_ForAPaidOrder_KeepsItPaidAndPublishesNothing()
+    public async Task Failed_ForAPaidOrder_KeepsItPaid()
     {
-        var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
-        order.MarkPaid();
+        var order = _repository.Seed(OrderStatus.Paid, TestSupport.Now);
 
         var result = await _handler.HandleFailedAsync(Guid.CreateVersion7(), order.Id);
 
         result.Status.ShouldBe(TransitionStatus.NotAllowed);
         order.Status.ShouldBe(OrderStatus.Paid);
         _repository.Outbox.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Refunded_AndReleased_EndTheSagaCompensated()
+    {
+        var order = _repository.Seed(OrderStatus.Paid, TestSupport.Now);
+        _repository.CancelBoth(order, CancellationReason.CustomerRequest);
+
+        (await _handler.HandleRefundedAsync(Guid.CreateVersion7(), order.Id)).Status.ShouldBe(TransitionStatus.Applied);
+        _repository.Sagas[order.Id].State.ShouldBe(SagaState.Compensating);
+
+        var reservations = new ReservationOutcomeHandler(new OrderTransitionRunner(_repository, TestSupport.FixedClock()));
+        await reservations.HandleReleasedAsync(Guid.CreateVersion7(), order.Id);
+        _repository.Sagas[order.Id].State.ShouldBe(SagaState.Compensated);
     }
 
     [Fact]

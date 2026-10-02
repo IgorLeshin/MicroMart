@@ -70,4 +70,37 @@ internal static class SagaFixtures
           }
         }
         """;
+
+    public const string ReservationReleased = """
+        {
+          "eventId": "0192f0c8-0000-7000-8000-000000000023",
+          "eventType": "reservation.released",
+          "eventVersion": 1,
+          "occurredAt": "2026-10-02T10:17:00Z",
+          "producer": "inventory-service",
+          "correlationId": "0192f0c8-0000-7000-8000-000000000002",
+          "causationId": "0192f0c8-0000-7000-8000-000000000050",
+          "data": {
+            "orderId": "0192f0c8-0000-7000-8000-000000000002",
+            "outcome": "NothingToRelease"
+          }
+        }
+        """;
+
+    public const string PaymentRefunded = """
+        {
+          "eventId": "0192f0c8-0000-7000-8000-000000000043",
+          "eventType": "payment.refunded",
+          "eventVersion": 1,
+          "occurredAt": "2026-10-02T10:17:00Z",
+          "producer": "payment-service",
+          "correlationId": "0192f0c8-0000-7000-8000-000000000002",
+          "causationId": "0192f0c8-0000-7000-8000-000000000051",
+          "data": {
+            "orderId": "0192f0c8-0000-7000-8000-000000000002",
+            "outcome": "Refunded",
+            "paymentId": "0192f0c8-0000-7000-8000-000000000040"
+          }
+        }
+        """;
 }

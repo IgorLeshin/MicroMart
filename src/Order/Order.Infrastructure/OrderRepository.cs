@@ -8,14 +8,16 @@ namespace Order.Infrastructure;
 
 public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
 {
-    private static readonly OrderStatus[] InFlight = [OrderStatus.Created, OrderStatus.Confirmed];
+    private static readonly SagaState[] InFlight = [SagaState.Reserving, SagaState.Charging];
 
-    // One SaveChangesAsync call, one transaction (NFR-ARC-03): the order and
-    // its outbox row either both commit or neither does.
-    public async Task AddAsync(CustomerOrder order, PendingEvent pendingEvent, DateTimeOffset now, CancellationToken cancellationToken)
+    // One SaveChangesAsync call, one transaction (NFR-ARC-03): the order,
+    // its saga and the first commands either all commit or none does.
+    public async Task AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken)
     {
         context.Orders.Add(order);
-        AddToOutbox(pendingEvent, now);
+        context.Sagas.Add(saga);
+        AddToOutbox(messages, now);
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -35,27 +37,30 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
         return new OrderPage(items, page, pageSize, total);
     }
 
-    // Clear first: after a lost race the tracked instance holds the stale
-    // status and the stale xmin - the retry must read what the winner wrote.
+    // Clear first: after a lost race the tracked instances hold the stale
+    // state and the stale xmin - the retry must read what the winner wrote.
     public Task<CustomerOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken)
     {
         context.ChangeTracker.Clear();
         return context.Orders.SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
     }
 
+    public Task<OrderSaga?> GetSagaForUpdateAsync(Guid orderId, CancellationToken cancellationToken) =>
+        context.Sagas.SingleOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
+
+    public Task<OrderSaga?> GetSagaAsync(Guid orderId, CancellationToken cancellationToken) =>
+        context.Sagas.AsNoTracking().SingleOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
+
     public Task<bool> IsProcessedAsync(Guid eventId, CancellationToken cancellationToken) =>
         context.ProcessedMessages.AsNoTracking().AnyAsync(m => m.EventId == eventId, cancellationToken);
 
-    // xmin is the concurrency token (CustomerOrderConfiguration): EF adds
-    // "WHERE xmin = <value read>" to the UPDATE, and 0 rows affected means
-    // someone else changed the order in between.
+    // xmin is the concurrency token of both orders and order_sagas: EF adds
+    // "WHERE xmin = <value read>" to each UPDATE, and 0 rows affected means
+    // someone else changed that row in between.
     public async Task SaveTransitionAsync(
-        PendingEvent? pendingEvent, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyList<PendingEvent> messages, Guid? processedEventId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (pendingEvent is not null)
-        {
-            AddToOutbox(pendingEvent, now);
-        }
+        AddToOutbox(messages, now);
 
         if (processedEventId is { } eventId)
         {
@@ -68,7 +73,7 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new OrderConcurrencyException("The order changed while it was being transitioned.", ex);
+            throw new OrderConcurrencyException("The order or its saga changed while it was being transitioned.", ex);
         }
         catch (DbUpdateException ex) when (processedEventId is not null && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
@@ -80,20 +85,35 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
     }
 
     public async Task<IReadOnlyList<Guid>> ListOverdueAsync(DateTimeOffset createdBefore, int limit, CancellationToken cancellationToken) =>
-        await context.Orders.AsNoTracking()
-            .Where(o => InFlight.Contains(o.Status) && o.CreatedAt < createdBefore)
-            .OrderBy(o => o.CreatedAt)
+        await context.Sagas.AsNoTracking()
+            .Where(s => InFlight.Contains(s.State) && s.CreatedAt < createdBefore)
+            .OrderBy(s => s.CreatedAt)
             .Take(limit)
-            .Select(o => o.Id)
+            .Select(s => s.OrderId)
             .ToListAsync(cancellationToken);
 
-    private void AddToOutbox(PendingEvent pendingEvent, DateTimeOffset now) =>
-        context.OutboxMessages.Add(new OutboxMessage
+    public async Task<IReadOnlyList<OrderSaga>> ListStuckCompensationsAsync(
+        DateTimeOffset updatedBefore, int limit, CancellationToken cancellationToken) =>
+        await context.Sagas.AsNoTracking()
+            .Where(s => s.State == SagaState.Compensating && s.UpdatedAt < updatedBefore)
+            .OrderBy(s => s.UpdatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    // OccurredAt orders the relay (OutboxRelayService reads oldest first);
+    // messages of one step share it, and they go to different topics.
+    private void AddToOutbox(IReadOnlyList<PendingEvent> messages, DateTimeOffset now)
+    {
+        foreach (var message in messages)
         {
-            Id = pendingEvent.Id,
-            Type = pendingEvent.Type,
-            Key = pendingEvent.Key,
-            Payload = pendingEvent.Payload,
-            OccurredAt = now,
-        });
+            context.OutboxMessages.Add(new OutboxMessage
+            {
+                Id = message.Id,
+                Type = message.Type,
+                Key = message.Key,
+                Payload = message.Payload,
+                OccurredAt = now,
+            });
+        }
+    }
 }

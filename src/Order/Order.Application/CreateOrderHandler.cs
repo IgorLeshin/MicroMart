@@ -53,13 +53,18 @@ public sealed class CreateOrderHandler(
 
         var now = timeProvider.GetUtcNow();
         var order = CustomerOrder.Create(userId, items, now);
-        var pendingEvent = OrderEvents.Created(order, now);
 
-        await orderRepository.AddAsync(order, pendingEvent, now, cancellationToken);
+        // docs/07 "Оркестрация": the saga starts with the order, and its
+        // first command (reserve-stock) commits with both. No message caused
+        // it - an HTTP request did - so causationId is null.
+        var (saga, commands) = OrderSaga.Start(order.Id, now);
+        var messages = commands.Select(c => OrderCommands.Build(c, order, causationId: null, now)).ToList();
+
+        await orderRepository.AddAsync(order, saga, messages, now, cancellationToken);
         await idempotencyStore.RecordAsync(idempotencyKey, order.Id, now, cancellationToken);
 
         // ADR-0013: no retry/circuit breaker yet (phase 4) - if this throws,
-        // the order is already durably created and its event already queued;
+        // the order is already durably created and its first command already queued;
         // only the basket-clearing side effect is lost, a known, accepted gap.
         await basketClient.ClearBasketAsync(basketBearerToken, cancellationToken);
 

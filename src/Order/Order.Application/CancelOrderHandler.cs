@@ -3,9 +3,10 @@ using Order.Domain;
 namespace Order.Application;
 
 // FR-ORD-06 (cancelOrder): the owner or an admin cancels from Created,
-// Confirmed or Paid. order.cancelled makes Inventory release and Payment
-// refund. Repeating it on a cancelled order is not an error (200, nothing
-// published); a Completed order cannot be cancelled (409).
+// Confirmed or Paid; the saga sends release-reservation and, once stock was
+// reserved, refund-payment (docs/07). Repeating it on a cancelled order is
+// not an error (200, nothing sent); a Completed order cannot be cancelled
+// (409).
 public sealed class CancelOrderHandler(IOrderRepository repository, OrderTransitionRunner runner)
 {
     public async Task<TransitionResult> HandleAsync(OrderCaller caller, Guid orderId, CancellationToken cancellationToken = default)
@@ -21,8 +22,7 @@ public sealed class CancelOrderHandler(IOrderRepository repository, OrderTransit
         return await runner.RunAsync(
             orderId,
             sourceEventId: null,
-            order => order.Cancel(CancellationReason.CustomerRequest),
-            (order, now) => OrderEvents.Cancelled(order, causationId: null, now),
+            (order, saga, now) => SagaSteps.OnOrder(order, saga, o => o.Cancel(CancellationReason.CustomerRequest), s => s.Cancel(now)),
             cancellationToken);
     }
 }

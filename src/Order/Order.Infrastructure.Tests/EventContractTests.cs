@@ -5,7 +5,7 @@ using Order.Domain;
 
 namespace Order.Infrastructure.Tests;
 
-// docs/06: what Order publishes is validated against the published schemas,
+// docs/06: what Order sends is validated against the published schemas,
 // and so are the fixtures its consumer is tested on.
 public sealed class EventContractTests
 {
@@ -14,48 +14,39 @@ public sealed class EventContractTests
     private static CustomerOrder NewOrder() =>
         CustomerOrder.Create(Guid.CreateVersion7(), [new OrderItem(Guid.CreateVersion7(), "Widget", 3, Money.Create(4.5m, "EUR"))], Now);
 
-    [Fact]
-    public void OrderConfirmed_MatchesTheSchema()
-    {
-        var order = NewOrder();
-        order.Confirm();
-
-        ShouldMatch("order.confirmed.v1.json", OrderEvents.Confirmed(order, Guid.CreateVersion7(), Now).Payload);
-    }
+    // reserve-stock is sent by POST /orders (no causing message); the
+    // compensations by HTTP/deadline (none) or by payment.failed (one).
+    [Theory]
+    [InlineData(SagaCommand.ReserveStock, "reserve-stock.v1.json", false)]
+    [InlineData(SagaCommand.ChargePayment, "charge-payment.v1.json", true)]
+    [InlineData(SagaCommand.ReleaseReservation, "release-reservation.v1.json", false)]
+    [InlineData(SagaCommand.ReleaseReservation, "release-reservation.v1.json", true)]
+    [InlineData(SagaCommand.RefundPayment, "refund-payment.v1.json", false)]
+    public void EveryCommand_MatchesItsSchema(SagaCommand command, string schemaFile, bool causedByReply) =>
+        ShouldMatch(schemaFile, OrderCommands.Build(command, NewOrder(), causedByReply ? Guid.CreateVersion7() : null, Now).Payload);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void OrderCancelled_MatchesTheSchema_WithAndWithoutCausation(bool causedByEvent)
-    {
-        var order = NewOrder();
-        order.Cancel(causedByEvent ? CancellationReason.OutOfStock : CancellationReason.CustomerRequest);
+    [InlineData("reservation.created.v1.json", SagaFixtures.ReservationCreated)]
+    [InlineData("reservation.rejected.v1.json", SagaFixtures.ReservationRejected)]
+    [InlineData("reservation.released.v1.json", SagaFixtures.ReservationReleased)]
+    [InlineData("payment.succeeded.v1.json", SagaFixtures.PaymentSucceeded)]
+    [InlineData("payment.failed.v1.json", SagaFixtures.PaymentFailed)]
+    [InlineData("payment.refunded.v1.json", SagaFixtures.PaymentRefunded)]
+    public void EveryReplyFixture_MatchesItsSchema(string schemaFile, string fixture) =>
+        ShouldMatch(schemaFile, fixture);
 
-        ShouldMatch("order.cancelled.v1.json", OrderEvents.Cancelled(order, causedByEvent ? Guid.CreateVersion7() : null, Now).Payload);
-    }
-
-    [Fact]
-    public void ReservationCreatedFixture_MatchesTheSchema() =>
-        ShouldMatch("reservation.created.v1.json", SagaFixtures.ReservationCreated);
-
-    [Fact]
-    public void ReservationRejectedFixture_MatchesTheSchema() =>
-        ShouldMatch("reservation.rejected.v1.json", SagaFixtures.ReservationRejected);
-
-    [Fact]
-    public void PaymentSucceededFixture_MatchesTheSchema() =>
-        ShouldMatch("payment.succeeded.v1.json", SagaFixtures.PaymentSucceeded);
-
-    [Fact]
-    public void PaymentFailedFixture_MatchesTheSchema() =>
-        ShouldMatch("payment.failed.v1.json", SagaFixtures.PaymentFailed);
-
+    // docs/06 "Команды (Kafka)": one command topic per recipient.
     [Theory]
-    [InlineData(OrderEvents.CreatedType)]
-    [InlineData(OrderEvents.ConfirmedType)]
-    [InlineData(OrderEvents.CancelledType)]
-    public void EveryPublishedType_HasATopic(string eventType) =>
-        OrderEventTopics.ByEventType[eventType].ShouldBe("orders.order.v1");
+    [InlineData(OrderCommands.ReserveStockType, "inventory.commands.v1")]
+    [InlineData(OrderCommands.ReleaseReservationType, "inventory.commands.v1")]
+    [InlineData(OrderCommands.ChargePaymentType, "payments.commands.v1")]
+    [InlineData(OrderCommands.RefundPaymentType, "payments.commands.v1")]
+    public void EveryCommand_GoesToItsRecipientsTopic(string type, string topic) =>
+        OrderMessageTopics.ByType[type].ShouldBe(topic);
+
+    [Fact]
+    public void NothingIsSentToTheChoreographyTopic() =>
+        OrderMessageTopics.ByType.Values.ShouldNotContain("orders.order.v1");
 
     // JsonSchema.Net registers every schema by its $id globally and refuses
     // to register the same $id twice, so each file is loaded once.

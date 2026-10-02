@@ -29,12 +29,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- docs/06: published events and consumed fixtures are validated
+    <!-- docs/06: sent commands and consumed fixtures are validated
          against the schemas themselves (EventContractTests). -->
-    <None Include="..\..\..\docs\api\events\schemas\order.confirmed.v1.json"
-          Link="Contracts\order.confirmed.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
-          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reserve-stock.v1.json"
+          Link="Contracts\reserve-stock.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\charge-payment.v1.json"
+          Link="Contracts\charge-payment.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\release-reservation.v1.json"
+          Link="Contracts\release-reservation.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\refund-payment.v1.json"
+          Link="Contracts\refund-payment.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.released.v1.json"
+          Link="Contracts\reservation.released.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.refunded.v1.json"
+          Link="Contracts\payment.refunded.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\reservation.created.v1.json"
           Link="Contracts\reservation.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\reservation.rejected.v1.json"

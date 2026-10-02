@@ -2,12 +2,13 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// FR-ORD-07, docs/07 timeouts section: choreography has no coordinator to
-// notice that Inventory or Payment never answered, so Order - the owner of
-// the order - runs the deadline. Each overdue order goes through the same
-// runner as everything else: if a reservation or payment event wins the
-// race, the domain re-check makes the timeout a no-op. The deadline counts
-// from CreatedAt: it bounds the whole saga, not each status (docs/07).
+// FR-ORD-07, docs/07 "Оркестрация", timeouts: the orchestrator cancels
+// sagas still waiting in Reserving/Charging past the deadline, with
+// compensation. Each goes through the same runner as everything else: if a
+// reply wins the race, the re-check makes the timeout a no-op. The deadline
+// counts from the saga start - it bounds the whole saga, not each step.
+// It also reports sagas stuck in Compensating for as long: those are not
+// retried (nothing can undo an undo), only made visible.
 public sealed class ExpireOverdueOrdersHandler(
     IOrderRepository repository, OrderTransitionRunner runner, TimeProvider timeProvider, SagaOptions options)
 {
@@ -39,7 +40,8 @@ public sealed class ExpireOverdueOrdersHandler(
             }
         }
 
-        return new ExpireOverdueResult(expired, failed);
+        var stuck = await repository.ListStuckCompensationsAsync(cutoff, BatchSize, cancellationToken);
+        return new ExpireOverdueResult(expired, failed, stuck);
     }
 
     private async Task<bool> ExpireAsync(Guid orderId, CancellationToken cancellationToken)
@@ -47,8 +49,7 @@ public sealed class ExpireOverdueOrdersHandler(
         var result = await runner.RunAsync(
             orderId,
             sourceEventId: null,
-            order => order.Cancel(CancellationReason.Timeout),
-            (order, now) => OrderEvents.Cancelled(order, causationId: null, now),
+            (order, saga, now) => SagaSteps.OnOrder(order, saga, o => o.Cancel(CancellationReason.Timeout), s => s.Cancel(now)),
             cancellationToken);
         return result.Status == TransitionStatus.Applied;
     }
