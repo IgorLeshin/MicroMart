@@ -37,7 +37,7 @@
 | 4 | Бэкенд телеметрии локально | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **принято** |
 | 5 | Helm или Kustomize | [ADR-0020](adr/0020-k8s-manifest-tooling.md) | Kustomize — **принято** |
 | 5 | Входная точка кластера | [ADR-0021](adr/0021-cluster-entry-gateway-api.md) | Gateway API + Envoy Gateway (ingress-nginx — EOL с 03.2026) — **принято** |
-| 6 (до шага оркестрации) | Как строить оркестрацию саги: своя state machine или Wolverine; команды по HTTP или Kafka | ADR-0022 (будет создана) | не блокирует старт фазы 6 — хореография строится на принятых ADR-0010/0016 |
+| 6 (до шага оркестрации) | Как строить оркестрацию саги: своя state machine или Wolverine; команды по HTTP или Kafka | [ADR-0022](adr/0022-saga-orchestration-approach.md) — своя state machine в Order, команды через Kafka, замена хореографии — **принято** | не блокирует старт фазы 6 — хореография строится на принятых ADR-0010/0016 |
 | 7 | Бюджет Azure (число) | [05-cost-policy.md](05-cost-policy.md) | **блокер фазы 7** |
 
 Фаза не стартует, пока её решения в статусе Proposed.
