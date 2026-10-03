@@ -62,6 +62,27 @@ public class PaymentOutcomeHandlerTests
         _repository.Outbox.ShouldBeEmpty();
     }
 
+    // Security review, step 11: the refund already answered NothingToRefund
+    // when the overlapping charge succeeded - refund again, the order stays
+    // Cancelled (no disagreement exception, no Paid).
+    [Fact]
+    public async Task Succeeded_AfterTheRefundWasAnswered_SendsRefundAgain()
+    {
+        var order = _repository.Seed(OrderStatus.Confirmed, TestSupport.Now);
+        _repository.CancelBoth(order, CancellationReason.CustomerRequest);
+        await _handler.HandleRefundedAsync(Guid.CreateVersion7(), order.Id);
+        var eventId = Guid.CreateVersion7();
+
+        var result = await _handler.HandleSucceededAsync(eventId, order.Id);
+
+        result.Status.ShouldBe(TransitionStatus.Applied);
+        order.Status.ShouldBe(OrderStatus.Cancelled);
+        _repository.Sagas[order.Id].RefundPending.ShouldBeTrue();
+        var queued = _repository.Outbox.ShouldHaveSingleItem();
+        queued.Type.ShouldBe("refund-payment");
+        TestSupport.Envelope(queued).GetProperty("causationId").GetGuid().ShouldBe(eventId);
+    }
+
     [Fact]
     public async Task Failed_AfterACustomerCancellation_KeepsTheFirstReasonAndSendsNothing()
     {

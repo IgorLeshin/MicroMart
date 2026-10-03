@@ -4,17 +4,17 @@ using Payment.Application;
 
 namespace Payment.Infrastructure;
 
-// FR-PAY-02 compensation: order.cancelled -> refund a Succeeded payment
+// FR-PAY-02 compensation: refund-payment -> refund a Succeeded payment
 // (docs/07). Public: unit-tested directly.
-public sealed partial class OrderCancelledMessageHandler(
+public sealed partial class RefundPaymentMessageHandler(
     RefundPaymentHandler handler,
-    ILogger<OrderCancelledMessageHandler> logger) : IMessageHandler
+    ILogger<RefundPaymentMessageHandler> logger) : IMessageHandler
 {
-    public const string EventType = "order.cancelled";
+    public const string EventType = "refund-payment";
 
     public async Task HandleAsync(ConsumedEvent message, CancellationToken cancellationToken)
     {
-        var command = OrderCancelledEventParser.Parse(message.Payload);
+        var command = RefundPaymentCommandParser.Parse(message.Payload);
         var outcome = await handler.HandleAsync(command, cancellationToken);
 
         if (outcome == RefundPaymentOutcome.Refunded)
@@ -23,6 +23,6 @@ public sealed partial class OrderCancelledMessageHandler(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Payment for cancelled order {OrderId} refunded.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Payment for order {OrderId} refunded on refund-payment; payment.refunded queued.")]
     private partial void LogRefunded(Guid orderId);
 }

@@ -45,7 +45,7 @@
         "null"
       ],
       "format": "uuid",
-      "description": "Null - only customer cancellation (HTTP) and the saga deadline (timer) refund."
+      "description": "Null for customer cancellation (HTTP) and the saga deadline (timer); the eventId of a payment.succeeded that arrived after the refund already answered NothingToRefund (a charge that overlapped the refund - 07-order-saga.md, races)."
     },
     "data": {
       "type": "object",

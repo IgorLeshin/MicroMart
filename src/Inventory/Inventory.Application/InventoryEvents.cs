@@ -6,13 +6,14 @@ namespace Inventory.Application;
 
 // Envelopes for the events Inventory publishes (docs/06 envelope rules,
 // docs/api/events/schemas/reservation.*.v1.json). correlationId is the
-// orderId for every saga event; causationId is the order.created that asked
-// for the reservation (docs/07). Built here, next to the decision, the same
-// way Order.Application.CreateOrderHandler builds order.created.
+// orderId for every saga event; causationId is the command (reserve-stock,
+// release-reservation) this event answers (docs/07 "Оркестрация"). Built
+// here, next to the decision.
 public static class InventoryEvents
 {
     public const string ReservationCreatedType = "reservation.created";
     public const string ReservationRejectedType = "reservation.rejected";
+    public const string ReservationReleasedType = "reservation.released";
 
     private const string Producer = "inventory-service";
 
@@ -29,6 +30,21 @@ public static class InventoryEvents
         {
             orderId,
             shortages = shortages.Select(s => new { productId = s.ProductId, requested = s.Requested, available = s.Available }),
+        });
+
+    // The answer to every release-reservation, including "there was nothing
+    // to release" - the orchestrator waits for it to finish compensating.
+    public static PendingEvent ReservationReleased(
+        Guid orderId, ReleaseReservationOutcome outcome, Guid causationId, DateTimeOffset now) =>
+        Build(ReservationReleasedType, orderId, causationId, now, new
+        {
+            orderId,
+            outcome = outcome switch
+            {
+                ReleaseReservationOutcome.Released => "Released",
+                ReleaseReservationOutcome.NothingToRelease => "NothingToRelease",
+                _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "A duplicate is not answered again."),
+            },
         });
 
     private static PendingEvent Build(string eventType, Guid orderId, Guid causationId, DateTimeOffset now, object data)

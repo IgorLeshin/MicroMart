@@ -48,7 +48,20 @@ function reservationOf(orderId: string) {
   return getOptional<Reservation>(api, `/api/v1/reservations/${orderId}`);
 }
 
-// Payment and Inventory consume the same order.cancelled independently -
+// The orchestrator's own view (ADR-0022, admin only): where the saga stands
+// and whether every compensation was confirmed - one request instead of
+// asking each participant.
+type Saga = { state: string; releasePending: boolean; refundPending: boolean };
+
+function sagaReaches(orderId: string, state: string) {
+  return waitFor(
+    () => getOptional<Saga>(api, `/api/v1/orders/${orderId}/saga`),
+    (s) => s?.state === state,
+    `saga ${orderId} ${state}`,
+  );
+}
+
+// release-reservation and refund-payment go to different participants -
 // one finishing says nothing about the other, so each is awaited on its own.
 async function releasedWithStockBack(orderId: string, quantity: number) {
   await waitFor(() => reservationOf(orderId), (r) => r?.status === 'Released', 'reservation Released');
@@ -113,10 +126,12 @@ test('success: reserved, charged, Paid; admin completes it; a completed order ca
   expect(payment?.amount).toEqual(order.totalAmount);
   expect((await reservationOf(order.id))?.status).toBe('Reserved');
   expect(await getStock(api, productId)).toBe(STOCK - 3);
+  await sagaReaches(order.id, 'Paid');
 
   const completed = await api.post(`/api/v1/orders/${order.id}/complete`, { headers: csrf });
   expect(completed.status(), await completed.text()).toBe(200);
   expect(((await completed.json()) as Order).status).toBe('Completed');
+  await sagaReaches(order.id, 'Completed');
   const cancel = await api.post(`/api/v1/orders/${order.id}/cancel`, { headers: csrf });
   expect(cancel.status()).toBe(409);
 });
@@ -132,6 +147,8 @@ test('customer cancels after payment: refunded, reservation released, stock back
 
   await waitFor(() => paymentOf(order.id), (p) => p?.status === 'Refunded', 'payment Refunded');
   await releasedWithStockBack(order.id, STOCK);
+  // Both compensations confirmed back to the orchestrator.
+  await sagaReaches(order.id, 'Compensated');
 });
 
 test('payment declined: Cancelled (PaymentFailed), reservation released (FR-PAY-01, FR-INV-02)', async () => {
@@ -144,6 +161,9 @@ test('payment declined: Cancelled (PaymentFailed), reservation released (FR-PAY-
   expect(payment?.status).toBe('Failed');
   expect(payment?.failureReason).toBe('Declined');
   await releasedWithStockBack(order.id, STOCK);
+  // Nothing was charged, so only the release was awaited.
+  const saga = await sagaReaches(order.id, 'Compensated');
+  expect(saga?.refundPending).toBe(false);
 });
 
 test('not enough stock: Cancelled (OutOfStock), nothing reserved, nothing charged (FR-INV-03)', async () => {
@@ -156,6 +176,7 @@ test('not enough stock: Cancelled (OutOfStock), nothing reserved, nothing charge
   expect(await reservationOf(order.id)).toBeNull();
   expect(await paymentOf(order.id)).toBeNull();
   expect(await getStock(api, productId)).toBe(2);
+  await sagaReaches(order.id, 'Rejected');
 });
 
 // Every attempt hangs past Polly's 5 s timeout: 4 attempts + backoff take
@@ -171,4 +192,5 @@ test('payment provider times out: Cancelled (PaymentFailed), payment Failed (Pro
   expect(payment?.status).toBe('Failed');
   expect(payment?.failureReason).toBe('ProviderTimeout');
   await releasedWithStockBack(order.id, STOCK);
+  await sagaReaches(order.id, 'Compensated');
 });

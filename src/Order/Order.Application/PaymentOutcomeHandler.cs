@@ -10,11 +10,15 @@ namespace Order.Application;
 // A reply that does not fit the saga state is ignored (docs/07 races).
 public sealed class PaymentOutcomeHandler(OrderTransitionRunner runner)
 {
+    // Only a charge the saga was waiting for makes the order Paid; a late
+    // success after a cancellation leaves it Cancelled and refunds again
+    // (OrderSaga.OnPaymentSucceeded).
     public Task<TransitionResult> HandleSucceededAsync(Guid eventId, Guid orderId, CancellationToken cancellationToken = default) =>
         runner.RunAsync(
             orderId,
             eventId,
-            (order, saga, now) => SagaSteps.OnReply(order, saga, s => s.OnPaymentSucceeded(now), o => o.MarkPaid()),
+            (order, saga, now) => SagaSteps.OnReply(
+                order, saga, s => s.OnPaymentSucceeded(now), saga?.State == SagaState.Charging ? o => o.MarkPaid() : null),
             cancellationToken);
 
     public Task<TransitionResult> HandleFailedAsync(Guid eventId, Guid orderId, CancellationToken cancellationToken = default) =>

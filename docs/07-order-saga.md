@@ -197,6 +197,7 @@ sequenceDiagram
 | `Reserving` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation` |
 | `Charging` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation`, `refund-payment` |
 | `Paid` | отмена покупателем | `Compensating` | → `Cancelled (CustomerRequest)` | `release-reservation`, `refund-payment` |
+| `Compensating`, `Compensated` без ожидаемого возврата | `payment.succeeded` | `Compensating` | остаётся `Cancelled` | `refund-payment` (повторно) |
 | `Paid` | `POST /orders/{id}/complete` | `Completed` (конец) | → `Completed` | — |
 | `Compensating` | `reservation.released` / `payment.refunded` | `Compensated` (конец), когда оба флага сброшены | — | — |
 
@@ -217,6 +218,7 @@ sequenceDiagram
 |-------|----------------|------|
 | Отмена (покупатель или дедлайн) в `Reserving`, резерв ещё не сделан | `release-reservation` идёт в `inventory.commands.v1` **после** `reserve-stock` того же заказа (одна партиция). Inventory сначала резервирует (или отказывает), затем снимает. `reservation.created`/`rejected` в `Compensating` игнорируется | `reservation.released` (`Released` или `NothingToRelease`) → `Compensated` |
 | Отмена в `Charging`, списание ещё идёт (Polly до ~35 с) | `refund-payment` идёт в `payments.commands.v1` после `charge-payment`; Payment обрабатывает команды заказа по порядку | `payment.refunded` (`Refunded`, если списание прошло, иначе `NothingToRefund`) → `Compensated` |
+| Списание и возврат перекрылись: `refund-payment` ответил `NothingToRefund`, а `charge-payment` завершился успехом позже | В штатной работе невозможно — Payment обрабатывает команды заказа по порядку. Возможно, пока при rolling update работают два пода `payment-api` (ребаланс отдал возврат новому поду, пока старый ещё списывает). `payment.succeeded` приходит, когда возврат уже не ожидается | Оркестратор снова шлёт `refund-payment` → `Refunded` (security review шага 11) |
 | HTTP-отмена и ответ участника одновременно | Оба меняют строки `orders` и `order_sagas`; проигравший по `xmin` перечитывает и проверяет состояние заново (до 3 попыток) | Одно из двух, без потерянных команд |
 | Повтор команды или ответа | Получатель дедуплицирует по `eventId`, участники ещё и по `orderId`; оркестратор игнорирует ответ, которого не ждёт | Без повторного эффекта |
 
@@ -236,7 +238,16 @@ sequenceDiagram
 - `causationId` команды = `eventId` ответа, вызвавшего шаг, или `null` для HTTP и дедлайна; `OrderEvents` удалён, Order публикует только команды (`OrderMessageTopics`).
 - Миграция `AddOrderSagas`: таблица, индекс `(state, created_at)` для дедлайна (индекс `orders (status, created_at)` удалён — дедлайн больше по нему не ходит), backfill незавершённых заказов (проверен тестом: откат схемы на предыдущую миграцию → заказы во всех статусах → миграция → строки саги только у `Created`/`Confirmed`/`Paid`). Сгенерированная колонка `xmin` удалена вручную, как в шаге 5.
 - `GET /api/v1/orders/{id}/saga` — только `admin`; `404` и для неизвестного заказа, и для заказа без саги.
-- **Между шагами 10 и 11 сквозной поток не работает:** Order уже шлёт команды, а Inventory и Payment ещё слушают `orders.order.v1`. Живая проверка и E2E — после шага 11.
+- Между шагами 10 и 11 сквозной поток не работал (Order уже слал команды, участники ещё слушали `orders.order.v1`); закрыто шагом 11.
+
+### Реализация (шаг 11, PR-0088)
+
+- **Inventory** слушает `inventory.commands.v1`: `reserve-stock` и `release-reservation` (обработчики и парсеры переименованы из `OrderCreated…`/`OrderCancelled…`, логика резерва, блокировки и проверки не менялись). На каждую `release-reservation` отвечает `reservation.released` (`Released`/`NothingToRelease`) в той же транзакции, что и снятие резерва; повтор той же команды (тот же `eventId`) не отвечает второй раз — первый ответ уже в outbox.
+- **Payment** слушает `payments.commands.v1`: `charge-payment` и `refund-payment`; на каждую `refund-payment` отвечает `payment.refunded` (`Refunded` с `paymentId` / `NothingToRefund`) одним `SaveChanges` с записью платежа.
+- Повторный `charge-payment` для заказа, у которого платёж уже есть, ответа не получает (только лог): оркестратор отправляет `charge-payment` ровно один раз за сагу и повторно его не шлёт; если ответ потерялся бы иначе, сагу закроет дедлайн (security review шага 11, LOW).
+- **Найдено живым прогоном:** общий `EventEnvelope.ReadEventType` (BuildingBlocks) проверял `eventType` только по правилу событий (`<агрегат>.<действие>`) и отвергал `reserve-stock` — каждая команда уходила в повторы и DLQ. Unit-тесты обработчиков вызывают их напрямую, минуя `KafkaConsumerService`, поэтому не видели этого. Проверка теперь принимает и правило команд из docs/06 (слова через одиночный дефис), ограничения против инъекций в логи сохранены. Два заказа, созданные до исправления, отменил дедлайн, а их `release-reservation` ушли в DLQ — они остались в `Compensating`, и проход дедлайна сообщил о каждом ровно один раз: сценарий «зависшая компенсация» проверен вживую.
+- Новый потребитель, подписавшийся на ещё не существующий топик (команды появляются в Kafka при первой записи, `auto.create.topics.enable`), получает при старте `Unknown topic or partition` и подхватывает топик после обновления метаданных; вживую это не задержало обработку. В фазе 7, где автосоздание будет выключено, топики создаются при развёртывании (roadmap).
+- Контракты хореографии удалены: `orders.order.v1` и схемы `order.created`/`order.confirmed`/`order.cancelled` (история — тег `saga-choreography`). Разделы выше про события `order.*` описывают хореографию и оставлены как материал для сравнения.
 
 ### Что вне шага
 

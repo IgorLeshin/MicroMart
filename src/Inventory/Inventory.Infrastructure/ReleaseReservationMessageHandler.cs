@@ -4,17 +4,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Inventory.Infrastructure;
 
-// FR-INV-02 compensation: order.cancelled -> release the order's reservation
+// FR-INV-02 compensation: release-reservation -> release the order's reservation
 // if Inventory holds one (docs/07). Public: unit-tested directly.
-public sealed partial class OrderCancelledMessageHandler(
+public sealed partial class ReleaseReservationMessageHandler(
     ReleaseReservationHandler handler,
-    ILogger<OrderCancelledMessageHandler> logger) : IMessageHandler
+    ILogger<ReleaseReservationMessageHandler> logger) : IMessageHandler
 {
-    public const string EventType = "order.cancelled";
+    public const string EventType = "release-reservation";
 
     public async Task HandleAsync(ConsumedEvent message, CancellationToken cancellationToken)
     {
-        var command = OrderCancelledEventParser.Parse(message.Payload);
+        var command = ReleaseReservationCommandParser.Parse(message.Payload);
         var outcome = await handler.HandleAsync(command, cancellationToken);
 
         if (outcome == ReleaseReservationOutcome.Released)
@@ -23,6 +23,6 @@ public sealed partial class OrderCancelledMessageHandler(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Reservation for cancelled order {OrderId} released.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reservation for order {OrderId} released on release-reservation; reservation.released queued.")]
     private partial void LogReleased(Guid orderId);
 }

@@ -1,6 +1,6 @@
 namespace Order.Domain;
 
-// order.openapi.yaml CancellationReason, and order.cancelled data.reason.
+// order.openapi.yaml CancellationReason (the order's own record of why).
 public enum CancellationReason
 {
     // reservation.rejected (FR-INV-03).

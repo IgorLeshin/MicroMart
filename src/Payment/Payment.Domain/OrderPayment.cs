@@ -38,7 +38,7 @@ public sealed class OrderPayment
     {
     }
 
-    // A Succeeded payment holds the customer's money; order.cancelled must
+    // A Succeeded payment holds the customer's money; refund-payment must
     // give it back (FR-PAY-02). Failed was never charged, Refunded already
     // went back.
     public bool NeedsRefund => Status == PaymentStatus.Succeeded;
@@ -57,7 +57,7 @@ public sealed class OrderPayment
     }
 
     // Called after the provider has returned the money. The caller checks
-    // NeedsRefund first (a redelivered order.cancelled finds Refunded and does
+    // NeedsRefund first (a redelivered refund-payment finds Refunded and does
     // nothing), so any other status here is a bug.
     public void MarkRefunded(DateTimeOffset now)
     {

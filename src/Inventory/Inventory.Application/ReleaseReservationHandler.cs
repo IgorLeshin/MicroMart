@@ -1,8 +1,10 @@
 namespace Inventory.Application;
 
-// FR-INV-02 compensation: order.cancelled -> return a held reservation's
-// units. Nothing is published - reservation.released has no consumer (docs/07,
-// YAGNI); the result is visible through GET /reservations/{orderId}.
+// FR-INV-02 compensation: release-reservation -> return a held reservation's
+// units and answer reservation.released either way (docs/07 "Оркестрация":
+// the orchestrator ends the saga only when every compensation is confirmed,
+// so "nothing to release" is an answer too). A redelivered command answers
+// nothing - the first answer is already in the outbox.
 public sealed class ReleaseReservationHandler(IReservationRepository repository, TimeProvider timeProvider)
 {
     public async Task<ReleaseReservationOutcome> HandleAsync(ReleaseReservationCommand command, CancellationToken cancellationToken = default)
@@ -26,6 +28,7 @@ public sealed class ReleaseReservationHandler(IReservationRepository repository,
             }
         }
 
+        transaction.Enqueue(InventoryEvents.ReservationReleased(command.OrderId, outcome, command.EventId, now), now);
         transaction.MarkProcessed(command.EventId, now);
         await transaction.CommitAsync(cancellationToken);
         return outcome;

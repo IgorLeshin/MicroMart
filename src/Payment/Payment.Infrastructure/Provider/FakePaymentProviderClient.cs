@@ -8,7 +8,7 @@ namespace Payment.Infrastructure.Provider;
 // so a switch applies from the next attempt on.
 // Idempotency like a real provider's: the final answer (approved/declined)
 // is remembered per key and returned again for a repeated charge - a
-// redelivered order.confirmed after a consumer failure between the call and
+// redelivered charge-payment after a consumer failure between the call and
 // the commit does not charge twice (docs/07). Only within one process
 // lifetime: after a pod restart the fake decides afresh, which a real
 // provider (durable keys) would not. Transient failures and timeouts are not

@@ -2,7 +2,7 @@ using Inventory.Domain;
 
 namespace Inventory.Application;
 
-// FR-INV-02/03: order.created -> reserve all items or none, and tell Order
+// FR-INV-02/03: reserve-stock -> reserve all items or none, and tell Order
 // which it was. The all-or-nothing rule lives in Reservation.TryReserve; this
 // handler owns the transaction around it.
 public sealed class ReserveStockHandler(IReservationRepository repository, TimeProvider timeProvider)

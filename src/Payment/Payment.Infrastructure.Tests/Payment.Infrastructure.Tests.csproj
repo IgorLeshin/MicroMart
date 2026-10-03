@@ -32,10 +32,12 @@
     <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
          образцах схемы" - parser fixtures must themselves be contract-valid
          messages, and so must every event Payment publishes. -->
-    <None Include="..\..\..\docs\api\events\schemas\order.confirmed.v1.json"
-          Link="Contracts\order.confirmed.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
-          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\charge-payment.v1.json"
+          Link="Contracts\charge-payment.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\refund-payment.v1.json"
+          Link="Contracts\refund-payment.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\payment.refunded.v1.json"
+          Link="Contracts\payment.refunded.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\payment.succeeded.v1.json"
           Link="Contracts\payment.succeeded.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\payment.failed.v1.json"

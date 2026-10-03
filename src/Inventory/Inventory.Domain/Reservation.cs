@@ -1,7 +1,7 @@
 namespace Inventory.Domain;
 
 // Stock held for one order (FR-INV-02, docs/07-order-saga.md). Keyed by
-// orderId: one reservation per order, which also makes a second order.created
+// orderId: one reservation per order, which also makes a second reserve-stock
 // for the same order (a redelivery with a new eventId) unable to reserve twice.
 public sealed class Reservation
 {
@@ -70,7 +70,7 @@ public sealed class Reservation
         return new ReservationAttempt(new Reservation(orderId, demand, now), []);
     }
 
-    // FR-INV-02 compensation for order.cancelled. False when already
+    // FR-INV-02 compensation for release-reservation. False when already
     // released: the event is delivered at least once, and the units must not
     // go back twice. stocks must contain every reserved product - they all had
     // a stock record when reserved, and stock records are never deleted.

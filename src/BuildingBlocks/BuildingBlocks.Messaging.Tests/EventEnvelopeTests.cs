@@ -44,6 +44,11 @@ public sealed class EventEnvelopeEventTypeValidationTests
     [InlineData("order.created\n")]
     [InlineData("ordercreated")]
     [InlineData("")]
+    [InlineData("Reserve-Stock")]
+    [InlineData("reserve-stock\n")]
+    [InlineData("reserve-")]
+    [InlineData("-stock")]
+    [InlineData("reserve--stock")]
     public void ReadEventType_WithAnEventTypeOutsideTheNamingRule_Throws(string eventType)
     {
         var payload = $$$"""{"eventId":"0192f0c8-0000-7000-8000-000000000001","eventType":{{{System.Text.Json.JsonSerializer.Serialize(eventType)}}}}""";
@@ -63,6 +68,15 @@ public sealed class EventEnvelopeEventTypeValidationTests
     [InlineData("order.created")]
     [InlineData("reservation.rejected")]
     [InlineData("payment.succeeded")]
+    [InlineData("reservation.released")]
+    [InlineData("payment.refunded")]
+    // Saga commands (docs/06 "Команды (Kafka)", ADR-0022) share the envelope
+    // and the eventType field. Found live in step 11: the event-only rule
+    // sent every command to the DLQ; handler unit tests bypass this check.
+    [InlineData("reserve-stock")]
+    [InlineData("release-reservation")]
+    [InlineData("charge-payment")]
+    [InlineData("refund-payment")]
     public void ReadEventType_WithEveryEventTypeWePublish_IsAccepted(string eventType)
     {
         EventEnvelope.ReadEventType($$$"""{"eventType":"{{{eventType}}}"}""").ShouldBe(eventType);

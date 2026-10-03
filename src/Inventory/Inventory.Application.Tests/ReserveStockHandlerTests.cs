@@ -60,7 +60,7 @@ public class ReserveStockHandlerTests
         CausationIdOf(queued).ShouldBe(command.EventId);
     }
 
-    // NFR-ARC-04: a redelivered order.created changes nothing and publishes nothing.
+    // NFR-ARC-04: a redelivered reserve-stock changes nothing and publishes nothing.
     [Fact]
     public async Task HandleAsync_WithAnAlreadyProcessedEventId_DoesNothing()
     {

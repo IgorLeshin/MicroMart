@@ -50,9 +50,19 @@ public sealed class OrderSaga
     public SagaStep OnReservationRejected(DateTimeOffset now) =>
         Move(SagaState.Reserving, SagaState.Rejected, now);
 
-    // payment.succeeded.
-    public SagaStep OnPaymentSucceeded(DateTimeOffset now) =>
-        Move(SagaState.Charging, SagaState.Paid, now);
+    // payment.succeeded. Normally Charging -> Paid. After a cancellation it
+    // is ignored while refund-payment is still pending: that refund sits
+    // behind the charge in payments.commands.v1 and returns the money. With
+    // no refund pending any more (it already answered NothingToRefund) a
+    // success means the charge and the refund overlapped - possible only
+    // while two payment-api pods run during a rolling update - and money was
+    // taken for a cancelled order: refund again (security review, step 11).
+    public SagaStep OnPaymentSucceeded(DateTimeOffset now) => State switch
+    {
+        SagaState.Charging => Move(SagaState.Charging, SagaState.Paid, now),
+        SagaState.Compensating or SagaState.Compensated when !RefundPending => RefundAgain(now),
+        _ => SagaStep.Ignored,
+    };
 
     // payment.failed: nothing was charged, only the reservation is undone.
     public SagaStep OnPaymentFailed(DateTimeOffset now) =>
@@ -117,6 +127,14 @@ public sealed class OrderSaga
         return refund
             ? SagaStep.Moved(SagaCommand.ReleaseReservation, SagaCommand.RefundPayment)
             : SagaStep.Moved(SagaCommand.ReleaseReservation);
+    }
+
+    private SagaStep RefundAgain(DateTimeOffset now)
+    {
+        State = SagaState.Compensating;
+        RefundPending = true;
+        UpdatedAt = now;
+        return SagaStep.Moved(SagaCommand.RefundPayment);
     }
 
     private SagaStep Settle(DateTimeOffset now)

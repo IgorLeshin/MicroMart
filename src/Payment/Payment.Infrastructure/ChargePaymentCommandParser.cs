@@ -6,22 +6,22 @@ using Payment.Domain;
 
 namespace Payment.Infrastructure;
 
-// Parses order.confirmed (docs/api/events/schemas/order.confirmed.v1.json).
+// Parses charge-payment (docs/api/events/schemas/charge-payment.v1.json).
 // Only what a charge needs: eventId, orderId and totalAmount. A malformed
 // amount is a publisher bug, not a business case: JsonException -> retries
 // -> DLQ, no payment.* published; the saga deadline cancels the order
-// (docs/07, same as a broken order.created in Inventory).
-public static partial class OrderConfirmedEventParser
+// (docs/07, same as a broken reserve-stock in Inventory).
+public static partial class ChargePaymentCommandParser
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public static ChargePaymentCommand Parse(string json)
     {
         var envelope = JsonSerializer.Deserialize<Envelope>(json, JsonOptions)
-            ?? throw new JsonException("order.confirmed payload deserialized to null.");
-        var data = envelope.Data ?? throw new JsonException("order.confirmed has no data.");
+            ?? throw new JsonException("charge-payment payload deserialized to null.");
+        var data = envelope.Data ?? throw new JsonException("charge-payment has no data.");
         RequiredIds.Ensure(envelope.EventId, data.OrderId);
-        var total = data.TotalAmount ?? throw new JsonException("order.confirmed has no data.totalAmount.");
+        var total = data.TotalAmount ?? throw new JsonException("charge-payment has no data.totalAmount.");
 
         return new ChargePaymentCommand(envelope.EventId, data.OrderId, ToMoney(total));
     }

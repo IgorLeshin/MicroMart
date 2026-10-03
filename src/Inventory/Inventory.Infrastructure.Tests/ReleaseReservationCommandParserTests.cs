@@ -1,21 +1,20 @@
 namespace Inventory.Infrastructure.Tests;
 
-public class OrderCancelledEventParserTests
+public class ReleaseReservationCommandParserTests
 {
     // Internal: EventContractTests proves this fixture is itself a
-    // contract-valid order.cancelled message.
+    // contract-valid release-reservation message.
     internal const string Payload = """
         {
           "eventId": "0192f0c8-0000-7000-8000-000000000011",
-          "eventType": "order.cancelled",
+          "eventType": "release-reservation",
           "eventVersion": 1,
           "occurredAt": "2026-10-02T10:15:00Z",
           "producer": "order-service",
           "correlationId": "0192f0c8-0000-7000-8000-000000000002",
           "causationId": null,
           "data": {
-            "orderId": "0192f0c8-0000-7000-8000-000000000002",
-            "reason": "Timeout"
+            "orderId": "0192f0c8-0000-7000-8000-000000000002"
           }
         }
         """;
@@ -23,7 +22,7 @@ public class OrderCancelledEventParserTests
     [Fact]
     public void Parse_WithAValidPayload_ExtractsEventIdAndOrderId()
     {
-        var command = OrderCancelledEventParser.Parse(Payload);
+        var command = ReleaseReservationCommandParser.Parse(Payload);
 
         command.EventId.ShouldBe(Guid.Parse("0192f0c8-0000-7000-8000-000000000011"));
         command.OrderId.ShouldBe(Guid.Parse("0192f0c8-0000-7000-8000-000000000002"));
@@ -31,7 +30,7 @@ public class OrderCancelledEventParserTests
 
     [Fact]
     public void Parse_WithMalformedJson_ThrowsJsonException() =>
-        Should.Throw<System.Text.Json.JsonException>(() => OrderCancelledEventParser.Parse("not json"));
+        Should.Throw<System.Text.Json.JsonException>(() => ReleaseReservationCommandParser.Parse("not json"));
 
     // Security review M1: Guid.Empty (or a missing id, which binds to it) would
     // be stored in processed_messages once and then silently swallow every
@@ -46,6 +45,6 @@ public class OrderCancelledEventParserTests
             .Replace("0192f0c8-0000-7000-8000-000000000011", eventId, StringComparison.Ordinal)
             .Replace("\"orderId\": \"0192f0c8-0000-7000-8000-000000000002\"", "\"orderId\": \"" + orderId + "\"", StringComparison.Ordinal);
 
-        Should.Throw<System.Text.Json.JsonException>(() => OrderCancelledEventParser.Parse(payload));
+        Should.Throw<System.Text.Json.JsonException>(() => ReleaseReservationCommandParser.Parse(payload));
     }
 }

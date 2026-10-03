@@ -32,10 +32,12 @@
     <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
          образцах схемы" - parser fixtures must themselves be contract-valid
          messages, and so must every event Inventory publishes. -->
-    <None Include="..\..\..\docs\api\events\schemas\order.created.v1.json"
-          Link="Contracts\order.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\..\docs\api\events\schemas\order.cancelled.v1.json"
-          Link="Contracts\order.cancelled.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reserve-stock.v1.json"
+          Link="Contracts\reserve-stock.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\release-reservation.v1.json"
+          Link="Contracts\release-reservation.v1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\docs\api\events\schemas\reservation.released.v1.json"
+          Link="Contracts\reservation.released.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\reservation.created.v1.json"
           Link="Contracts\reservation.created.v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\api\events\schemas\reservation.rejected.v1.json"

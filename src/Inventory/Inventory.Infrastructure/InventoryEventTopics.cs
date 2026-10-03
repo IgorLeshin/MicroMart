@@ -13,5 +13,6 @@ public static class InventoryEventTopics
     {
         [InventoryEvents.ReservationCreatedType] = Reservations,
         [InventoryEvents.ReservationRejectedType] = Reservations,
+        [InventoryEvents.ReservationReleasedType] = Reservations,
     };
 }

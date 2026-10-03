@@ -21,27 +21,27 @@ public sealed class MessageHandlerTests
     }
 
     [Fact]
-    public async Task OrderCreated_IsCheckedForDuplicatesUnderItsEventId()
+    public async Task ReserveStock_IsCheckedForDuplicatesUnderItsEventId()
     {
-        var handler = new OrderCreatedMessageHandler(
-            new ReserveStockHandler(_repository, TimeProvider.System), NullLogger<OrderCreatedMessageHandler>.Instance);
+        var handler = new ReserveStockMessageHandler(
+            new ReserveStockHandler(_repository, TimeProvider.System), NullLogger<ReserveStockMessageHandler>.Instance);
 
-        await handler.HandleAsync(Message(OrderCreatedMessageHandler.EventType, OrderCreatedEventParserTests.Payload), CancellationToken.None);
+        await handler.HandleAsync(Message(ReserveStockMessageHandler.EventType, ReserveStockCommandParserTests.Payload), CancellationToken.None);
 
         await _transaction.Received(1).IsProcessedAsync(Guid.Parse("0192f0c8-0000-7000-8000-000000000001"), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task OrderCancelled_IsCheckedForDuplicatesUnderItsEventId()
+    public async Task ReleaseReservation_IsCheckedForDuplicatesUnderItsEventId()
     {
-        var handler = new OrderCancelledMessageHandler(
-            new ReleaseReservationHandler(_repository, TimeProvider.System), NullLogger<OrderCancelledMessageHandler>.Instance);
+        var handler = new ReleaseReservationMessageHandler(
+            new ReleaseReservationHandler(_repository, TimeProvider.System), NullLogger<ReleaseReservationMessageHandler>.Instance);
 
-        await handler.HandleAsync(Message(OrderCancelledMessageHandler.EventType, OrderCancelledEventParserTests.Payload), CancellationToken.None);
+        await handler.HandleAsync(Message(ReleaseReservationMessageHandler.EventType, ReleaseReservationCommandParserTests.Payload), CancellationToken.None);
 
         await _transaction.Received(1).IsProcessedAsync(Guid.Parse("0192f0c8-0000-7000-8000-000000000011"), Arg.Any<CancellationToken>());
     }
 
     private static ConsumedEvent Message(string eventType, string payload) =>
-        new(Guid.CreateVersion7(), eventType, "orders.order.v1", "0192f0c8-0000-7000-8000-000000000002", payload);
+        new(Guid.CreateVersion7(), eventType, "inventory.commands.v1", "0192f0c8-0000-7000-8000-000000000002", payload);
 }

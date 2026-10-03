@@ -6,13 +6,13 @@ namespace Payment.Application;
 
 // Envelopes for the events Payment publishes (docs/06 envelope rules,
 // docs/api/events/schemas/payment.*.v1.json). correlationId is the orderId;
-// causationId is the order.confirmed that asked for the charge (docs/07).
-// Nothing is published for a refund: payment.refunded has no consumer
-// (docs/07, YAGNI).
+// causationId is the command (charge-payment, refund-payment) the event
+// answers (docs/07 "Оркестрация").
 public static class PaymentEvents
 {
     public const string SucceededType = "payment.succeeded";
     public const string FailedType = "payment.failed";
+    public const string RefundedType = "payment.refunded";
 
     private const string Producer = "payment-service";
 
@@ -36,6 +36,14 @@ public static class PaymentEvents
         }),
         _ => throw new InvalidOperationException($"No event for a {payment.Status} payment."),
     };
+
+    // The answer to every refund-payment, including "nothing to refund" -
+    // the orchestrator waits for it to finish compensating. paymentId only
+    // when money actually went back (payment.refunded schema).
+    public static PendingEvent Refunded(Guid orderId, OrderPayment? refunded, Guid causationId, DateTimeOffset now) =>
+        refunded is null
+            ? Build(RefundedType, orderId, causationId, now, new { orderId, outcome = "NothingToRefund" })
+            : Build(RefundedType, orderId, causationId, now, new { orderId, outcome = "Refunded", paymentId = refunded.Id });
 
     private static PendingEvent Build(string eventType, Guid orderId, Guid causationId, DateTimeOffset now, object data)
     {

@@ -350,9 +350,10 @@ services:
         condition: service_healthy
 
   # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
-  # Kafka__BootstrapServers feeds the orders.order.v1 consumer (order.created
-  # -> reserve, order.cancelled -> release) and the outbox relay that
-  # publishes reservation.* (phase 6, docs/07-order-saga.md).
+  # Kafka__BootstrapServers feeds the inventory.commands.v1 consumer
+  # (reserve-stock, release-reservation from the saga orchestrator in Order)
+  # and the outbox relay that publishes reservation.* replies (phase 6,
+  # ADR-0022, docs/07-order-saga.md).
   inventory-api:
     build:
       context: ../..
@@ -407,8 +408,9 @@ services:
         condition: service_healthy
 
   # Not published to the host (no `ports:`) - only the gateway is (NFR-ARC-02).
-  # Consumes orders.order.v1 (order.confirmed -> charge, order.cancelled ->
-  # refund) and publishes payment.* through its outbox (phase 6, docs/07).
+  # Consumes payments.commands.v1 (charge-payment, refund-payment from the
+  # saga orchestrator) and publishes payment.* replies through its outbox
+  # (phase 6, ADR-0022, docs/07).
   payment-api:
     build:
       context: ../..

@@ -4,19 +4,19 @@ using Payment.Application;
 
 namespace Payment.Infrastructure;
 
-// FR-PAY-01: order.confirmed -> charge (docs/07). Only knows what the event
+// FR-PAY-01: charge-payment -> charge (docs/07). Only knows what the event
 // means for Payment; the Kafka loop, retries and DLQ are
 // BuildingBlocks.Messaging.KafkaConsumerService's job.
 // Public: unit-tested directly (no InternalsVisibleTo in this codebase).
-public sealed partial class OrderConfirmedMessageHandler(
+public sealed partial class ChargePaymentMessageHandler(
     ChargePaymentHandler handler,
-    ILogger<OrderConfirmedMessageHandler> logger) : IMessageHandler
+    ILogger<ChargePaymentMessageHandler> logger) : IMessageHandler
 {
-    public const string EventType = "order.confirmed";
+    public const string EventType = "charge-payment";
 
     public async Task HandleAsync(ConsumedEvent message, CancellationToken cancellationToken)
     {
-        var command = OrderConfirmedEventParser.Parse(message.Payload);
+        var command = ChargePaymentCommandParser.Parse(message.Payload);
         var outcome = await handler.HandleAsync(command, cancellationToken);
 
         switch (outcome)
@@ -39,9 +39,9 @@ public sealed partial class OrderConfirmedMessageHandler(
     [LoggerMessage(Level = LogLevel.Information, Message = "Charge for order {OrderId} failed; payment.failed queued.")]
     private partial void LogFailed(Guid orderId);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Order {OrderId} already has a payment; order.confirmed {EventId} ignored.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Order {OrderId} already has a payment; charge-payment {EventId} ignored.")]
     private partial void LogAlreadyCharged(Guid orderId, Guid eventId);
 
-    [LoggerMessage(Level = LogLevel.Debug, Message = "order.confirmed {EventId} already processed; skipping (at-least-once redelivery).")]
+    [LoggerMessage(Level = LogLevel.Debug, Message = "charge-payment {EventId} already processed; skipping (at-least-once redelivery).")]
     private partial void LogDuplicateSkipped(Guid eventId);
 }

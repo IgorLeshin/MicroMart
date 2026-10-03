@@ -1,17 +1,17 @@
 namespace Inventory.Infrastructure.Tests;
 
-public class OrderCreatedEventParserTests
+public class ReserveStockCommandParserTests
 {
-    // Shaped like docs/api/events/schemas/order.created.v1.json - only the
+    // Shaped like docs/api/events/schemas/reserve-stock.v1.json - only the
     // fields Inventory actually reads matter for this test, the rest of the
     // envelope (producer, correlationId, causationId, occurredAt) is present
     // for realism but ignored by the parser.
     // Internal, not private: EventContractTests reuses this exact
-    // fixture to prove it is itself a contract-valid order.created message.
+    // fixture to prove it is itself a contract-valid reserve-stock message.
     internal const string Payload = """
         {
           "eventId": "0192f0c8-0000-7000-8000-000000000001",
-          "eventType": "order.created",
+          "eventType": "reserve-stock",
           "eventVersion": 1,
           "occurredAt": "2026-09-27T10:15:00Z",
           "producer": "order-service",
@@ -19,7 +19,6 @@ public class OrderCreatedEventParserTests
           "causationId": null,
           "data": {
             "orderId": "0192f0c8-0000-7000-8000-000000000002",
-            "userId": "0192f0c8-0000-7000-8000-000000000003",
             "items": [
               { "productId": "0192f0c8-0000-7000-8000-000000000004", "quantity": 2 },
               { "productId": "0192f0c8-0000-7000-8000-000000000005", "quantity": 1 }
@@ -31,7 +30,7 @@ public class OrderCreatedEventParserTests
     [Fact]
     public void Parse_WithAValidPayload_ExtractsEventIdOrderIdAndItems()
     {
-        var command = OrderCreatedEventParser.Parse(Payload);
+        var command = ReserveStockCommandParser.Parse(Payload);
 
         command.EventId.ShouldBe(Guid.Parse("0192f0c8-0000-7000-8000-000000000001"));
         command.OrderId.ShouldBe(Guid.Parse("0192f0c8-0000-7000-8000-000000000002"));
@@ -44,7 +43,7 @@ public class OrderCreatedEventParserTests
 
     [Fact]
     public void Parse_WithMalformedJson_ThrowsJsonException() =>
-        Should.Throw<System.Text.Json.JsonException>(() => OrderCreatedEventParser.Parse("not json"));
+        Should.Throw<System.Text.Json.JsonException>(() => ReserveStockCommandParser.Parse("not json"));
 
     // Security review M1: Guid.Empty (or a missing id, which binds to it) would
     // be stored in processed_messages once and then silently swallow every
@@ -59,6 +58,6 @@ public class OrderCreatedEventParserTests
             .Replace("0192f0c8-0000-7000-8000-000000000001", eventId, StringComparison.Ordinal)
             .Replace("\"orderId\": \"0192f0c8-0000-7000-8000-000000000002\"", "\"orderId\": \"" + orderId + "\"", StringComparison.Ordinal);
 
-        Should.Throw<System.Text.Json.JsonException>(() => OrderCreatedEventParser.Parse(payload));
+        Should.Throw<System.Text.Json.JsonException>(() => ReserveStockCommandParser.Parse(payload));
     }
 }

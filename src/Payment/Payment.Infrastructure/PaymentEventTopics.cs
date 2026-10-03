@@ -13,5 +13,6 @@ public static class PaymentEventTopics
     {
         [PaymentEvents.SucceededType] = Payments,
         [PaymentEvents.FailedType] = Payments,
+        [PaymentEvents.RefundedType] = Payments,
     };
 }

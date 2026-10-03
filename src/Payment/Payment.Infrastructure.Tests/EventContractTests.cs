@@ -12,12 +12,12 @@ public sealed class EventContractTests
     private static readonly Money Amount = Money.Create(12.50m, "EUR");
 
     [Fact]
-    public void OrderConfirmedParserFixture_MatchesTheSchema() =>
-        ContractSchema.ShouldMatch("order.confirmed.v1.json", OrderConfirmedEventParserTests.Payload);
+    public void ChargePaymentParserFixture_MatchesTheSchema() =>
+        ContractSchema.ShouldMatch("charge-payment.v1.json", ChargePaymentCommandParserTests.Payload);
 
     [Fact]
-    public void OrderCancelledParserFixture_MatchesTheSchema() =>
-        ContractSchema.ShouldMatch("order.cancelled.v1.json", OrderCancelledEventParserTests.Payload);
+    public void RefundPaymentParserFixture_MatchesTheSchema() =>
+        ContractSchema.ShouldMatch("refund-payment.v1.json", RefundPaymentCommandParserTests.Payload);
 
     [Fact]
     public void PaymentSucceeded_MatchesTheSchema()
@@ -47,11 +47,22 @@ public sealed class EventContractTests
         ContractSchema.ShouldMatch("payment.failed.v1.json", PaymentEvents.For(payment, Guid.CreateVersion7(), Now).Payload);
     }
 
+    [Fact]
+    public void PaymentRefunded_MatchesTheSchema_BothOutcomes()
+    {
+        var refunded = OrderPayment.Succeeded(Guid.CreateVersion7(), Amount, Now);
+        refunded.MarkRefunded(Now);
+
+        ContractSchema.ShouldMatch("payment.refunded.v1.json", PaymentEvents.Refunded(refunded.OrderId, refunded, Guid.CreateVersion7(), Now).Payload);
+        ContractSchema.ShouldMatch("payment.refunded.v1.json", PaymentEvents.Refunded(Guid.CreateVersion7(), null, Guid.CreateVersion7(), Now).Payload);
+    }
+
     // The relay leaves a type with no topic unpublished forever (only a log
     // line) - this catches a new event type added without its topic.
     [Theory]
     [InlineData(PaymentEvents.SucceededType)]
     [InlineData(PaymentEvents.FailedType)]
+    [InlineData(PaymentEvents.RefundedType)]
     public void EveryPublishedType_HasATopic(string eventType) =>
         PaymentEventTopics.ByEventType[eventType].ShouldBe("payments.payment.v1");
 }

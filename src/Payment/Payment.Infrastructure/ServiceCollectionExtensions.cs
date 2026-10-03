@@ -14,7 +14,9 @@ public static class ServiceCollectionExtensions
     // replica (outbox relay without locking, docs/04 HPA).
     private const string ConsumerGroupId = "payment-service";
 
-    private const string OrdersTopic = "orders.order.v1";
+    // docs/06 "Команды (Kafka)": the saga orchestrator's commands to
+    // Payment; Payment is their only consumer (ADR-0022).
+    private const string CommandsTopic = "payments.commands.v1";
 
     // Same fixed operational constant as Order's and Inventory's relay.
     private static readonly TimeSpan OutboxPollInterval = TimeSpan.FromSeconds(2);
@@ -46,11 +48,11 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IPaymentProviderClient>(),
             provider.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline(PaymentProviderResilience.PipelineName)));
 
-        // docs/06 dispatch by eventType: order.created (Inventory's) is
-        // committed unread here.
-        services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [OrdersTopic]);
-        services.AddMessageHandler<OrderConfirmedMessageHandler>(OrderConfirmedMessageHandler.EventType);
-        services.AddMessageHandler<OrderCancelledMessageHandler>(OrderCancelledMessageHandler.EventType);
+        // A new topic: the group starts with no history to replay (docs/07
+        // "Переход"); orders.order.v1 is no longer read.
+        services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [CommandsTopic]);
+        services.AddMessageHandler<ChargePaymentMessageHandler>(ChargePaymentMessageHandler.EventType);
+        services.AddMessageHandler<RefundPaymentMessageHandler>(RefundPaymentMessageHandler.EventType);
 
         // payment.* through the transactional outbox (NFR-ARC-03).
         // TimeProvider is registered by the caller (Payment.Api's Program.cs).

@@ -8,7 +8,7 @@ using Payment.Infrastructure.Provider;
 namespace Payment.Infrastructure.Tests;
 
 // The wiring a unit test of the handler alone cannot see: without these
-// registrations KafkaConsumerService would commit order.confirmed/cancelled
+// registrations KafkaConsumerService would commit charge-payment/cancelled
 // as "no handler" and nothing would ever be charged. Resolving builds the
 // DbContext but never opens a connection, so no database is needed.
 public sealed class ServiceCollectionExtensionsTests
@@ -25,8 +25,8 @@ public sealed class ServiceCollectionExtensionsTests
     }
 
     [Theory]
-    [InlineData("order.confirmed", typeof(OrderConfirmedMessageHandler))]
-    [InlineData("order.cancelled", typeof(OrderCancelledMessageHandler))]
+    [InlineData("charge-payment", typeof(ChargePaymentMessageHandler))]
+    [InlineData("refund-payment", typeof(RefundPaymentMessageHandler))]
     public void AddPaymentInfrastructure_RegistersAHandlerPerConsumedEventType(string eventType, Type handlerType)
     {
         using var provider = BuildProvider();

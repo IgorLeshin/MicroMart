@@ -39,14 +39,18 @@ public class ReleaseReservationHandlerTests
         _repository.Reservations[orderId].Status.ShouldBe(ReservationStatus.Released);
         _repository.ProcessedEventIds.ShouldContain(command.EventId);
         _repository.Commits.ShouldBe(1);
-        // docs/07: reservation.released has no consumer - not published (YAGNI).
-        _repository.Outbox.ShouldBeEmpty();
+        var answer = _repository.Outbox.ShouldHaveSingleItem();
+        answer.Type.ShouldBe("reservation.released");
+        answer.Key.ShouldBe(orderId.ToString());
+        answer.Payload.ShouldContain("\"outcome\":\"Released\"");
+        answer.Payload.ShouldContain($"\"causationId\":\"{command.EventId}\"");
     }
 
-    // order.cancelled is published on every cancellation (docs/07), including
-    // OutOfStock, where Inventory never held anything.
+    // The orchestrator sends release-reservation while the reservation's fate
+    // may still be unknown (docs/07 races) - with nothing held, the answer is
+    // still reservation.released, NothingToRelease.
     [Fact]
-    public async Task HandleAsync_WithNoReservation_IsANoOpButMarksTheEventProcessed()
+    public async Task HandleAsync_WithNoReservation_AnswersNothingToRelease()
     {
         var command = new ReleaseReservationCommand(Guid.CreateVersion7(), Guid.CreateVersion7());
 
@@ -54,6 +58,7 @@ public class ReleaseReservationHandlerTests
 
         outcome.ShouldBe(ReleaseReservationOutcome.NothingToRelease);
         _repository.ProcessedEventIds.ShouldContain(command.EventId);
+        _repository.Outbox.ShouldHaveSingleItem().Payload.ShouldContain("\"outcome\":\"NothingToRelease\"");
     }
 
     [Fact]
@@ -80,5 +85,6 @@ public class ReleaseReservationHandlerTests
         outcome.ShouldBe(ReleaseReservationOutcome.Duplicate);
         stock.Quantity.ShouldBe(3);
         _repository.Commits.ShouldBe(0);
+        _repository.Outbox.ShouldBeEmpty();
     }
 }

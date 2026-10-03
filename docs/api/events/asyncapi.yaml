@@ -13,9 +13,9 @@ info:
     the saga is orchestrated: order-service sends commands to one topic per
     recipient (inventory.commands.v1, payments.commands.v1) and every
     command gets a reply event in the recipient's own topic. Command rules:
-    06-api-and-event-conventions.md, section on Kafka commands.
-    orders.order.v1 is the choreography (tag saga-choreography) and is
-    removed when the participants switch to commands.
+    06-api-and-event-conventions.md, section on Kafka commands. The
+    choreography's orders.order.v1 (order.created / order.confirmed /
+    order.cancelled) was removed with it - see git tag saga-choreography.
 
 servers:
   kafka:
@@ -24,27 +24,6 @@ servers:
     description: Single-broker KRaft Kafka from docker-compose - not exposed outside the compose network.
 
 channels:
-  ordersOrderV1:
-    address: orders.order.v1
-    description: >
-      DEPRECATED (ADR-0022) - choreography only; publishing and consuming
-      stop when Inventory and Payment switch to commands, then the channel
-      is removed.
-      Order lifecycle facts. Partition key is orderId (data.orderId), so all
-      events for one order stay in order - the saga relies on this: a
-      consumer always sees order.created / order.confirmed before the
-      order.cancelled of the same order (07-order-saga.md, races). Dead
-      letters after 5 failed attempts go to orders.order.v1.dlq (not
-      modeled here - it carries the same message, monitored since phase 4,
-      not consumed by any service).
-    messages:
-      orderCreated:
-        $ref: "#/components/messages/orderCreated"
-      orderConfirmed:
-        $ref: "#/components/messages/orderConfirmed"
-      orderCancelled:
-        $ref: "#/components/messages/orderCancelled"
-
   inventoryCommandsV1:
     address: inventory.commands.v1
     description: >
@@ -100,54 +79,6 @@ channels:
         $ref: "#/components/messages/paymentRefunded"
 
 operations:
-  publishOrderCreated:
-    action: send
-    channel:
-      $ref: "#/channels/ordersOrderV1"
-    summary: order-service publishes this right after createOrder commits (FR-ORD-01).
-    messages:
-      - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
-
-  publishOrderConfirmed:
-    action: send
-    channel:
-      $ref: "#/channels/ordersOrderV1"
-    summary: order-service, in the same transaction as Created -> Confirmed on reservation.created (FR-ORD-02).
-    messages:
-      - $ref: "#/channels/ordersOrderV1/messages/orderConfirmed"
-
-  publishOrderCancelled:
-    action: send
-    channel:
-      $ref: "#/channels/ordersOrderV1"
-    summary: order-service, in the same transaction as any transition to Cancelled (FR-ORD-02/06/07).
-    messages:
-      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
-
-  consumeOrdersInInventory:
-    action: receive
-    channel:
-      $ref: "#/channels/ordersOrderV1"
-    summary: >
-      inventory-service: order.created -> reserve all or nothing (FR-INV-02/03);
-      order.cancelled -> release the reservation if one is held (FR-INV-02);
-      order.confirmed is skipped.
-    messages:
-      - $ref: "#/channels/ordersOrderV1/messages/orderCreated"
-      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
-
-  consumeOrdersInPayment:
-    action: receive
-    channel:
-      $ref: "#/channels/ordersOrderV1"
-    summary: >
-      payment-service: order.confirmed -> charge totalAmount once per order
-      (FR-PAY-01); order.cancelled -> refund if charged (FR-PAY-02);
-      order.created is skipped.
-    messages:
-      - $ref: "#/channels/ordersOrderV1/messages/orderConfirmed"
-      - $ref: "#/channels/ordersOrderV1/messages/orderCancelled"
-
   sendInventoryCommands:
     action: send
     channel:
@@ -254,33 +185,6 @@ components:
             type: string
 
   messages:
-    orderCreated:
-      name: order.created
-      title: Order created
-      summary: An order was placed (FR-ORD-01) - a fact, cannot be un-published.
-      contentType: application/json
-      payload:
-        $ref: "./schemas/order.created.v1.json"
-      traits:
-        - $ref: "#/components/messageTraits/traced"
-    orderConfirmed:
-      name: order.confirmed
-      title: Order confirmed
-      summary: Stock is reserved; the order waits for payment.
-      contentType: application/json
-      payload:
-        $ref: "./schemas/order.confirmed.v1.json"
-      traits:
-        - $ref: "#/components/messageTraits/traced"
-    orderCancelled:
-      name: order.cancelled
-      title: Order cancelled
-      summary: The order will not be fulfilled; owners of reserved stock / charged money compensate.
-      contentType: application/json
-      payload:
-        $ref: "./schemas/order.cancelled.v1.json"
-      traits:
-        - $ref: "#/components/messageTraits/traced"
     reservationCreated:
       name: reservation.created
       title: Reservation created

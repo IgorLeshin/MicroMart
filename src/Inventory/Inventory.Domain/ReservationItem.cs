@@ -1,6 +1,6 @@
 namespace Inventory.Domain;
 
-// One product line of a reservation (and of the order.created request it
+// One product line of a reservation (and of the reserve-stock request it
 // came from). A record, so two items with the same values are equal.
 public sealed record ReservationItem
 {

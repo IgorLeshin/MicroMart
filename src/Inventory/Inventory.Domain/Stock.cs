@@ -68,7 +68,7 @@ public sealed class Stock
         UpdatedAt = now;
     }
 
-    // FR-INV-02: order.cancelled puts a released reservation's units back.
+    // FR-INV-02: release-reservation puts a released reservation's units back.
     public void Release(int amount, DateTimeOffset now)
     {
         EnsurePositive(amount);

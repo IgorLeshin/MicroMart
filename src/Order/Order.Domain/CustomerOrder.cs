@@ -74,8 +74,8 @@ public sealed class CustomerOrder
     public TransitionOutcome Complete() => MoveTo(OrderStatus.Completed, from: OrderStatus.Paid);
 
     // FR-ORD-02/06/07: each reason may cancel only from the statuses where it
-    // can happen. An already cancelled order keeps its first reason - no
-    // second order.cancelled, no second compensation.
+    // can happen. An already cancelled order keeps its first reason - the
+    // saga does not send a second round of compensation commands.
     public TransitionOutcome Cancel(CancellationReason reason)
     {
         if (Status == OrderStatus.Cancelled)

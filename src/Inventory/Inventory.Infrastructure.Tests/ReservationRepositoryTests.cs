@@ -131,7 +131,7 @@ public sealed class ReservationRepositoryTests : PostgresIntegrationTestBase
         (await QuantityOfAsync(productId)).ShouldBe(0);
     }
 
-    // Security review M2: two order.cancelled for one order (different
+    // Security review M2: two release-reservation for one order (different
     // eventIds - e.g. overlapping consumers during a rebalance) must return
     // the units once. Both read Status = Reserved unless the reservation row
     // itself is locked before the check.

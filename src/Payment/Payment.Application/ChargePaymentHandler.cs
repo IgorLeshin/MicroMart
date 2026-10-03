@@ -2,7 +2,7 @@ using Payment.Domain;
 
 namespace Payment.Application;
 
-// FR-PAY-01: order.confirmed -> charge once per order, then tell Order how it
+// FR-PAY-01: charge-payment -> charge once per order, then tell Order how it
 // went (docs/07). The provider call sits between the reads and the single
 // save, outside any database transaction: with Polly's retries it can take
 // ~35 s, and nothing here needs a lock held for that long.

@@ -32,7 +32,12 @@ public sealed class RefundPaymentHandlerTests
         payment.Status.ShouldBe(PaymentStatus.Refunded);
         _repository.ProcessedEventIds.ShouldContain(command.EventId);
         _repository.Saves.ShouldBe(1);
-        _repository.Outbox.ShouldBeEmpty();
+        var answer = _repository.Outbox.ShouldHaveSingleItem();
+        answer.Type.ShouldBe("payment.refunded");
+        answer.Key.ShouldBe(payment.OrderId.ToString());
+        answer.Payload.ShouldContain("\"outcome\":\"Refunded\"");
+        answer.Payload.ShouldContain($"\"paymentId\":\"{payment.Id}\"");
+        answer.Payload.ShouldContain($"\"causationId\":\"{command.EventId}\"");
     }
 
     [Fact]
@@ -47,6 +52,9 @@ public sealed class RefundPaymentHandlerTests
         await _provider.DidNotReceiveWithAnyArgs().RefundAsync(default, default!, default);
         payment.Status.ShouldBe(PaymentStatus.Failed);
         _repository.ProcessedEventIds.ShouldContain(command.EventId);
+        var answer = _repository.Outbox.ShouldHaveSingleItem().Payload;
+        answer.ShouldContain("\"outcome\":\"NothingToRefund\"");
+        answer.ShouldNotContain("paymentId");
     }
 
     [Fact]
@@ -59,12 +67,15 @@ public sealed class RefundPaymentHandlerTests
 
         outcome.ShouldBe(RefundPaymentOutcome.NothingToRefund);
         await _provider.DidNotReceiveWithAnyArgs().RefundAsync(default, default!, default);
+        var answer = _repository.Outbox.ShouldHaveSingleItem().Payload;
+        answer.ShouldContain("\"outcome\":\"NothingToRefund\"");
+        answer.ShouldNotContain("paymentId");
     }
 
-    // Most cancellations happen before any charge (OutOfStock, early
-    // customer cancel, deadline in Created) - order.cancelled is still sent.
+    // The orchestrator sends refund-payment when a charge may still be in
+    // flight (docs/07 races); with no payment the answer is NothingToRefund.
     [Fact]
-    public async Task HandleAsync_ForAnOrderWithoutAPayment_IsANoOp()
+    public async Task HandleAsync_ForAnOrderWithoutAPayment_AnswersNothingToRefund()
     {
         var command = new RefundPaymentCommand(Guid.CreateVersion7(), Guid.CreateVersion7());
 
@@ -87,6 +98,7 @@ public sealed class RefundPaymentHandlerTests
         await _provider.DidNotReceiveWithAnyArgs().RefundAsync(default, default!, default);
         payment.Status.ShouldBe(PaymentStatus.Succeeded);
         _repository.Saves.ShouldBe(0);
+        _repository.Outbox.ShouldBeEmpty();
     }
 
     // The provider could not return the money: the payment stays Succeeded

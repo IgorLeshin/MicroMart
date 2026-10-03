@@ -173,6 +173,30 @@ public class OrderSagaTests
         saga.UpdatedAt.ShouldBe(Later);
     }
 
+    // Security review, step 11: the refund answered NothingToRefund, then the
+    // charge it overlapped with succeeded (two payment-api pods in a rolling
+    // update) - the money must go back.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASuccessAfterTheRefundWasAnswered_RefundsAgain(bool releaseAlsoConfirmed)
+    {
+        var saga = SagaIn(SagaState.Compensating);
+        saga.OnPaymentRefunded(Start);
+        if (releaseAlsoConfirmed)
+        {
+            saga.OnReservationReleased(Start);
+            saga.State.ShouldBe(SagaState.Compensated);
+        }
+
+        var step = saga.OnPaymentSucceeded(Later);
+
+        step.Commands.ShouldBe([SagaCommand.RefundPayment]);
+        saga.State.ShouldBe(SagaState.Compensating);
+        saga.RefundPending.ShouldBeTrue();
+        saga.ReleasePending.ShouldBe(!releaseAlsoConfirmed);
+    }
+
     [Fact]
     public void AConfirmationThatWasNotAwaited_IsIgnored()
     {

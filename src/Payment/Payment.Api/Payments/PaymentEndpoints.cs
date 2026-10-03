@@ -22,7 +22,7 @@ public static class PaymentEndpoints
     }
 
     // No payment yet (order not confirmed) or never (cancelled before
-    // order.confirmed reached Payment) - payment.openapi.yaml.
+    // charge-payment reached Payment) - payment.openapi.yaml.
     private static IResult PaymentNotFound() =>
         Results.Problem(
             statusCode: StatusCodes.Status404NotFound,

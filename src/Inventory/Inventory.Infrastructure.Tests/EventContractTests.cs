@@ -11,12 +11,12 @@ public sealed class EventContractTests
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void OrderCreatedParserFixture_MatchesTheSchema() =>
-        ContractSchema.ShouldMatch("order.created.v1.json", OrderCreatedEventParserTests.Payload);
+    public void ReserveStockParserFixture_MatchesTheSchema() =>
+        ContractSchema.ShouldMatch("reserve-stock.v1.json", ReserveStockCommandParserTests.Payload);
 
     [Fact]
-    public void OrderCancelledParserFixture_MatchesTheSchema() =>
-        ContractSchema.ShouldMatch("order.cancelled.v1.json", OrderCancelledEventParserTests.Payload);
+    public void ReleaseReservationParserFixture_MatchesTheSchema() =>
+        ContractSchema.ShouldMatch("release-reservation.v1.json", ReleaseReservationCommandParserTests.Payload);
 
     [Fact]
     public void ReservationCreated_MatchesTheSchema()
@@ -39,11 +39,22 @@ public sealed class EventContractTests
         ContractSchema.ShouldMatch("reservation.rejected.v1.json", pending.Payload);
     }
 
+    [Theory]
+    [InlineData(ReleaseReservationOutcome.Released)]
+    [InlineData(ReleaseReservationOutcome.NothingToRelease)]
+    public void ReservationReleased_MatchesTheSchema(ReleaseReservationOutcome outcome)
+    {
+        var pending = InventoryEvents.ReservationReleased(Guid.CreateVersion7(), outcome, Guid.CreateVersion7(), Now);
+
+        ContractSchema.ShouldMatch("reservation.released.v1.json", pending.Payload);
+    }
+
     // The relay leaves a type with no topic unpublished forever (only a log
     // line) - this catches a new event type added without its topic.
     [Theory]
     [InlineData(InventoryEvents.ReservationCreatedType)]
     [InlineData(InventoryEvents.ReservationRejectedType)]
+    [InlineData(InventoryEvents.ReservationReleasedType)]
     public void EveryPublishedType_HasATopic(string eventType) =>
         InventoryEventTopics.ByEventType[eventType].ShouldBe("inventory.reservation.v1");
 }
