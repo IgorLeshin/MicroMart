@@ -6,6 +6,7 @@ import {
   getOptional,
   getOrder,
   getStock,
+  isLocal,
   loginViaHttp,
   placeOrder,
   setFakeProvider,
@@ -82,18 +83,6 @@ async function releasedWithStockBack(orderId: string, quantity: number) {
     () => getStock(api, productId),
     (q) => q === quantity,
     `stock back to ${quantity}`,
-  );
-}
-
-// This spec rewrites stock and switches the fake provider for every user of
-// the stack it points at (security review, step 7): local stacks only.
-function isLocal(baseURL: string | undefined) {
-  const host = baseURL ? new URL(baseURL).hostname : '';
-  return (
-    host === 'localhost' ||
-    host === '127.0.0.1' ||
-    host.endsWith('.local') ||
-    process.env.E2E_ALLOW_REMOTE === '1'
   );
 }
 

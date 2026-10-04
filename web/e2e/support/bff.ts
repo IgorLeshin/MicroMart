@@ -158,3 +158,16 @@ export async function waitFor<T>(
   }
   throw new Error(`${what} not reached within ${timeoutMs} ms, last seen: ${JSON.stringify(last)}`);
 }
+
+// Specs that rewrite stock and switch the fake provider change it for every
+// user of the stack they point at (security review, phase 6 step 7): local
+// stacks only.
+export function isLocal(baseURL: string | undefined) {
+  const host = baseURL ? new URL(baseURL).hostname : '';
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.local') ||
+    process.env.E2E_ALLOW_REMOTE === '1'
+  );
+}
