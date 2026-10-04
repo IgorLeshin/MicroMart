@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { ApiError, inventoryClient, orderClient, paymentClient } from '../../../shared/api/client';
+import { nullOn404 } from '../../../shared/api/nullOn404';
 import { ORDER_POLL_INTERVAL_MS } from '../../orders/orderStatus';
 import type { Order } from '../../orders/orderTypes';
 import { orderQueryKey, useOrder } from '../../orders/useOrders';
@@ -10,14 +11,6 @@ import { shouldFollowSaga, type OrderSaga } from './sagaState';
 // one after an admin action.
 export const adminOrderKey = (id: string) => ['admin-order', id] as const;
 const sagaKey = (id: string) => [...adminOrderKey(id), 'saga'] as const;
-
-// docs/08, "Отсутствие данных — не ошибка": 404 means the saga has not got
-// there (or never will), so it is an answer, not a failure.
-function nullOn404<T>(result: { data?: T; error?: unknown; response: Response }): T | null {
-  if (result.response.status === 404) return null;
-  if (result.error !== undefined) throw new ApiError(result.error, result.response.status);
-  return result.data ?? null;
-}
 
 // Order, saga, reservation and payment of one order (FR-WEB-04), all asked
 // again while shouldFollowSaga says so. The rule needs the saga and the order

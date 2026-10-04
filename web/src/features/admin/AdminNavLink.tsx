@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuthUser } from '../auth/useAuthUser';
+import { DevToolsNavLink } from './devtools/DevToolsNavLink';
 
 export function AdminNavLink() {
   const { data } = useAuthUser();
@@ -18,6 +19,7 @@ export function AdminNavLink() {
       <Link to="/admin/orders" className="text-sm font-medium text-slate-700 underline">
         All orders
       </Link>
+      <DevToolsNavLink />
     </>
   );
 }

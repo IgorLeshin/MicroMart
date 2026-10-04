@@ -4,6 +4,7 @@ import { ApiError } from '../../shared/api/client';
 import { formatMoney } from '../../shared/money';
 import { Pagination } from '../../shared/Pagination';
 import { useProducts } from '../catalog/useProducts';
+import { StockCell } from './StockCell';
 import { useHideProduct } from './useProductMutations';
 
 const PAGE_SIZE = 20;
@@ -62,6 +63,7 @@ export function AdminProductsPage() {
               <tr className="border-b border-slate-200 text-slate-500">
                 <th className="py-2">Name</th>
                 <th className="py-2">Price</th>
+                <th className="py-2">Stock</th>
                 <th className="py-2">Actions</th>
               </tr>
             </thead>
@@ -70,21 +72,26 @@ export function AdminProductsPage() {
                 <tr key={product.id} className="border-b border-slate-100">
                   <td className="py-2">{product.name}</td>
                   <td className="py-2">{formatMoney(product.price)}</td>
-                  <td className="flex gap-3 py-2">
-                    <Link
-                      to={`/admin/products/${product.id}/edit`}
-                      className="text-blue-600 underline"
-                    >
-                      Edit
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => hideProduct.mutate(product.id)}
-                      disabled={hideProduct.isPending && hideProduct.variables === product.id}
-                      className="text-red-600 underline disabled:opacity-40"
-                    >
-                      Hide
-                    </button>
+                  <td className="py-2">
+                    <StockCell productId={product.id} productName={product.name} />
+                  </td>
+                  <td className="py-2">
+                    <div className="flex gap-3">
+                      <Link
+                        to={`/admin/products/${product.id}/edit`}
+                        className="text-blue-600 underline"
+                      >
+                        Edit
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => hideProduct.mutate(product.id)}
+                        disabled={hideProduct.isPending && hideProduct.variables === product.id}
+                        className="text-red-600 underline disabled:opacity-40"
+                      >
+                        Hide
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -96,3 +96,10 @@ function toProblem(body: unknown, httpStatus: number | undefined): ProblemDetail
     traceId: '',
   };
 }
+
+// For background reads: a 4xx (no session, not allowed, bad request) will not
+// heal by asking again, so only server and network failures are retried.
+export function retryUnlessClientError(failureCount: number, error: Error): boolean {
+  if (error instanceof ApiError && error.problem.status < 500) return false;
+  return failureCount < 3;
+}

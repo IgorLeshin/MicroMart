@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AdminNavLink } from './features/admin/AdminNavLink';
 import { AdminProductFormPage } from './features/admin/AdminProductFormPage';
 import { AdminProductsPage } from './features/admin/AdminProductsPage';
+import { DevToolsPage } from './features/admin/devtools/DevToolsPage';
 import { AdminOrderPage } from './features/admin/orders/AdminOrderPage';
 import { AdminOrdersPage } from './features/admin/orders/AdminOrdersPage';
 import { RequireAdmin } from './features/admin/RequireAdmin';
@@ -77,6 +78,14 @@ function App() {
             element={
               <RequireAdmin>
                 <AdminOrderPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/dev-tools"
+            element={
+              <RequireAdmin>
+                <DevToolsPage />
               </RequireAdmin>
             }
           />
