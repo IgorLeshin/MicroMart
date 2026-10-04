@@ -16,8 +16,10 @@ public interface IOrderRepository
     // the ownership check on top). Read-only (not tracked).
     Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
-    // FR-ORD-03: newest first (docs/api/order.openapi.yaml).
-    Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken);
+    // FR-ORD-03/08: newest first (docs/api/order.openapi.yaml). userId null
+    // means every user's orders - who may ask for that is the caller's check
+    // (ListOrdersHandler), not this port's.
+    Task<OrderPage> ListAsync(Guid? userId, OrderStatus? status, int page, int pageSize, CancellationToken cancellationToken);
 
     // Saga transitions (docs/07). Always a fresh read: anything loaded
     // earlier in this unit of work is discarded, so a retry after

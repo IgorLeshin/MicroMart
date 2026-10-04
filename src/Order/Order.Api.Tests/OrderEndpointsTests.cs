@@ -199,9 +199,126 @@ public sealed class OrderEndpointsTests(OrderApiFactory factory) : IClassFixture
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
-    private HttpClient AuthenticatedClient(out string bearerToken, Guid? userId = null)
+    [Fact]
+    public async Task ListOrders_AllScope_ForACustomer_ReturnsForbidden()
     {
-        var token = TestJwt.CreateAccessToken(userId ?? Guid.CreateVersion7());
+        using var client = AuthenticatedClient(out _);
+
+        var response = await client.GetAsync("/api/v1/orders?scope=all");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ListOrders_AllScope_ForAnAdmin_IncludesOtherUsersOrders()
+    {
+        var orderId = await PlaceOrderAsCustomer();
+        using var admin = AuthenticatedClient(out _, roles: "admin");
+
+        var response = await admin.GetAsync("/api/v1/orders?scope=all&status=Created&pageSize=100");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").EnumerateArray().Select(o => o.GetProperty("id").GetGuid()).ShouldContain(orderId);
+    }
+
+    [Fact]
+    public async Task ListOrders_WithAStatusTheOrdersAreNotIn_ReturnsNone()
+    {
+        using var client = AuthenticatedClient(out var bearerToken);
+        await PlaceOrder(client, bearerToken);
+
+        var response = await client.GetAsync("/api/v1/orders?status=Paid");
+
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("scope=everyone")]
+    [InlineData("status=Shipped")]
+    [InlineData("status=0")]
+    [InlineData("scope=ALL")]
+    [InlineData("scope=")]
+    [InlineData("scope=mine&scope=all")]
+    [InlineData("status=paid")]
+    [InlineData("status=")]
+    [InlineData("status=Paid,Created")]
+    public async Task ListOrders_WithAnUnknownScopeOrStatus_ReturnsValidationProblem(string queryString)
+    {
+        using var client = AuthenticatedClient(out _);
+
+        var response = await client.GetAsync($"/api/v1/orders?{queryString}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task ListOrders_AllScope_WithAWronglyCasedAdminRole_ReturnsForbidden()
+    {
+        using var client = AuthenticatedClient(out _, roles: "Admin");
+
+        var response = await client.GetAsync("/api/v1/orders?scope=all");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task ListOrders_DefaultScope_ForAnAdmin_ReturnsOnlyTheirOwnOrders()
+    {
+        await PlaceOrderAsCustomer();
+        using var admin = AuthenticatedClient(out var adminToken, roles: "admin");
+        var ownOrderId = await PlaceOrder(admin, adminToken);
+
+        var response = await admin.GetAsync("/api/v1/orders");
+
+        var page = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        page.GetProperty("items").EnumerateArray().Select(o => o.GetProperty("id").GetGuid()).ShouldBe([ownOrderId]);
+    }
+
+    [Fact]
+    public async Task GetOrderById_ForAnAdmin_WithAnUnknownId_ReturnsNotFound()
+    {
+        using var admin = AuthenticatedClient(out _, roles: "admin");
+
+        var response = await admin.GetAsync($"/api/v1/orders/{Guid.CreateVersion7()}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetOrderById_ForAnAdmin_ReturnsAnotherUsersOrder()
+    {
+        var orderId = await PlaceOrderAsCustomer();
+        using var admin = AuthenticatedClient(out _, roles: "admin");
+
+        var response = await admin.GetAsync($"/api/v1/orders/{orderId}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private async Task<Guid> PlaceOrderAsCustomer()
+    {
+        using var customer = AuthenticatedClient(out var bearerToken);
+        return await PlaceOrder(customer, bearerToken);
+    }
+
+    private async Task<Guid> PlaceOrder(HttpClient client, string bearerToken)
+    {
+        var productId = Guid.CreateVersion7();
+        factory.CatalogClient.Seed(new CatalogProductSummary(productId, "Mug", 9.99m, "EUR", IsVisible: true));
+        factory.BasketClient.SeedBasket(bearerToken, new BasketLine(productId, 1));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders");
+        request.Headers.Add("Idempotency-Key", Guid.CreateVersion7().ToString());
+        var response = await client.SendAsync(request);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var created = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        return created.GetProperty("id").GetGuid();
+    }
+
+    private HttpClient AuthenticatedClient(out string bearerToken, Guid? userId = null, params string[] roles)
+    {
+        var token = TestJwt.CreateAccessToken(userId ?? Guid.CreateVersion7(), roles);
         bearerToken = $"Bearer {token}";
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", token);

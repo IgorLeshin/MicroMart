@@ -211,8 +211,9 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
 
         public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) => inner.GetByIdAsync(id, cancellationToken);
 
-        public Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken) =>
-            inner.ListByUserIdAsync(userId, page, pageSize, cancellationToken);
+        public Task<OrderPage> ListAsync(
+            Guid? userId, OrderStatus? status, int page, int pageSize, CancellationToken cancellationToken) =>
+            inner.ListAsync(userId, status, page, pageSize, cancellationToken);
 
         public Task<CustomerOrder?> GetForUpdateAsync(Guid id, CancellationToken cancellationToken) => inner.GetForUpdateAsync(id, cancellationToken);
 

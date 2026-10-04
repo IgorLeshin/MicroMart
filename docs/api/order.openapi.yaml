@@ -70,8 +70,25 @@ paths:
 
     get:
       operationId: listOrders
-      summary: The caller's order history, newest first (FR-ORD-03)
+      summary: The caller's order history, or every order for an admin, newest first (FR-ORD-03/08)
+      description: >
+        scope=mine (the default) lists only the caller's own orders, for any
+        role - an admin included. scope=all lists every user's orders and
+        needs the admin role: a customer gets 403, not a silently narrowed
+        list, so a client never mistakes its own orders for all of them.
+        status narrows either scope to one OrderStatus (e.g. Paid for the
+        admin's "to complete" view).
       parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
         - name: page
           in: query
           schema:
@@ -87,7 +104,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: Page of the caller's own orders.
+          description: Page of orders - the caller's own, or everyone's for scope=all.
           content:
             application/json:
               schema:
@@ -96,15 +113,18 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /orders/{id}:
     get:
       operationId: getOrderById
-      summary: A single order (FR-ORD-03)
+      summary: A single order (FR-ORD-03/08)
       description: >
-        An id that belongs to another user 404s, same as an id that does not
-        exist at all (FR-IDN-03) - this never confirms that someone else's
-        order id is valid.
+        For a customer, an id that belongs to another user 404s, same as an
+        id that does not exist at all (FR-IDN-03) - this never confirms that
+        someone else's order id is valid. An admin reads any order (FR-ORD-08),
+        the same reach cancelOrder already gives an admin.
       parameters:
         - name: id
           in: path
@@ -222,7 +242,9 @@ components:
         The Gateway attaches this (ADR-0014); Order validates it itself too
         (defense in depth, same ADR) and reads the caller's id from the
         token's `sub` claim - the only way an order is ever addressed for
-        createOrder/listOrders, and the ownership check for getOrderById.
+        createOrder/listOrders (scope=mine), and the ownership check for
+        getOrderById; the `admin` realm role lifts both for listOrders
+        scope=all and getOrderById (FR-ORD-08).
 
   parameters:
     IdempotencyKey:

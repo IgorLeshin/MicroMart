@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Order.Application;
+using Order.Domain;
 using FluentValidation;
 
 namespace Order.Api;
@@ -20,48 +21,81 @@ public static class OrderEndpoints
     private static async Task<IResult> ListOrders(
         string? page,
         string? pageSize,
+        string? scope,
+        string? status,
         ClaimsPrincipal caller,
         ListOrdersHandler handler,
         IValidator<ListOrdersQuery> validator,
         CancellationToken cancellationToken)
     {
-        // Bound as strings and parsed explicitly, not int?, for the same
-        // reason Catalog's ListProducts does: a malformed "page=abc" must be
-        // a 400, not silently fall back to the default.
-        var parseErrors = new Dictionary<string, string[]>();
-
-        var parsedPage = 1;
-        if (page is not null && !int.TryParse(page, out parsedPage))
-        {
-            parseErrors["page"] = ["'page' must be an integer."];
-        }
-
-        var parsedPageSize = 20;
-        if (pageSize is not null && !int.TryParse(pageSize, out parsedPageSize))
-        {
-            parseErrors["pageSize"] = ["'pageSize' must be an integer."];
-        }
-
-        if (parseErrors.Count > 0)
+        var (query, parseErrors) = ParseListQuery(page, pageSize, scope, status);
+        if (query is null)
         {
             return Results.ValidationProblem(parseErrors);
         }
 
-        var query = new ListOrdersQuery(parsedPage, parsedPageSize);
         var validationResult = await validator.ValidateAsync(query, cancellationToken);
         if (!validationResult.IsValid)
         {
             return Results.ValidationProblem(validationResult.ToDictionary());
         }
 
-        var result = await handler.HandleAsync(CallerId.From(caller), query, cancellationToken);
-        return Results.Ok(result.ToDto());
+        var result = await handler.HandleAsync(Caller(caller), query, cancellationToken);
+        return result is null ? Results.Forbid() : Results.Ok(result.ToDto());
     }
+
+    // Bound as strings and parsed explicitly, not int?/enum?, for the same
+    // reason Catalog's ListProducts does: a malformed "page=abc" or an
+    // unknown scope/status must be a 400, not silently fall back to the
+    // default. Status must be one of the contract's names - Enum.TryParse
+    // alone would also accept "0" or "Paid,Created".
+    private static (ListOrdersQuery? Query, Dictionary<string, string[]> Errors) ParseListQuery(
+        string? page, string? pageSize, string? scope, string? status)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        var parsedPage = 1;
+        if (page is not null && !int.TryParse(page, out parsedPage))
+        {
+            errors["page"] = ["'page' must be an integer."];
+        }
+
+        var parsedPageSize = 20;
+        if (pageSize is not null && !int.TryParse(pageSize, out parsedPageSize))
+        {
+            errors["pageSize"] = ["'pageSize' must be an integer."];
+        }
+
+        if (scope is not null and not ("mine" or "all"))
+        {
+            errors["scope"] = ["'scope' must be 'mine' or 'all'."];
+        }
+
+        OrderStatus? parsedStatus = null;
+        if (status is not null)
+        {
+            if (Enum.GetNames<OrderStatus>().Contains(status))
+            {
+                parsedStatus = Enum.Parse<OrderStatus>(status);
+            }
+            else
+            {
+                errors["status"] = [$"'status' must be one of: {string.Join(", ", Enum.GetNames<OrderStatus>())}."];
+            }
+        }
+
+        return errors.Count > 0
+            ? (null, errors)
+            : (new ListOrdersQuery(parsedPage, parsedPageSize, parsedStatus, AllUsers: scope == "all"), errors);
+    }
+
+    private static OrderCaller Caller(ClaimsPrincipal caller) =>
+        new(CallerId.From(caller), caller.IsInRole(AdminAuthorization.RoleName));
 
     private static async Task<IResult> GetOrderById(
         Guid id, ClaimsPrincipal caller, GetOrderByIdHandler handler, CancellationToken cancellationToken)
     {
-        var order = await handler.HandleAsync(CallerId.From(caller), id, cancellationToken);
+        var order = await handler.HandleAsync(Caller(caller), id, cancellationToken);
         return order is null ? OrderNotFound() : Results.Ok(order.ToDto());
     }
 

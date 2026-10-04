@@ -24,12 +24,24 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
     public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         context.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, cancellationToken);
 
-    public async Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<OrderPage> ListAsync(
+        Guid? userId, OrderStatus? status, int page, int pageSize, CancellationToken cancellationToken)
     {
-        var query = context.Orders.AsNoTracking().Where(o => o.UserId == userId);
+        var query = context.Orders.AsNoTracking();
+        if (userId is { } owner)
+        {
+            query = query.Where(o => o.UserId == owner);
+        }
+
+        if (status is { } wanted)
+        {
+            query = query.Where(o => o.Status == wanted);
+        }
+
         var total = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id) // equal CreatedAt must not repeat or skip rows across pages
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);

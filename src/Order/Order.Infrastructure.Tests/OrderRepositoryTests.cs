@@ -85,7 +85,7 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
     private sealed record OutboxRow(string Type, string Key, string Payload, DateTimeOffset? ProcessedAt);
 
     [Fact]
-    public async Task ListByUserIdAsync_ReturnsOnlyTheCallersOrders_NewestFirst()
+    public async Task ListAsync_ForAUser_ReturnsOnlyTheirOrders_NewestFirst()
     {
         var userId = Guid.CreateVersion7();
         var older = CustomerOrder.Create(userId, [MakeItem()], Now);
@@ -99,14 +99,14 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
         await repository.AddAsync(someoneElses, OrderSaga.Start(someoneElses.Id, Now).Saga, [MakePendingEvent(someoneElses.Id)], Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
-        var page = await new OrderRepository(verifyContext).ListByUserIdAsync(userId, page: 1, pageSize: 20, CancellationToken.None);
+        var page = await new OrderRepository(verifyContext).ListAsync(userId, status: null, page: 1, pageSize: 20, CancellationToken.None);
 
         page.Total.ShouldBe(2);
         page.Items.Select(o => o.Id).ShouldBe([newer.Id, older.Id]);
     }
 
     [Fact]
-    public async Task ListByUserIdAsync_Paginates()
+    public async Task ListAsync_Paginates()
     {
         var userId = Guid.CreateVersion7();
         await using var context = CreateContext();
@@ -118,9 +118,48 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
         }
 
         await using var verifyContext = CreateContext();
-        var page = await new OrderRepository(verifyContext).ListByUserIdAsync(userId, page: 1, pageSize: 2, CancellationToken.None);
+        var page = await new OrderRepository(verifyContext).ListAsync(userId, status: null, page: 1, pageSize: 2, CancellationToken.None);
 
         page.Total.ShouldBe(3);
         page.Items.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ListAsync_FiltersByStatus()
+    {
+        var userId = Guid.CreateVersion7();
+        var created = CustomerOrder.Create(userId, [MakeItem()], Now);
+        var confirmed = CustomerOrder.Create(userId, [MakeItem()], Now.AddMinutes(1));
+        confirmed.Confirm();
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(created, OrderSaga.Start(created.Id, Now).Saga, [MakePendingEvent(created.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(confirmed, OrderSaga.Start(confirmed.Id, Now).Saga, [MakePendingEvent(confirmed.Id)], Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var page = await new OrderRepository(verifyContext).ListAsync(userId, OrderStatus.Confirmed, page: 1, pageSize: 20, CancellationToken.None);
+
+        page.Items.Select(o => o.Id).ShouldBe([confirmed.Id]);
+    }
+
+    // The database is shared by the whole class, so the two orders are dated
+    // a year after every other test's rows and checked as the top of the
+    // first page rather than by an exact total.
+    [Fact]
+    public async Task ListAsync_WithoutAUser_ReturnsEveryUsersOrders()
+    {
+        var first = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now.AddYears(1));
+        var second = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now.AddYears(1).AddMinutes(1));
+
+        await using var context = CreateContext();
+        var repository = new OrderRepository(context);
+        await repository.AddAsync(first, OrderSaga.Start(first.Id, Now).Saga, [MakePendingEvent(first.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(second, OrderSaga.Start(second.Id, Now).Saga, [MakePendingEvent(second.Id)], Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var page = await new OrderRepository(verifyContext).ListAsync(userId: null, status: null, page: 1, pageSize: 2, CancellationToken.None);
+
+        page.Items.Select(o => o.Id).ShouldBe([second.Id, first.Id]);
     }
 }

@@ -40,8 +40,21 @@ public sealed class FakeOrderRepository : IOrderRepository
     public Task<OrderSaga?> GetSagaAsync(Guid orderId, CancellationToken cancellationToken) =>
         Task.FromResult(Sagas.GetValueOrDefault(orderId));
 
-    public Task<OrderPage> ListByUserIdAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+    public int ListCalls { get; private set; }
+
+    public Task<OrderPage> ListAsync(
+        Guid? userId, OrderStatus? status, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        ListCalls++;
+        var matching = Orders.Values
+            .Where(o => userId is null || o.UserId == userId)
+            .Where(o => status is null || o.Status == status)
+            .OrderByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id)
+            .ToList();
+        var items = matching.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult(new OrderPage(items, page, pageSize, matching.Count));
+    }
 
     public Task<bool> IsProcessedAsync(Guid eventId, CancellationToken cancellationToken) =>
         Task.FromResult(ProcessedEventIds.Contains(eventId));
