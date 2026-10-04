@@ -9,6 +9,11 @@ public sealed class StockRepository(InventoryDbContext context) : IStockReposito
     public Task<Stock?> GetByProductIdAsync(Guid productId, CancellationToken cancellationToken) =>
         context.Stocks.AsNoTracking().SingleOrDefaultAsync(s => s.ProductId == productId, cancellationToken);
 
+    // One query (product_id = ANY(@ids)) on the primary key.
+    public async Task<IReadOnlyList<Stock>> GetByProductIdsAsync(
+        IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken) =>
+        await context.Stocks.AsNoTracking().Where(s => productIds.Contains(s.ProductId)).ToListAsync(cancellationToken);
+
     public async Task<Stock> SetAsync(Guid productId, int quantity, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Tracked, not AsNoTracking: an existing row is mutated in place via

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { waitForFreshRateLimitWindow } from './support/bff';
 
 // Demo user from deploy/compose/keycloak/micromart-realm.json (dev-only
 // credentials, never used outside this local Compose stack).
@@ -139,7 +140,7 @@ test('checking out creates an order from the basket, clears it, appears in histo
   // reducing the request count and shrinking the poll still weren't enough).
   // Waiting a full window out first guarantees a fresh budget rather than
   // fighting the exact remaining count of an already part-spent window.
-  await new Promise((resolve) => setTimeout(resolve, 11000));
+  await waitForFreshRateLimitWindow();
 
   await loginViaHttp(request, ADMIN);
   const csrf = await csrfHeaders(request);

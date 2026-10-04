@@ -4,8 +4,9 @@ import { ApiError } from '../../shared/api/client';
 import { formatMoney } from '../../shared/money';
 import { Pagination } from '../../shared/Pagination';
 import { useProducts } from '../catalog/useProducts';
-import { StockCell } from './StockCell';
+import { StockCell, type StockLevel } from './StockCell';
 import { useHideProduct } from './useProductMutations';
+import { useStockList } from './useStock';
 
 const PAGE_SIZE = 20;
 
@@ -13,6 +14,11 @@ export function AdminProductsPage() {
   const [page, setPage] = useState(1);
   const { data, isPending, isError, error } = useProducts({ page, pageSize: PAGE_SIZE });
   const hideProduct = useHideProduct();
+  const stock = useStockList(data?.items.map((p) => p.id) ?? []);
+  const levelOf = (productId: string): StockLevel => ({
+    stock: stock.data && (stock.data.find((s) => s.productId === productId) ?? null),
+    failed: stock.isError,
+  });
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
@@ -73,7 +79,11 @@ export function AdminProductsPage() {
                   <td className="py-2">{product.name}</td>
                   <td className="py-2">{formatMoney(product.price)}</td>
                   <td className="py-2">
-                    <StockCell productId={product.id} productName={product.name} />
+                    <StockCell
+                      productId={product.id}
+                      productName={product.name}
+                      level={levelOf(product.id)}
+                    />
                   </td>
                   <td className="py-2">
                     <div className="flex gap-3">

@@ -7,6 +7,7 @@ import {
   loginViaHttp,
   setFakeProvider,
   setStock,
+  waitForFreshRateLimitWindow,
 } from './support/bff';
 import { CUSTOMER, loginInBrowser } from './support/ui';
 
@@ -35,8 +36,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     );
   }
 
-  // A fresh rate-limit window (fixed window, see checkout.spec.ts).
-  await new Promise((resolve) => setTimeout(resolve, 11_000));
+  await waitForFreshRateLimitWindow();
   api = await playwright.request.newContext({ baseURL });
   await loginViaHttp(api, ADMIN);
   const fakeProvider = await api.get('/api/v1/fake-provider');
@@ -50,6 +50,12 @@ test.beforeAll(async ({ playwright, baseURL }) => {
       name: string;
     }
   ).name;
+});
+
+// Each test is two browser logins, several page loads and two polling pages
+// - about a full budget on its own - so each starts on a fresh window.
+test.beforeEach(async () => {
+  await waitForFreshRateLimitWindow();
 });
 
 test.afterAll(async () => {

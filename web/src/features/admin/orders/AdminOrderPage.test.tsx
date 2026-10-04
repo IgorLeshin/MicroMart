@@ -72,6 +72,20 @@ describe('AdminOrderPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  // Payment stores the charge only once the provider has answered, after all
+  // retries - a confirmed order can be mid-charge with no payment yet (found
+  // live in phase 6.1: ~30 s in Timeout mode).
+  it('says a missing payment may be a charge still in progress', async () => {
+    const order = makeOrder({ status: 'Confirmed' });
+    resetOrders([order]);
+
+    renderOrder(order.id);
+
+    expect(
+      await within(await section('Payment')).findByText(/charge may still be in progress/),
+    ).toBeInTheDocument();
+  });
+
   it('follows the saga by itself until it is final', async () => {
     const order = makeOrder({ status: 'Created' });
     resetOrders([order]);

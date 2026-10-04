@@ -1,10 +1,19 @@
 import { useId, useState, type FormEvent } from 'react';
-import { useSetStock, useStock } from './useStock';
+import { useSetStock, type Stock } from './useStock';
 
-// Stock lives in Inventory, the product in Catalog: the cell reads and
+// What the page's one listStock read says about this product: undefined -
+// not read yet, null - no level set (no implicit zero, FR-INV-01).
+export type StockLevel = { stock: Stock | null | undefined; failed: boolean };
+
+interface Props {
+  productId: string;
+  productName: string;
+  level: StockLevel;
+}
+
+// Stock lives in Inventory, the product in Catalog: the cell shows and
 // writes Inventory by productId and computes nothing from the two (FR-WEB-05).
-export function StockCell({ productId, productName }: { productId: string; productName: string }) {
-  const stock = useStock(productId);
+export function StockCell({ productId, productName, level }: Props) {
   const setStock = useSetStock(productId);
   const [draft, setDraft] = useState('');
   const levelId = useId();
@@ -18,7 +27,7 @@ export function StockCell({ productId, productName }: { productId: string; produ
     <div>
       {/* polite: the new level is the answer to "Set" */}
       <p id={levelId} className="text-sm" aria-live="polite">
-        {describeStock(stock)}
+        {describeStock(level)}
       </p>
       <form onSubmit={onSubmit} className="mt-1 flex gap-2">
         <input
@@ -51,8 +60,8 @@ export function StockCell({ productId, productName }: { productId: string; produ
   );
 }
 
-function describeStock(stock: ReturnType<typeof useStock>): string {
-  if (stock.data === null) return 'not set';
-  if (stock.data !== undefined) return `${stock.data.quantity} available`;
-  return stock.isError ? 'failed to load' : 'loading…';
+function describeStock({ stock, failed }: StockLevel): string {
+  if (stock === null) return 'not set';
+  if (stock !== undefined) return `${stock.quantity} available`;
+  return failed ? 'failed to load' : 'loading…';
 }

@@ -159,6 +159,16 @@ export async function waitFor<T>(
   throw new Error(`${what} not reached within ${timeoutMs} ms, last seen: ${JSON.stringify(last)}`);
 }
 
+// The Gateway allows 100 requests per 10 s per IP in fixed windows
+// (GatewayRateLimits, NFR-SEC-03), and with one worker every spec shares
+// that IP. A spec that follows a dense one (several logins and full page
+// loads within seconds - each load is 3-5 header requests) starts by waiting
+// a whole window out: a fresh budget, not a guess at what is left of the
+// current one. Sized for one real user, the limit is not raised for tests.
+export async function waitForFreshRateLimitWindow(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 11_000));
+}
+
 // Specs that rewrite stock and switch the fake provider change it for every
 // user of the stack they point at (security review, phase 6 step 7): local
 // stacks only.

@@ -21,6 +21,46 @@ security:
   - bearerAuth: [admin]
 
 paths:
+  /stock:
+    get:
+      operationId: listStock
+      summary: Stock levels for several products at once (admin tooling for FR-INV-01, FR-WEB-05)
+      description: >
+        Batch read for a page of the admin product list: one request instead
+        of one getStock per row, which alone used up the Gateway's per-IP rate
+        limit (NFR-SEC-03) when the page was opened twice in a few seconds
+        (phase 6.1). Same semantics as getStock: a productId that has never
+        had a level set is simply absent from items - no implicit zero, and
+        not an error. Repeated ids count once. 400 for no productId, more
+        than 100 distinct ids (the pageSize cap of docs/06), or one that is
+        not a UUID.
+      parameters:
+        - name: productId
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 100
+            items:
+              type: string
+              format: uuid
+      responses:
+        "200":
+          description: Stock levels of the requested products that have one, in no particular order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /stock/{productId}:
     get:
       operationId: getStock
@@ -138,6 +178,16 @@ components:
         updatedAt:
           type: string
           format: date-time
+
+    StockList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Stock"
 
     Reservation:
       type: object

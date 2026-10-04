@@ -28,8 +28,10 @@ paths:
       summary: The payment for an order (FR-PAY-01/02)
       description: >
         At most one payment per order. 404 when none exists - the order has
-        not been confirmed yet, or was cancelled before charge-payment
-        reached Payment.
+        not been confirmed yet, was cancelled before charge-payment reached
+        Payment, or the charge is still in progress: the payment is stored
+        only once the provider has answered, after all retries (with the
+        Timeout mode of the fake provider that is ~30 s).
       parameters:
         - name: orderId
           in: path

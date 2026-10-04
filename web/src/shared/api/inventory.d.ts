@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock levels for several products at once (admin tooling for FR-INV-01, FR-WEB-05)
+         * @description Batch read for a page of the admin product list: one request instead of one getStock per row, which alone used up the Gateway's per-IP rate limit (NFR-SEC-03) when the page was opened twice in a few seconds (phase 6.1). Same semantics as getStock: a productId that has never had a level set is simply absent from items - no implicit zero, and not an error. Repeated ids count once. 400 for no productId, more than 100 distinct ids (the pageSize cap of docs/06), or one that is not a UUID.
+         */
+        get: operations["listStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stock/{productId}": {
         parameters: {
             query?: never;
@@ -59,6 +79,9 @@ export interface components {
             quantity: number;
             /** Format: date-time */
             updatedAt: string;
+        };
+        StockList: {
+            items: components["schemas"]["Stock"][];
         };
         Reservation: {
             /** Format: uuid */
@@ -138,6 +161,31 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listStock: {
+        parameters: {
+            query: {
+                productId: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stock levels of the requested products that have one, in no particular order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getStock: {
         parameters: {
             query?: never;

@@ -12,6 +12,7 @@ import {
   setFakeProvider,
   setStock,
   waitFor,
+  waitForFreshRateLimitWindow,
   type Order,
 } from './support/bff';
 
@@ -101,8 +102,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
     );
   }
 
-  // A fresh rate-limit window (fixed window, see checkout.spec.ts).
-  await new Promise((resolve) => setTimeout(resolve, 11_000));
+  await waitForFreshRateLimitWindow();
   api = await playwright.request.newContext({ baseURL });
   await loginViaHttp(api, ADMIN);
   csrf = await csrfHeaders(api);

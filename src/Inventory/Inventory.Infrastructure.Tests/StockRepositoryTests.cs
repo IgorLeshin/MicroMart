@@ -67,4 +67,24 @@ public sealed class StockRepositoryTests : PostgresIntegrationTestBase
         result.ShouldNotBeNull();
         result.Quantity.ShouldBe(7);
     }
+
+    // listStock: a product without a level is absent, not a zero.
+    [Fact]
+    public async Task GetByProductIdsAsync_ReturnsOnlyProductsThatHaveALevel()
+    {
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        var unknown = Guid.CreateVersion7();
+        await using var context = CreateContext();
+        var repository = new StockRepository(context);
+        await repository.SetAsync(first, 7, Now, CancellationToken.None);
+        await repository.SetAsync(second, 0, Now, CancellationToken.None);
+
+        await using var verifyContext = CreateContext();
+        var result = await new StockRepository(verifyContext)
+            .GetByProductIdsAsync([first, second, unknown], CancellationToken.None);
+
+        result.Select(s => (s.ProductId, s.Quantity)).OrderBy(s => s.Quantity)
+            .ShouldBe([(second, 0), (first, 7)]);
+    }
 }

@@ -1,5 +1,6 @@
 using Inventory.Application;
 using FluentValidation;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Inventory.Api.Stock;
 
@@ -12,10 +13,49 @@ public static class StockEndpoints
     {
         var group = app.MapGroup("/api/v1/stock").RequireAuthorization(AdminAuthorization.PolicyName);
 
+        group.MapGet("/", ListStock);
         group.MapGet("/{productId:guid}", GetStock);
         group.MapPut("/{productId:guid}", SetStock);
 
         return app;
+    }
+
+    private static async Task<IResult> ListStock(
+        [FromQuery] string[]? productId, ListStockHandler handler, CancellationToken cancellationToken)
+    {
+        var (ids, errors) = ParseProductIds(productId);
+        if (ids is null)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var stocks = await handler.HandleAsync(ids, cancellationToken);
+        return Results.Ok(new StockListDto(stocks.Select(s => s.ToDto()).ToList()));
+    }
+
+    // Bound as strings and parsed here, not Guid[], for the reason Order's
+    // ListOrders gives: a malformed id must be a 400, not dropped silently.
+    // The cap counts distinct ids - repeats count once (inventory.openapi.yaml).
+    private static (HashSet<Guid>? Ids, Dictionary<string, string[]> Errors) ParseProductIds(string[]? raw)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var value in raw ?? [])
+        {
+            if (!Guid.TryParse(value, out var id))
+            {
+                return (null, Error("Every 'productId' must be a UUID."));
+            }
+
+            ids.Add(id);
+            if (ids.Count > ListStockHandler.MaxProductIds)
+            {
+                return (null, Error($"At most {ListStockHandler.MaxProductIds} distinct 'productId' values are allowed."));
+            }
+        }
+
+        return ids.Count == 0 ? (null, Error("At least one 'productId' is required.")) : (ids, []);
+
+        static Dictionary<string, string[]> Error(string message) => new() { ["productId"] = [message] };
     }
 
     private static async Task<IResult> GetStock(Guid productId, GetStockHandler handler, CancellationToken cancellationToken)

@@ -45,6 +45,7 @@ var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
 builder.Services.AddInventoryInfrastructure(connectionString, kafkaBootstrapServers);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GetStockHandler>();
+builder.Services.AddScoped<ListStockHandler>();
 builder.Services.AddScoped<SetStockHandler>();
 builder.Services.AddScoped<GetReservationHandler>();
 builder.Services.AddScoped<IValidator<SetStockCommand>, SetStockCommandValidator>();

@@ -11,6 +11,7 @@ type FakeProviderSettings = PaymentComponents['schemas']['FakeProviderSettings']
 let stock: ReadonlyMap<string, number> = new Map();
 let fakeProvider: FakeProviderSettings | null = { mode: 'Succeed', failureRate: 0.5 };
 let stockWrites: readonly { productId: string; body: unknown }[] = [];
+let stockListReads: readonly (readonly string[])[] = [];
 let fakeProviderWrites: readonly unknown[] = [];
 let fakeProviderGets = 0;
 
@@ -18,6 +19,7 @@ export function resetAdminTools(): void {
   stock = new Map();
   fakeProvider = { mode: 'Succeed', failureRate: 0.5 };
   stockWrites = [];
+  stockListReads = [];
   fakeProviderWrites = [];
   fakeProviderGets = 0;
 }
@@ -37,6 +39,11 @@ export function disableFakeProviderSwitch(): void {
 
 export function stockWriteLog(): readonly { productId: string; body: unknown }[] {
   return stockWrites;
+}
+
+// productId values of each listStock request, as sent.
+export function stockListReadLog(): readonly (readonly string[])[] {
+  return stockListReads;
 }
 
 export function fakeProviderReads(): number {
@@ -62,12 +69,21 @@ const toStock = (productId: string, quantity: number): Stock => ({
 });
 
 export const adminToolHandlers = [
-  http.get('*/api/v1/stock/:productId', ({ params }) => {
-    const productId = String(params.productId);
-    const quantity = stock.get(productId);
-    return quantity === undefined
-      ? problem(404, 'inventory.stock.not_found')
-      : HttpResponse.json(toStock(productId, quantity));
+  // listStock only - no per-product GET handler, so a page that went back to
+  // one read per row fails on the unhandled request.
+  http.get('*/api/v1/stock', ({ request }) => {
+    const ids = new URL(request.url).searchParams.getAll('productId');
+    stockListReads = [...stockListReads, ids];
+    // As Inventory counts them: 1..100 distinct ids, repeats count once.
+    const distinct = new Set(ids);
+    if (distinct.size === 0 || distinct.size > 100) {
+      return problem(400, 'validation', 'productId: 1 to 100 distinct values.');
+    }
+    const items = [...distinct].flatMap((id) => {
+      const quantity = stock.get(id);
+      return quantity === undefined ? [] : [toStock(id, quantity)];
+    });
+    return HttpResponse.json({ items });
   }),
 
   http.put('*/api/v1/stock/:productId', async ({ params, request }) => {

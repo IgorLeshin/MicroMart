@@ -1,34 +1,42 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type Query } from '@tanstack/react-query';
 import { ApiError, inventoryClient, retryUnlessClientError } from '../../shared/api/client';
 import type { components } from '../../shared/api/inventory';
-import { nullOn404 } from '../../shared/api/nullOn404';
 
-type Stock = components['schemas']['Stock'];
+export type Stock = components['schemas']['Stock'];
 
-const stockQueryKey = (productId: string) => ['stock', productId] as const;
+const STOCK_KEY = ['stock'] as const;
+const stockListKey = (productIds: readonly string[]) =>
+  [...STOCK_KEY, [...productIds].sort()] as const;
+// The other half of stockListKey: does this cached page show the product?
+const listShows = (query: Query, productId: string) =>
+  (query.queryKey as ReturnType<typeof stockListKey>)[1].includes(productId);
 
-// null - no level set yet: Inventory has no implicit zero (FR-INV-01).
-// One read per row of the products page (there is no batch read in the
-// contract), so they are not repeated on every window focus.
-export function useStock(productId: string) {
+// Levels of one page of products in one request (listStock): one read per
+// row used up the Gateway's rate limit (phase 6.1). A product missing from
+// the answer has no level yet - Inventory has no implicit zero (FR-INV-01).
+export function useStockList(productIds: readonly string[]) {
   return useQuery({
     retry: retryUnlessClientError,
     staleTime: 10_000,
     refetchOnWindowFocus: false,
-    queryKey: stockQueryKey(productId),
-    queryFn: async ({ signal }) =>
-      nullOn404(
-        await inventoryClient.GET('/stock/{productId}', {
-          params: { path: { productId } },
-          signal,
-        }),
-      ),
+    queryKey: stockListKey(productIds),
+    queryFn: async ({ signal }): Promise<readonly Stock[]> => {
+      const { data, error, response } = await inventoryClient.GET('/stock', {
+        params: { query: { productId: [...productIds] } },
+        signal,
+      });
+      if (error) throw new ApiError(error, response.status);
+      return data.items;
+    },
+    enabled: productIds.length > 0,
   });
 }
 
 // Absolute level, not a delta; reservations already held are untouched.
 export function useSetStock(productId: string) {
   const queryClient = useQueryClient();
+  // only the pages that show this product
+  const showsProduct = (query: Query) => listShows(query, productId);
   return useMutation({
     mutationFn: async (quantity: number): Promise<Stock> => {
       const { data, error, response } = await inventoryClient.PUT('/stock/{productId}', {
@@ -40,8 +48,16 @@ export function useSetStock(productId: string) {
     },
     onSuccess: async (stock) => {
       // a read started before the write would put the old level back
-      await queryClient.cancelQueries({ queryKey: stockQueryKey(productId) });
-      queryClient.setQueryData(stockQueryKey(productId), stock);
+      await queryClient.cancelQueries({ queryKey: STOCK_KEY, predicate: showsProduct });
+      queryClient.setQueriesData<readonly Stock[]>(
+        { queryKey: STOCK_KEY, predicate: showsProduct },
+        (levels) => levels && [...levels.filter((s) => s.productId !== productId), stock],
+      );
+      // a page whose first read was just cancelled has nothing to update
+      void queryClient.invalidateQueries({
+        queryKey: STOCK_KEY,
+        predicate: (query) => showsProduct(query) && query.state.data === undefined,
+      });
     },
   });
 }

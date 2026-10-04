@@ -1,4 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { waitForFreshRateLimitWindow } from './support/bff';
+
+// Runs right after admin/auth/basket - the densest specs (logins and full
+// page loads within seconds) - so it starts on a fresh rate-limit window.
+test.beforeAll(async () => {
+  test.setTimeout(30_000);
+  await waitForFreshRateLimitWindow();
+});
 
 test('catalog opens and shows seeded products', async ({ page }) => {
   await page.goto('/');

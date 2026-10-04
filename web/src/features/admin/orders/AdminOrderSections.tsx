@@ -71,7 +71,7 @@ export function PaymentSection({ query }: { query: UseQueryResult<Payment | null
     <Section
       title="Payment"
       query={query}
-      empty="No payment: the order has not been confirmed yet, or was cancelled before the charge reached Payment."
+      empty="No payment yet: the charge may still be in progress (Payment records it only once the provider has answered, after all retries), the order has not been confirmed, or it was cancelled before the charge reached Payment."
     >
       {(payment) => (
         <>
