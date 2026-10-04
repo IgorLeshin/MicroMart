@@ -5,6 +5,8 @@ import { currentBasket, resetBasket } from './basketHandlers';
 type Order = components['schemas']['Order'];
 type OrderStatus = components['schemas']['OrderStatus'];
 type CancellationReason = components['schemas']['CancellationReason'];
+type OrderSaga = components['schemas']['OrderSaga'];
+type SagaState = components['schemas']['SagaState'];
 
 // In-memory stand-in for Order. The saga is not simulated: tests move an
 // order along with setOrderStatus, the way Inventory/Payment replies would.
@@ -12,11 +14,36 @@ export const CUSTOMER_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 let orders: readonly Order[] = [];
 let byIdempotencyKey: ReadonlyMap<string, string> = new Map();
 let createKeys: readonly string[] = [];
+let sagas: readonly OrderSaga[] = [];
+let listQueries: readonly URLSearchParams[] = [];
 
 export function resetOrders(initial: readonly Order[] = []): void {
   orders = initial;
   byIdempotencyKey = new Map();
   createKeys = [];
+  sagas = [];
+  listQueries = [];
+}
+
+// Query string of every GET /orders received, in order.
+export function listOrderQueries(): readonly URLSearchParams[] {
+  return listQueries;
+}
+
+export function setSaga(
+  orderId: string,
+  state: SagaState,
+  pending: { releasePending?: boolean; refundPending?: boolean } = {},
+): void {
+  const saga: OrderSaga = {
+    orderId,
+    state,
+    releasePending: pending.releasePending ?? false,
+    refundPending: pending.refundPending ?? false,
+    createdAt: '2026-10-04T12:00:00Z',
+    updatedAt: '2026-10-04T12:00:05Z',
+  };
+  sagas = [...sagas.filter((s) => s.orderId !== orderId), saga];
 }
 
 export function storedOrders(): readonly Order[] {
@@ -105,6 +132,7 @@ export const orderHandlers = [
 
   http.get('*/api/v1/orders', ({ request }) => {
     const url = new URL(request.url);
+    listQueries = [...listQueries, url.searchParams];
     const page = Number(url.searchParams.get('page') ?? '1');
     const pageSize = Number(url.searchParams.get('pageSize') ?? '20');
     const status = url.searchParams.get('status');
@@ -131,7 +159,32 @@ export const orderHandlers = [
     if (order.status === 'Completed') {
       return problem(409, 'order.status.invalid_transition', 'Order is Completed.');
     }
-    if (order.status !== 'Cancelled') setOrderStatus(order.id, 'Cancelled', 'CustomerRequest');
+    if (order.status !== 'Cancelled') {
+      setOrderStatus(order.id, 'Cancelled', 'CustomerRequest');
+      // Order sends release-reservation, and refund-payment once charged.
+      if (sagas.some((s) => s.orderId === order.id)) {
+        setSaga(order.id, 'Compensating', {
+          releasePending: true,
+          refundPending: order.status !== 'Created',
+        });
+      }
+    }
     return HttpResponse.json(orders.find((o) => o.id === params.id));
+  }),
+
+  http.post('*/api/v1/orders/:id/complete', ({ params }) => {
+    const order = orders.find((o) => o.id === params.id);
+    if (!order) return problem(404, 'order.not_found', 'Order not found.');
+    if (order.status !== 'Paid' && order.status !== 'Completed') {
+      return problem(409, 'order.status.invalid_transition', `Order is ${order.status}.`);
+    }
+    setOrderStatus(order.id, 'Completed');
+    if (sagas.some((s) => s.orderId === order.id)) setSaga(order.id, 'Completed');
+    return HttpResponse.json(orders.find((o) => o.id === params.id));
+  }),
+
+  http.get('*/api/v1/orders/:id/saga', ({ params }) => {
+    const saga = sagas.find((s) => s.orderId === params.id);
+    return saga ? HttpResponse.json(saga) : problem(404, 'order.not_found', 'Saga not found.');
   }),
 ];

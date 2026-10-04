@@ -30,7 +30,9 @@ export function useOrders(params: OrderListParams, enabled = true) {
 
 // The saga moves the status without the browser (docs/08, "Асинхронные
 // статусы"): ask again while the order is still in flight, stop after.
-export function useOrder(id: string | undefined) {
+// `poll` replaces that rule for a page that knows better - the admin page
+// follows the saga, which keeps moving after the order is Cancelled.
+export function useOrder(id: string | undefined, { poll }: { poll?: () => boolean } = {}) {
   return useQuery({
     queryKey: orderQueryKey(id),
     queryFn: async ({ signal }) => {
@@ -48,6 +50,7 @@ export function useOrder(id: string | undefined) {
     refetchInterval: (query) => {
       const { data, error } = query.state;
       if (error instanceof ApiError && error.problem.status < 500) return false;
+      if (poll) return poll() ? ORDER_POLL_INTERVAL_MS : false;
       return data && isInFlight(data.status) ? ORDER_POLL_INTERVAL_MS : false;
     },
   });

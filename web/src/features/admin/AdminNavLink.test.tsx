@@ -33,4 +33,15 @@ describe('AdminNavLink', () => {
     const link = await screen.findByRole('link', { name: 'Admin' });
     expect(link).toHaveAttribute('href', '/admin/products');
   });
+
+  // Not "Admin orders": Playwright matches role names as substrings, and the
+  // E2E finds the products link by 'Admin'.
+  it('renders a link to all orders for an admin', async () => {
+    server.use(http.get('*/bff/user', () => HttpResponse.json(authFixtures.admin)));
+
+    renderWithProviders(<AdminNavLink />);
+
+    const link = await screen.findByRole('link', { name: 'All orders' });
+    expect(link).toHaveAttribute('href', '/admin/orders');
+  });
 });

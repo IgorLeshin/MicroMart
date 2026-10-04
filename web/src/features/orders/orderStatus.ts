@@ -11,6 +11,15 @@ const CANCELLABLE: readonly OrderStatus[] = ['Created', 'Confirmed', 'Paid'];
 
 export const ORDER_POLL_INTERVAL_MS = 2000;
 
+// Every OrderStatus in lifecycle order, for filters (FR-ORD-08).
+export const ORDER_STATUSES: readonly OrderStatus[] = [
+  'Created',
+  'Confirmed',
+  'Paid',
+  'Completed',
+  'Cancelled',
+];
+
 export function isInFlight(status: OrderStatus): boolean {
   return IN_FLIGHT.includes(status);
 }

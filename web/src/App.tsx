@@ -3,6 +3,8 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AdminNavLink } from './features/admin/AdminNavLink';
 import { AdminProductFormPage } from './features/admin/AdminProductFormPage';
 import { AdminProductsPage } from './features/admin/AdminProductsPage';
+import { AdminOrderPage } from './features/admin/orders/AdminOrderPage';
+import { AdminOrdersPage } from './features/admin/orders/AdminOrdersPage';
 import { RequireAdmin } from './features/admin/RequireAdmin';
 import { AuthNav } from './features/auth/AuthNav';
 import { BasketNavLink } from './features/basket/BasketNavLink';
@@ -59,6 +61,22 @@ function App() {
             element={
               <RequireAdmin>
                 <AdminProductFormPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/orders"
+            element={
+              <RequireAdmin>
+                <AdminOrdersPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/orders/:id"
+            element={
+              <RequireAdmin>
+                <AdminOrderPage />
               </RequireAdmin>
             }
           />
