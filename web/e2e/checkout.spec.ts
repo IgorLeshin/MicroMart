@@ -163,9 +163,9 @@ test('checking out creates an order from the basket, clears it, appears in histo
   expect(createResponse.status(), await createResponse.text()).toBe(201);
   const order = await createResponse.json();
   expect(order.status).toBe('Created');
-  expect(
-    order.items.some((item: { productId: string }) => item.productId === productId),
-  ).toBe(true);
+  expect(order.items.some((item: { productId: string }) => item.productId === productId)).toBe(
+    true,
+  );
 
   // FR-BSK-04: a successful checkout clears the basket it was placed from.
   const basketResponse = await request.get('/api/v1/basket');

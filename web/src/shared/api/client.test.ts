@@ -2,7 +2,7 @@ import { HttpResponse, http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { server } from '../../test/mocks/server';
 import { clearCsrfToken } from './csrf';
-import { catalogClient } from './client';
+import { ApiError, basketClient, catalogClient } from './client';
 
 const PRODUCT_ID = '33333333-3333-3333-3333-333333333333';
 
@@ -63,5 +63,40 @@ describe('catalogClient CSRF middleware', () => {
     await catalogClient.POST('/products/{id}/hide', { params: { path: { id: PRODUCT_ID } } });
 
     expect(csrfHandler).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('every service client', () => {
+  it('carries the CSRF header too, not only the catalog one', async () => {
+    clearCsrfToken();
+    server.use(
+      http.get('*/bff/csrf', () => HttpResponse.json({ token: 'basket-token' })),
+      http.delete('*/api/v1/basket', ({ request }) =>
+        HttpResponse.json({ receivedHeader: request.headers.get('X-CSRF-TOKEN') }),
+      ),
+    );
+
+    const { data } = await basketClient.DELETE('/basket', { parseAs: 'json' });
+
+    expect((data as unknown as { receivedHeader: string | null }).receivedHeader).toBe(
+      'basket-token',
+    );
+  });
+});
+
+describe('ApiError', () => {
+  const problem = { type: 'about:blank', title: 'T', code: 'c', traceId: 't' };
+
+  it('shows a 4xx detail as is', () => {
+    expect(new ApiError({ ...problem, status: 422, detail: 'Basket is empty.' }).message).toBe(
+      'Basket is empty.',
+    );
+  });
+
+  it('hides a 5xx detail behind a generic text but keeps the problem', () => {
+    const error = new ApiError({ ...problem, status: 500, detail: 'Npgsql: timeout' });
+
+    expect(error.message).toBe('Something went wrong. Please try again.');
+    expect(error.problem.detail).toBe('Npgsql: timeout');
   });
 });

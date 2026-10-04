@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../../shared/api/client';
 import { formatMoney } from '../../shared/money';
+import { AddToBasket } from '../basket/AddToBasket';
 import { useProduct } from './useProduct';
 
 export function ProductDetailPage() {
@@ -53,6 +54,9 @@ export function ProductDetailPage() {
           <h1 className="text-2xl font-semibold text-slate-900">{product.name}</h1>
           <p className="mt-2 text-lg font-semibold text-slate-700">{formatMoney(product.price)}</p>
           <p className="mt-4 text-slate-600">{product.description}</p>
+          <div className="mt-6">
+            <AddToBasket productId={product.id} />
+          </div>
         </div>
       </div>
     </main>

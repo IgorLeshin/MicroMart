@@ -1,17 +1,5 @@
+import { loginUrl, logoutUrl } from './authUrls';
 import { useAuthUser } from './useAuthUser';
-
-// /bff/login and /bff/logout are full-page browser navigations (Gateway's
-// own comment on AuthEndpoints.cs), not fetch/XHR calls - plain <a> hrefs,
-// not React Router links or onClick handlers.
-function loginUrl(): string {
-  const returnTo = window.location.pathname + window.location.search;
-  return `/bff/login?returnUrl=${encodeURIComponent(returnTo)}`;
-}
-
-function logoutUrl(): string {
-  const returnTo = window.location.pathname + window.location.search;
-  return `/bff/logout?returnUrl=${encodeURIComponent(returnTo)}`;
-}
 
 export function AuthNav() {
   const { data, isPending } = useAuthUser();

@@ -14,10 +14,10 @@ npm run lint      # ESLint
 npm run build     # tsc -b && vite build
 ```
 
-API types and the client (`src/shared/api/`) are generated from `docs/api/catalog.openapi.yaml` via `openapi-typescript`:
+API types and the client (`src/shared/api/`) are generated from the contracts in `docs/api/*.openapi.yaml` via `openapi-typescript`:
 
 ```bash
-npx openapi-typescript ../docs/api/catalog.openapi.yaml -o src/shared/api/catalog.d.ts
+for s in catalog basket order inventory payment; do npx openapi-typescript ../docs/api/$s.openapi.yaml -o src/shared/api/$s.d.ts; done
 ```
 
 Re-run this whenever the contract changes.

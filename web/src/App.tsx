@@ -5,6 +5,8 @@ import { AdminProductFormPage } from './features/admin/AdminProductFormPage';
 import { AdminProductsPage } from './features/admin/AdminProductsPage';
 import { RequireAdmin } from './features/admin/RequireAdmin';
 import { AuthNav } from './features/auth/AuthNav';
+import { BasketNavLink } from './features/basket/BasketNavLink';
+import { BasketPage } from './features/basket/BasketPage';
 import { CatalogPage } from './features/catalog/CatalogPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
 
@@ -20,6 +22,7 @@ function App() {
               MicroMart
             </Link>
             <div className="flex items-center gap-4">
+              <BasketNavLink />
               <AdminNavLink />
               <AuthNav />
             </div>
@@ -28,6 +31,7 @@ function App() {
         <Routes>
           <Route path="/" element={<CatalogPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/basket" element={<BasketPage />} />
           <Route
             path="/admin/products"
             element={

@@ -20,14 +20,21 @@ export async function loginViaHttp(request: APIRequestContext, user: User) {
     throw new Error('Keycloak login form not found - got:\n' + html.slice(0, 500));
   }
 
-  const result = await request.post(action, { form: { username: user.username, password: user.password } });
+  const result = await request.post(action, {
+    form: { username: user.username, password: user.password },
+  });
   if (!result.ok()) {
     throw new Error(`Keycloak login submit failed: ${result.status()} ${await result.text()}`);
   }
 
-  const state = (await (await request.get('/bff/user')).json()) as { isAuthenticated: boolean; username: string | null };
+  const state = (await (await request.get('/bff/user')).json()) as {
+    isAuthenticated: boolean;
+    username: string | null;
+  };
   if (!state.isAuthenticated || state.username !== user.username) {
-    throw new Error(`Login did not take effect for ${user.username} (got: ${state.username ?? 'anonymous'})`);
+    throw new Error(
+      `Login did not take effect for ${user.username} (got: ${state.username ?? 'anonymous'})`,
+    );
   }
 }
 
@@ -44,17 +51,30 @@ async function ok<T>(response: APIResponse, what: string): Promise<T> {
 }
 
 export async function firstProductId(request: APIRequestContext): Promise<string> {
-  const products = await ok<{ items: { id: string }[] }>(await request.get('/api/v1/products?page=1&pageSize=1'), 'List products');
+  const products = await ok<{ items: { id: string }[] }>(
+    await request.get('/api/v1/products?page=1&pageSize=1'),
+    'List products',
+  );
   return products.items[0].id;
 }
 
 // Absolute set (inventory.openapi.yaml PUT is upsert-to-absolute).
-export async function setStock(request: APIRequestContext, csrf: Record<string, string>, productId: string, quantity: number) {
-  await ok(await request.put(`/api/v1/stock/${productId}`, { headers: csrf, data: { quantity } }), 'Set stock');
+export async function setStock(
+  request: APIRequestContext,
+  csrf: Record<string, string>,
+  productId: string,
+  quantity: number,
+) {
+  await ok(
+    await request.put(`/api/v1/stock/${productId}`, { headers: csrf, data: { quantity } }),
+    'Set stock',
+  );
 }
 
 export async function getStock(request: APIRequestContext, productId: string): Promise<number> {
-  return (await ok<{ quantity: number }>(await request.get(`/api/v1/stock/${productId}`), 'Get stock')).quantity;
+  return (
+    await ok<{ quantity: number }>(await request.get(`/api/v1/stock/${productId}`), 'Get stock')
+  ).quantity;
 }
 
 export type Order = {
@@ -76,8 +96,13 @@ export async function placeOrder(
   if (!reset.ok() && reset.status() !== 404) {
     throw new Error(`Reset basket item failed: ${reset.status()} ${await reset.text()}`);
   }
-  await ok(await request.post('/api/v1/basket/items', { headers: csrf, data: { productId, quantity } }), 'Add to basket');
-  const created = await request.post('/api/v1/orders', { headers: { ...csrf, 'Idempotency-Key': randomUUID() } });
+  await ok(
+    await request.post('/api/v1/basket/items', { headers: csrf, data: { productId, quantity } }),
+    'Add to basket',
+  );
+  const created = await request.post('/api/v1/orders', {
+    headers: { ...csrf, 'Idempotency-Key': randomUUID() },
+  });
   if (created.status() !== 201) {
     throw new Error(`Create order failed: ${created.status()} ${await created.text()}`);
   }
@@ -99,8 +124,15 @@ export async function getOptional<T>(request: APIRequestContext, path: string): 
 
 export type FakeProviderMode = 'Succeed' | 'Decline' | 'Timeout' | 'Random';
 
-export async function setFakeProvider(request: APIRequestContext, csrf: Record<string, string>, mode: FakeProviderMode) {
-  await ok(await request.put('/api/v1/fake-provider', { headers: csrf, data: { mode } }), 'Switch fake provider');
+export async function setFakeProvider(
+  request: APIRequestContext,
+  csrf: Record<string, string>,
+  mode: FakeProviderMode,
+) {
+  await ok(
+    await request.put('/api/v1/fake-provider', { headers: csrf, data: { mode } }),
+    'Switch fake provider',
+  );
 }
 
 // The saga runs asynchronously over Kafka: polling is the only way to see it

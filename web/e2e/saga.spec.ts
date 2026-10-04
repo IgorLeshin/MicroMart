@@ -27,7 +27,11 @@ import {
 // Serial with one login: the fake provider is process-wide state, and every
 // extra login costs Gateway rate-limit budget (see checkout.spec.ts).
 
-type Payment = { status: string; failureReason: string | null; amount: { amount: string; currency: string } };
+type Payment = {
+  status: string;
+  failureReason: string | null;
+  amount: { amount: string; currency: string };
+};
 type Reservation = { status: string };
 
 let api: APIRequestContext;
@@ -37,7 +41,12 @@ let productId: string;
 const STOCK = 100;
 
 function orderReaches(orderId: string, status: string, timeoutMs?: number) {
-  return waitFor(() => getOrder(api, orderId), (o) => o.status === status, `order ${orderId} ${status}`, timeoutMs);
+  return waitFor(
+    () => getOrder(api, orderId),
+    (o) => o.status === status,
+    `order ${orderId} ${status}`,
+    timeoutMs,
+  );
 }
 
 function paymentOf(orderId: string) {
@@ -64,15 +73,28 @@ function sagaReaches(orderId: string, state: string) {
 // release-reservation and refund-payment go to different participants -
 // one finishing says nothing about the other, so each is awaited on its own.
 async function releasedWithStockBack(orderId: string, quantity: number) {
-  await waitFor(() => reservationOf(orderId), (r) => r?.status === 'Released', 'reservation Released');
-  await waitFor(() => getStock(api, productId), (q) => q === quantity, `stock back to ${quantity}`);
+  await waitFor(
+    () => reservationOf(orderId),
+    (r) => r?.status === 'Released',
+    'reservation Released',
+  );
+  await waitFor(
+    () => getStock(api, productId),
+    (q) => q === quantity,
+    `stock back to ${quantity}`,
+  );
 }
 
 // This spec rewrites stock and switches the fake provider for every user of
 // the stack it points at (security review, step 7): local stacks only.
 function isLocal(baseURL: string | undefined) {
   const host = baseURL ? new URL(baseURL).hostname : '';
-  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local') || process.env.E2E_ALLOW_REMOTE === '1';
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.local') ||
+    process.env.E2E_ALLOW_REMOTE === '1'
+  );
 }
 
 async function freshOrder(quantity: number): Promise<Order> {
@@ -85,7 +107,9 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ playwright, baseURL }) => {
   test.setTimeout(60_000);
   if (!isLocal(baseURL)) {
-    throw new Error(`saga.spec.ts changes shared state; refusing to run against ${baseURL} (set E2E_ALLOW_REMOTE=1 to override).`);
+    throw new Error(
+      `saga.spec.ts changes shared state; refusing to run against ${baseURL} (set E2E_ALLOW_REMOTE=1 to override).`,
+    );
   }
 
   // A fresh rate-limit window (fixed window, see checkout.spec.ts).
@@ -94,7 +118,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   await loginViaHttp(api, ADMIN);
   csrf = await csrfHeaders(api);
   const fakeProvider = await api.get('/api/v1/fake-provider');
-  test.skip(fakeProvider.status() === 404, 'The fake provider switch is off in this environment (FR-PAY-01).');
+  test.skip(
+    fakeProvider.status() === 404,
+    'The fake provider switch is off in this environment (FR-PAY-01).',
+  );
   productId = await firstProductId(api);
 });
 
@@ -145,7 +172,11 @@ test('customer cancels after payment: refunded, reservation released, stock back
   expect(cancel.status(), await cancel.text()).toBe(200);
   expect(((await cancel.json()) as Order).cancellationReason).toBe('CustomerRequest');
 
-  await waitFor(() => paymentOf(order.id), (p) => p?.status === 'Refunded', 'payment Refunded');
+  await waitFor(
+    () => paymentOf(order.id),
+    (p) => p?.status === 'Refunded',
+    'payment Refunded',
+  );
   await releasedWithStockBack(order.id, STOCK);
   // Both compensations confirmed back to the orchestrator.
   await sagaReaches(order.id, 'Compensated');
