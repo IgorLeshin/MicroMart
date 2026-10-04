@@ -66,7 +66,11 @@ export class ApiError extends Error {
   // A 4xx detail is written for the caller (business rule, validation) and
   // is shown as is; a 5xx detail may describe server internals, so the user
   // gets a generic text and the full problem stays on `problem` (traceId).
-  constructor(problem: ProblemDetails) {
+  // Not every error body is ProblemDetails: a proxy in front of the Gateway
+  // can answer with HTML or plain text, so the body is normalised against
+  // the HTTP status (when the caller has it) instead of trusted blindly.
+  constructor(body: unknown, httpStatus?: number) {
+    const problem = toProblem(body, httpStatus);
     super(
       problem.status >= 500
         ? 'Something went wrong. Please try again.'
@@ -74,4 +78,21 @@ export class ApiError extends Error {
     );
     this.problem = problem;
   }
+}
+
+function toProblem(body: unknown, httpStatus: number | undefined): ProblemDetails {
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    typeof (body as ProblemDetails).status === 'number'
+  ) {
+    return body as ProblemDetails;
+  }
+  return {
+    type: 'about:blank',
+    title: 'Unexpected response',
+    status: httpStatus ?? 500,
+    code: 'client.unexpected_response',
+    traceId: '',
+  };
 }

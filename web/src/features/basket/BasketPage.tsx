@@ -1,17 +1,36 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney, sumMoney } from '../../shared/money';
 import { loginUrl } from '../auth/authUrls';
 import { useAuthUser } from '../auth/useAuthUser';
+import { CheckoutButton, CheckoutError } from '../orders/CheckoutButton';
+import { useCreateOrder } from '../orders/useOrders';
 import type { Basket } from './basketTypes';
 import { BasketItemRow } from './BasketItemRow';
 import { previousPrices } from './priceMemory';
 import { useBasket, useClearBasket } from './useBasket';
 
+interface Checkout {
+  placeOrder: () => void;
+  isPending: boolean;
+  error: Error | null;
+}
+
 export function BasketPage() {
   const { data: user, isPending: authPending } = useAuthUser();
   const signedIn = user?.isAuthenticated === true;
   const basket = useBasket(signedIn);
+  // Owned here, not by the button: a placed order empties the basket, which
+  // unmounts the item list (and the button) while a retry may still be
+  // running - the page must stay subscribed to see it finish.
+  const createOrder = useCreateOrder();
+  const navigate = useNavigate();
+  const checkout: Checkout = {
+    placeOrder: () =>
+      createOrder.mutate(undefined, { onSuccess: (order) => navigate(`/orders/${order.id}`) }),
+    isPending: createOrder.isPending,
+    error: createOrder.error,
+  };
 
   if (authPending)
     return (
@@ -22,14 +41,14 @@ export function BasketPage() {
 
   if (!signedIn) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <PageShell>
         <p>
           <a href={loginUrl()} className="text-blue-600 underline">
             Log in
           </a>{' '}
           to see your basket.
         </p>
-      </main>
+      </PageShell>
     );
   }
 
@@ -50,21 +69,22 @@ export function BasketPage() {
     );
   }
 
-  return <BasketContents basket={basket.data} />;
+  return <BasketContents basket={basket.data} checkout={checkout} />;
 }
 
-function BasketContents({ basket }: { basket: Basket }) {
+function BasketContents({ basket, checkout }: { basket: Basket; checkout: Checkout }) {
   const clear = useClearBasket();
   const changes = previousPrices();
 
   if (basket.items.length === 0) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <PageShell>
         <p>Your basket is empty.</p>
+        <CheckoutError error={checkout.error} />
         <Link to="/" className="text-blue-600 underline">
           Back to catalog
         </Link>
-      </main>
+      </PageShell>
     );
   }
 
@@ -76,8 +96,7 @@ function BasketContents({ basket }: { basket: Basket }) {
   );
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-semibold text-slate-900">Basket</h1>
+    <PageShell>
       <ul className="mt-4 divide-y divide-slate-200">
         {basket.items.map((item) => (
           <BasketItemRow
@@ -110,10 +129,23 @@ function BasketContents({ basket }: { basket: Basket }) {
       >
         Clear basket
       </button>
-    </main>
+      {/* Order would refuse it anyway (422 order.item.unavailable); the
+          customer removes the item first. */}
+      <CheckoutButton
+        disabled={hasUnavailable}
+        pending={checkout.isPending}
+        onPlaceOrder={checkout.placeOrder}
+      />
+      <CheckoutError error={checkout.error} />
+    </PageShell>
   );
 }
 
 function PageShell({ children }: { children: ReactNode }) {
-  return <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>;
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      <h1 className="text-2xl font-semibold text-slate-900">Basket</h1>
+      {children}
+    </main>
+  );
 }

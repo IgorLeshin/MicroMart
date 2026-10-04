@@ -99,4 +99,12 @@ describe('ApiError', () => {
     expect(error.message).toBe('Something went wrong. Please try again.');
     expect(error.problem.detail).toBe('Npgsql: timeout');
   });
+
+  it('turns a body that is not ProblemDetails into a generic error by HTTP status', () => {
+    expect(new ApiError('<html>Bad gateway</html>', 502).message).toBe(
+      'Something went wrong. Please try again.',
+    );
+    expect(new ApiError('<html>Bad gateway</html>', 502).problem.status).toBe(502);
+    expect(new ApiError(undefined).problem.status).toBe(500);
+  });
 });

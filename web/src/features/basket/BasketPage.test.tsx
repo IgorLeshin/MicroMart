@@ -89,6 +89,7 @@ describe('BasketPage', () => {
         'No longer available',
       ),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Place order' })).toBeDisabled();
   });
 
   it('shows the old price when the catalog price changed since it was last seen (FR-BSK-05)', async () => {

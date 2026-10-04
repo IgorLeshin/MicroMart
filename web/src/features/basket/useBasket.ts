@@ -1,6 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, basketClient } from '../../shared/api/client';
 import type { Basket } from './basketTypes';
+import { endCheckoutAttempt } from '../orders/checkoutAttempt';
 import { recordBasketPrices } from './priceMemory';
 
 export const basketQueryKey = ['basket'] as const;
@@ -27,6 +28,8 @@ export function useBasket(enabled: boolean) {
 // (and older prices) back over the newer one.
 async function applyBasket(queryClient: QueryClient, basket: Basket): Promise<void> {
   await queryClient.cancelQueries({ queryKey: basketQueryKey });
+  // The customer changed the basket: a new checkout is a new attempt.
+  endCheckoutAttempt();
   recordBasketPrices(basket.items);
   queryClient.setQueryData(basketQueryKey, basket);
 }
@@ -79,6 +82,7 @@ export function useClearBasket() {
     },
     onSuccess: async () => {
       await queryClient.cancelQueries({ queryKey: basketQueryKey });
+      endCheckoutAttempt();
       recordBasketPrices([]);
       queryClient.setQueryData<Basket>(
         basketQueryKey,

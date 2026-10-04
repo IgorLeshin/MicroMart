@@ -7,6 +7,9 @@ import { RequireAdmin } from './features/admin/RequireAdmin';
 import { AuthNav } from './features/auth/AuthNav';
 import { BasketNavLink } from './features/basket/BasketNavLink';
 import { BasketPage } from './features/basket/BasketPage';
+import { MyOrdersPage } from './features/orders/MyOrdersPage';
+import { OrderPage } from './features/orders/OrderPage';
+import { OrdersNavLink } from './features/orders/OrdersNavLink';
 import { CatalogPage } from './features/catalog/CatalogPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
 
@@ -23,6 +26,7 @@ function App() {
             </Link>
             <div className="flex items-center gap-4">
               <BasketNavLink />
+              <OrdersNavLink />
               <AdminNavLink />
               <AuthNav />
             </div>
@@ -32,6 +36,8 @@ function App() {
           <Route path="/" element={<CatalogPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
           <Route path="/basket" element={<BasketPage />} />
+          <Route path="/orders" element={<MyOrdersPage />} />
+          <Route path="/orders/:id" element={<OrderPage />} />
           <Route
             path="/admin/products"
             element={
