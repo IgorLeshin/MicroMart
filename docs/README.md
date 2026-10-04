@@ -16,7 +16,7 @@
 | [glossary.md](glossary.md) | Единые термины |
 | [adr/](adr/) | Архитектурные решения, по одному на файл |
 | [prompts/](prompts/README.md) | Журнал промптов реализации с привязкой к фазе и требованиям |
-| [runbooks/](runbooks/) | Как поднять окружение ([dev-setup](runbooks/dev-setup.md)) и сколько ресурсов ест каждый компонент ([resource-footprint](runbooks/resource-footprint.md)) |
+| [runbooks/](runbooks/) | Как поднять окружение ([dev-setup](runbooks/dev-setup.md)) сколько ресурсов ест каждый компонент ([resource-footprint](runbooks/resource-footprint.md)) и как вручную пройти сценарии саги через браузер с телеметрией ([manual-walkthrough](runbooks/manual-walkthrough.md)) |
 
 Появятся по фазам: `api/` (OpenAPI и схемы событий, фаза 1), `runbooks/` (запуск, замер ресурсов, инциденты), `data/` (модели данных, по мере надобности).
 
