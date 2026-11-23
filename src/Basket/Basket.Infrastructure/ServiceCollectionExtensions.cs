@@ -45,7 +45,10 @@ public static class ServiceCollectionExtensions
         // thing that talks to it, wrapping the real, EF-Core-backed
         // BasketRepository (registered concretely so the decorator can take
         // a dependency on it without a self-referential IBasketRepository cycle).
-        services.AddStackExchangeRedisCache(options => options.Configuration = redisConnectionString);
+        // NFR-REL-03: BasketRedisConfiguration makes the client fail fast, so a
+        // Redis outage degrades to Postgres-only instead of 5 s waits.
+        services.AddStackExchangeRedisCache(options =>
+            options.ConfigurationOptions = BasketRedisConfiguration.Create(redisConnectionString));
         services.AddScoped<BasketRepository>();
         services.AddScoped<IBasketRepository, CachedBasketRepository>();
 
