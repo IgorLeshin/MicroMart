@@ -1,0 +1,642 @@
+<!doctype html><html lang="en"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>MicroMart Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --bg: #f3f5f7;
+  --panel: #ffffff;
+  --ink: #17212b;
+  --muted: #5a6773;
+  --line: #ccd5dd;
+  --sync: #1d5fa8;
+  --sync-fill: #e6eef8;
+  --event: #b45f06;
+  --event-fill: #fbeed9;
+  --data: #0f7a6d;
+  --data-fill: #e3f3f0;
+  --danger: #b3261e;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151b; --panel: #171f27; --ink: #e4eaef; --muted: #93a1ad; --line: #2c3946;
+    --sync: #6aa9ee; --sync-fill: #14283f; --event: #f0a54a; --event-fill: #3a2a12;
+    --data: #4cc4b3; --data-fill: #12302d; --danger: #f28b82;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151b; --panel: #171f27; --ink: #e4eaef; --muted: #93a1ad; --line: #2c3946;
+  --sync: #6aa9ee; --sync-fill: #14283f; --event: #f0a54a; --event-fill: #3a2a12;
+  --data: #4cc4b3; --data-fill: #12302d; --danger: #f28b82;
+}
+
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.55; padding-inline: 16px; padding-block: 28px 56px; }
+main { max-width: 1080px; margin-inline: auto; display: flex; flex-direction: column; gap: 40px; }
+header h1 { font-size: clamp(26px, 4vw, 34px); line-height: 1.15; margin: 0 0 8px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 68ch; }
+header code, figcaption code, li code { font-family: var(--mono); font-size: 0.9em; }
+section { display: flex; flex-direction: column; gap: 14px; }
+h2 { font-size: 19px; margin: 0; font-weight: 600; text-wrap: balance; }
+.lead { margin: 0; color: var(--muted); max-width: 72ch; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; }
+.scroll { overflow-x: auto; }
+figure { margin: 0; }
+figure svg { display: block; width: 100%; height: auto; }
+figcaption { margin-top: 12px; color: var(--muted); font-size: 13.5px; max-width: 78ch; }
+.wide-main { min-width: 860px; }
+.wide-saga { min-width: 600px; }
+.wide-outbox { min-width: 820px; }
+
+.phases { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.phases span.k { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: 4px; }
+.phases button { font: 500 13px var(--mono); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+.phases button:hover { border-color: var(--sync); }
+.phases button[aria-pressed="true"] { background: var(--sync); border-color: var(--sync); color: var(--panel); }
+.phases button:focus-visible { outline: 2px solid var(--sync); outline-offset: 2px; }
+.phase-note { margin: 0; min-height: 3em; font-size: 14px; }
+
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.pair h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
+ol.steps { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; max-width: 80ch; }
+
+/* diagram vocabulary */
+.n { transition: opacity .25s ease; }
+.t { fill: var(--ink); font: 600 13px var(--mono); }
+.d { fill: var(--ink); font: 500 11px var(--mono); }
+.s { fill: var(--muted); font: 400 11px var(--mono); }
+.svc { fill: var(--panel); stroke: var(--sync); stroke-width: 1.6; }
+.gw { fill: var(--sync-fill); stroke: var(--sync); stroke-width: 1.6; }
+.ext { fill: var(--panel); stroke: var(--ink); stroke-width: 1.4; }
+.db { fill: var(--data-fill); stroke: var(--data); stroke-width: 1.4; }
+.db-soft { fill: var(--data-fill); stroke: var(--data); stroke-width: 1.4; stroke-dasharray: 4 3; }
+.kf { fill: var(--event-fill); stroke: var(--event); stroke-width: 1.6; }
+.l-sync { stroke: var(--sync); stroke-width: 1.6; fill: none; }
+.l-evt { stroke: var(--event); stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+.l-data { stroke: var(--data); stroke-width: 1.4; fill: none; }
+.l-bad { stroke: var(--danger); stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+.ret { stroke-dasharray: 4 3; }
+.ll { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 4; }
+.alt { fill: none; stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.note { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.lbl { fill: var(--ink); font: 400 11px var(--mono); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.lbl-sync { fill: var(--sync); }
+.lbl-evt { fill: var(--event); }
+.lbl-bad { fill: var(--danger); }
+.lbl-mute { fill: var(--muted); }
+.mk-sync { fill: var(--sync); }
+.mk-evt { fill: var(--event); }
+.mk-data { fill: var(--data); }
+.mk-bad { fill: var(--danger); }
+.badge { fill: var(--panel); stroke: var(--ink); stroke-width: 1.2; }
+.badge-t { fill: var(--ink); font: 600 11px var(--mono); }
+
+@media (prefers-reduced-motion: reduce) { .n { transition: none; } }
+
+/* outbox deep dive */
+details.deep { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+details.deep > summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 14.5px; list-style: none; display: flex; align-items: center; gap: 10px; }
+details.deep > summary::-webkit-details-marker { display: none; }
+details.deep > summary::before { content: "▸"; font-family: var(--mono); color: var(--sync); transition: transform .15s ease; }
+details.deep[open] > summary::before { transform: rotate(90deg); }
+details.deep > summary:focus-visible { outline: 2px solid var(--sync); outline-offset: 2px; border-radius: 6px; }
+details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+.deep-body { padding: 4px 16px 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.deep-body h3 { font-size: 15px; margin: 14px 0 0; font-weight: 600; }
+.deep-body p, .deep-body ul { margin: 0; max-width: 80ch; font-size: 14px; }
+.deep-body ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.deep-body code { font-family: var(--mono); font-size: 0.88em; }
+.deep-body pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; overflow-x: auto; font: 12.5px/1.5 var(--mono); color: var(--ink); }
+.deep-body pre code { font-size: inherit; }
+.deep-body .c { color: var(--muted); }
+.tbl-wrap { overflow-x: auto; }
+.deep-body table { border-collapse: collapse; font-size: 13.5px; min-width: 520px; width: 100%; max-width: 900px; }
+.deep-body th, .deep-body td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.deep-body th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+.ok { color: var(--data); font-weight: 500; }
+.bad { color: var(--danger); font-weight: 500; }
+@media (max-width: 560px) { details.deep > summary .hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { details.deep > summary::before { transition: none; } }
+
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="m-sync" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-sync" d="M0 0 L10 5 L0 10 z"/></marker>
+    <marker id="m-evt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-evt" d="M0 0 L10 5 L0 10 z"/></marker>
+    <marker id="m-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-data" d="M0 0 L10 5 L0 10 z"/></marker>
+    <marker id="m-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="mk-bad" d="M0 0 L10 5 L0 10 z"/></marker>
+  </defs>
+</svg>
+
+<main lang="en" data-lang="en">
+  <header>
+    <h1>MicroMart Architecture</h1>
+    <p>The target picture of the system: services, data stores and how they interact. Each roadmap phase contains only part of this picture. The source of truth is <code>docs/03-architecture-overview.md</code> and the ADRs.</p>
+  </header>
+
+  <section aria-labelledby="h-main-en">
+    <h2 id="h-main-en">Target architecture and when components appear</h2>
+    <p class="lead">Pick a phase and the components that don't exist yet in it will fade out. This shows exactly what each phase adds.</p>
+    <div class="phases" role="group" aria-label="Roadmap phase" data-all="all" data-word="phase">
+      <span class="k">phase</span>
+    </div>
+    <p class="phase-note" aria-live="polite"></p>
+
+    <div class="panel scroll">
+      <figure class="wide-main">
+        <svg class="main-svg" viewBox="0 0 1020 570" role="img" aria-label="The client reaches services through the API Gateway. Each service owns its own PostgreSQL database. Order, Inventory, Payment and Notification exchange events through Kafka. Keycloak issues tokens.">
+          <!-- Row A: client + Keycloak -->
+          <g class="n" data-phase="1">
+            <rect class="ext" x="10" y="16" width="220" height="64" rx="4"/>
+            <text class="t" x="120" y="44" text-anchor="middle">React SPA</text>
+            <text class="s" x="120" y="63" text-anchor="middle">Vite · TypeScript</text>
+          </g>
+          <g class="n" data-phase="2">
+            <rect class="ext" x="780" y="16" width="230" height="64" rx="4"/>
+            <text class="t" x="895" y="44" text-anchor="middle">Keycloak</text>
+            <text class="s" x="895" y="63" text-anchor="middle">OIDC · roles · PG keycloak</text>
+            <line class="l-sync" x1="230" y1="48" x2="780" y2="48" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="505" y="42" text-anchor="middle">sign-in: OIDC Authorization Code (redirect)</text>
+            <line class="l-sync ret" x1="895" y1="130" x2="895" y2="80" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="887" y="110" text-anchor="end">JWKS</text>
+          </g>
+
+          <!-- Gateway -->
+          <g class="n" data-phase="1">
+            <rect class="gw" x="10" y="130" width="1000" height="48" rx="4"/>
+            <text class="t" x="30" y="159">API Gateway · YARP</text>
+            <text class="s" x="330" y="159">routing · BFF (sign-in, sessions) · JWT validation · rate limiting</text>
+            <line class="l-sync" x1="120" y1="80" x2="120" y2="130" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="128" y="110">HTTPS · cookie session</text>
+          </g>
+
+          <!-- Gateway -> services -->
+          <g class="n" data-phase="1">
+            <line class="l-sync" x1="70" y1="178" x2="70" y2="240" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="78" y="214">REST/JSON</text>
+          </g>
+          <g class="n" data-phase="2">
+            <line class="l-sync" x1="246" y1="178" x2="246" y2="240" marker-end="url(#m-sync)"/>
+          </g>
+          <g class="n" data-phase="3">
+            <line class="l-sync" x1="422" y1="178" x2="422" y2="240" marker-end="url(#m-sync)"/>
+          </g>
+
+          <!-- Services -->
+          <g class="n" data-phase="1">
+            <rect class="svc" x="10" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="70" y="264" text-anchor="middle">Catalog</text>
+            <text class="s" x="70" y="282" text-anchor="middle">REST · EF Core</text>
+            <text class="s" x="70" y="302" text-anchor="middle">phase 1</text>
+            <line class="l-data" x1="70" y1="314" x2="70" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="32" y="352" width="76" height="36" rx="3"/>
+            <text class="d" x="70" y="374" text-anchor="middle">PG catalog</text>
+          </g>
+          <g class="n" data-phase="2">
+            <rect class="svc" x="186" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="246" y="264" text-anchor="middle">Basket</text>
+            <text class="s" x="246" y="282" text-anchor="middle">REST · cache-aside</text>
+            <text class="s" x="246" y="302" text-anchor="middle">phase 2</text>
+            <line class="l-data" x1="246" y1="314" x2="246" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="208" y="352" width="76" height="34" rx="3"/>
+            <text class="d" x="246" y="373" text-anchor="middle">PG basket</text>
+            <path class="l-data ret" d="M294 314 L294 415 L284 415" marker-end="url(#m-data)"/>
+            <rect class="db-soft" x="208" y="398" width="76" height="34" rx="3"/>
+            <text class="d" x="246" y="419" text-anchor="middle">Redis cache</text>
+            <line class="l-sync" x1="186" y1="277" x2="130" y2="277" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="158" y="270" text-anchor="middle">prices</text>
+          </g>
+          <g class="n" data-phase="3">
+            <rect class="svc" x="362" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="422" y="264" text-anchor="middle">Order</text>
+            <text class="s" x="422" y="282" text-anchor="middle">REST · outbox</text>
+            <text class="s" x="422" y="302" text-anchor="middle">phase 3</text>
+            <line class="l-data" x1="422" y1="314" x2="422" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="384" y="352" width="76" height="36" rx="3"/>
+            <text class="d" x="422" y="374" text-anchor="middle">PG orders</text>
+            <line class="l-evt" x1="470" y1="314" x2="470" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
+            <text class="lbl lbl-evt" x="478" y="430">pub/sub</text>
+          </g>
+          <g class="n" data-phase="3">
+            <rect class="svc" x="538" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="598" y="264" text-anchor="middle">Inventory</text>
+            <text class="s" x="598" y="282" text-anchor="middle">events · stock</text>
+            <text class="s" x="598" y="302" text-anchor="middle">phase 3</text>
+            <line class="l-data" x1="598" y1="314" x2="598" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="560" y="352" width="76" height="36" rx="3"/>
+            <text class="d" x="598" y="374" text-anchor="middle">PG inventory</text>
+            <line class="l-evt" x1="646" y1="314" x2="646" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
+          </g>
+          <g class="n" data-phase="6">
+            <rect class="svc" x="714" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="774" y="264" text-anchor="middle">Payment</text>
+            <text class="s" x="774" y="282" text-anchor="middle">fake provider</text>
+            <text class="s" x="774" y="302" text-anchor="middle">phase 6</text>
+            <line class="l-data" x1="774" y1="314" x2="774" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="736" y="352" width="76" height="36" rx="3"/>
+            <text class="d" x="774" y="374" text-anchor="middle">PG payment</text>
+            <line class="l-evt" x1="822" y1="314" x2="822" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
+          </g>
+          <g class="n" data-phase="8">
+            <rect class="svc" x="890" y="240" width="120" height="74" rx="4"/>
+            <text class="t" x="950" y="264" text-anchor="middle">Notification</text>
+            <text class="s" x="950" y="282" text-anchor="middle">email sandbox</text>
+            <text class="s" x="950" y="302" text-anchor="middle">phase 8</text>
+            <line class="l-data" x1="950" y1="314" x2="950" y2="352" marker-end="url(#m-data)"/>
+            <rect class="db" x="912" y="352" width="76" height="36" rx="3"/>
+            <text class="d" x="950" y="374" text-anchor="middle">PG notif</text>
+            <line class="l-evt" x1="998" y1="314" x2="998" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
+          </g>
+
+          <!-- Kafka -->
+          <g class="n" data-phase="3">
+            <rect class="kf" x="10" y="480" width="1000" height="50" rx="4"/>
+            <text class="t" x="30" y="510">Apache Kafka</text>
+            <text class="s" x="180" y="510">events: OrderCreated · StockReserved · PaymentSucceeded · … | outbox, idempotent consumers</text>
+          </g>
+
+          <!-- Legend -->
+          <line class="l-sync" x1="10" y1="553" x2="46" y2="553" marker-end="url(#m-sync)"/>
+          <text class="s" x="54" y="557">synchronous call (HTTP)</text>
+          <line class="l-evt" x1="290" y1="553" x2="326" y2="553" marker-end="url(#m-evt)"/>
+          <text class="s" x="334" y="557">event via Kafka (asynchronous)</text>
+          <rect class="db" x="640" y="544" width="30" height="18" rx="3"/>
+          <text class="s" x="678" y="557">store owned by one service; dashed = cache</text>
+        </svg>
+        <figcaption>The client talks only to the Gateway. Each service owns its database, and other services' databases are off limits (NFR-ARC-01). Services talk to each other either synchronously (Basket and Order ask Catalog for prices; only the Basket link is drawn) or through events in Kafka. The Gateway handles sign-in as a BFF: tokens stay on the server and the browser only gets a cookie session (ADR-0014). JWT signatures are checked against Keycloak's keys (JWKS), without calling Keycloak on every request.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-cache-en">
+    <h2 id="h-cache-en">Basket: PostgreSQL as the source of truth, Redis as a cache</h2>
+    <p class="lead">A basket lives for a long time and is available from any device (FR-BSK-01/02), so the truth is stored in PostgreSQL. Redis only speeds up reads and can be lost without losing data.</p>
+    <div class="pair">
+      <div class="panel scroll">
+        <h3>Reading the basket</h3>
+        <figure>
+          <svg viewBox="0 0 460 240" role="img" aria-label="Read: Basket API asks Redis first; on a miss it reads PostgreSQL and puts the result into Redis with a TTL.">
+            <rect class="ext" x="5" y="8" width="110" height="32" rx="4"/><text class="t" x="60" y="29" text-anchor="middle">Basket API</text>
+            <rect class="db-soft" x="175" y="8" width="110" height="32" rx="4"/><text class="t" x="230" y="29" text-anchor="middle">Redis</text>
+            <rect class="db" x="345" y="8" width="110" height="32" rx="4"/><text class="t" x="400" y="29" text-anchor="middle">PostgreSQL</text>
+            <line class="ll" x1="60" y1="40" x2="60" y2="236"/><line class="ll" x1="230" y1="40" x2="230" y2="236"/><line class="ll" x1="400" y1="40" x2="400" y2="236"/>
+            <line class="l-sync" x1="60" y1="78" x2="230" y2="78" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="145" y="71" text-anchor="middle">1 GET basket:42</text>
+            <line class="l-sync ret" x1="230" y1="106" x2="60" y2="106" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="145" y="99" text-anchor="middle">2 hit: return it</text>
+            <rect class="alt" x="20" y="122" width="420" height="108" rx="4"/>
+            <text class="lbl lbl-mute" x="28" y="138">on a miss</text>
+            <line class="l-sync" x1="60" y1="164" x2="400" y2="164" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="315" y="157" text-anchor="middle">3 SELECT</text>
+            <line class="l-sync ret" x1="400" y1="188" x2="60" y2="188" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="315" y="181" text-anchor="middle">4 rows</text>
+            <line class="l-data" x1="60" y1="214" x2="230" y2="214" marker-end="url(#m-data)"/>
+            <text class="lbl lbl-mute" x="145" y="207" text-anchor="middle">5 SET + TTL</text>
+          </svg>
+        </figure>
+      </div>
+      <div class="panel scroll">
+        <h3>Changing the basket</h3>
+        <figure>
+          <svg viewBox="0 0 460 170" role="img" aria-label="Write: Basket API commits the change to PostgreSQL first, then deletes the key in Redis.">
+            <rect class="ext" x="5" y="8" width="110" height="32" rx="4"/><text class="t" x="60" y="29" text-anchor="middle">Basket API</text>
+            <rect class="db" x="175" y="8" width="110" height="32" rx="4"/><text class="t" x="230" y="29" text-anchor="middle">PostgreSQL</text>
+            <rect class="db-soft" x="345" y="8" width="110" height="32" rx="4"/><text class="t" x="400" y="29" text-anchor="middle">Redis</text>
+            <line class="ll" x1="60" y1="40" x2="60" y2="166"/><line class="ll" x1="230" y1="40" x2="230" y2="166"/><line class="ll" x1="400" y1="40" x2="400" y2="166"/>
+            <line class="l-sync" x1="60" y1="78" x2="230" y2="78" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="145" y="71" text-anchor="middle">1 UPDATE · COMMIT</text>
+            <line class="l-sync ret" x1="230" y1="106" x2="60" y2="106" marker-end="url(#m-sync)"/>
+            <text class="lbl" x="145" y="99" text-anchor="middle">2 ok</text>
+            <line class="l-data" x1="60" y1="142" x2="400" y2="142" marker-end="url(#m-data)"/>
+            <text class="lbl lbl-mute" x="315" y="135" text-anchor="middle">3 DEL basket:42</text>
+          </svg>
+        </figure>
+      </div>
+    </div>
+    <p class="lead" style="font-size:13.5px">The cache-aside pattern. On write the key is deleted rather than overwritten: the next read refills the cache with fresh data, and there is no risk of writing a stale value into the cache. A guest basket (Redis only) is in the backlog, FR-BSK-06.</p>
+  </section>
+
+  <section aria-labelledby="h-outbox-en">
+    <h2 id="h-outbox-en">How an event is never lost: transactional outbox</h2>
+    <p class="lead">You can't write to the database and send to Kafka in one operation. The outbox turns two operations into one database transaction plus reliable delivery (NFR-ARC-03/04, phase 3).</p>
+    <div class="panel scroll">
+      <figure class="wide-outbox">
+        <svg viewBox="0 0 1000 160" role="img" aria-label="Order API writes the order and an outbox record in one PostgreSQL transaction; the relay publishes the record to Kafka; the Inventory consumer drops duplicates using the processed_messages table.">
+          <rect class="ext" x="10" y="50" width="100" height="60" rx="4"/><text class="t" x="60" y="85" text-anchor="middle">Order API</text>
+
+          <rect class="alt" x="170" y="26" width="180" height="108" rx="4"/>
+          <text class="lbl lbl-mute" x="180" y="44">PostgreSQL · one transaction</text>
+          <rect class="db" x="184" y="62" width="70" height="52" rx="3"/><text class="d" x="219" y="93" text-anchor="middle">orders</text>
+          <rect class="db" x="266" y="62" width="70" height="52" rx="3"/><text class="d" x="301" y="93" text-anchor="middle">outbox</text>
+
+          <rect class="ext" x="410" y="50" width="100" height="60" rx="4"/><text class="t" x="460" y="77" text-anchor="middle">Outbox</text><text class="t" x="460" y="94" text-anchor="middle">relay</text>
+          <rect class="kf" x="570" y="50" width="90" height="60" rx="4"/><text class="t" x="615" y="85" text-anchor="middle">Kafka</text>
+          <rect class="svc" x="720" y="50" width="110" height="60" rx="4"/><text class="t" x="775" y="77" text-anchor="middle">Inventory</text><text class="s" x="775" y="94" text-anchor="middle">consumer</text>
+          <rect class="db" x="890" y="50" width="100" height="60" rx="3"/><text class="d" x="940" y="77" text-anchor="middle">PG inventory</text><text class="s" x="940" y="94" text-anchor="middle">processed_messages</text>
+
+          <line class="l-data" x1="110" y1="80" x2="170" y2="80" marker-end="url(#m-data)"/>
+          <line class="l-sync" x1="350" y1="80" x2="410" y2="80" marker-end="url(#m-sync)"/>
+          <line class="l-evt" x1="510" y1="80" x2="570" y2="80" marker-end="url(#m-evt)"/>
+          <line class="l-evt" x1="660" y1="80" x2="720" y2="80" marker-end="url(#m-evt)"/>
+          <line class="l-data" x1="830" y1="80" x2="890" y2="80" marker-end="url(#m-data)"/>
+
+          <g><circle class="badge" cx="140" cy="80" r="10"/><text class="badge-t" x="140" y="84" text-anchor="middle">1</text></g>
+          <g><circle class="badge" cx="380" cy="80" r="10"/><text class="badge-t" x="380" y="84" text-anchor="middle">2</text></g>
+          <g><circle class="badge" cx="540" cy="80" r="10"/><text class="badge-t" x="540" y="84" text-anchor="middle">3</text></g>
+          <g><circle class="badge" cx="690" cy="80" r="10"/><text class="badge-t" x="690" y="84" text-anchor="middle">4</text></g>
+          <g><circle class="badge" cx="860" cy="80" r="10"/><text class="badge-t" x="860" y="84" text-anchor="middle">5</text></g>
+        </svg>
+      </figure>
+    </div>
+    <ol class="steps">
+      <li>One transaction: the order row and the event row in <code>outbox</code>. Either both exist or neither does.</li>
+      <li>The relay reads unpublished outbox rows.</li>
+      <li>It publishes the event to Kafka and marks the row as sent. If a failure happens between these two steps, the event is sent again.</li>
+      <li>Kafka delivers the event to the consumer at least once (at-least-once), so duplicates are possible.</li>
+      <li>In one transaction the consumer writes the <code>messageId</code> to <code>processed_messages</code> and applies the change. A repeated message with the same id is ignored (idempotency).</li>
+    </ol>
+
+    <details class="deep" id="outbox-details-en">
+      <summary>More detail: how it works <span class="hint">tables, relay, idempotent consumer, failure scenarios</span></summary>
+      <div class="deep-body">
+
+        <h3>The problem: dual write</h3>
+        <p>Order has to save the order in <code>PG orders</code> and publish <code>OrderCreated</code> to Kafka. These are two separate systems with no shared transaction: PostgreSQL and Kafka don't take part in a common 2PC. Whichever order you do the two actions in, something breaks:</p>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Order of actions</th><th>Where it failed</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>DB commit → send to Kafka</td><td>process crashed or Kafka was down after the commit</td><td class="bad">the order exists but there's no event: Inventory never reserves stock, the saga hangs</td></tr>
+            <tr><td>send to Kafka → DB commit</td><td>the commit rolled back (constraint, timeout, crash)</td><td class="bad">an event about an order that doesn't exist: stock is reserved for nothing</td></tr>
+          </tbody>
+        </table></div>
+        <p>The outbox removes the problem: the business operation never writes to Kafka at all. It writes only to its own database, and a separate process takes care of sending.</p>
+
+        <h3>Step 1. Order and event in one transaction</h3>
+        <p>Next to the orders table, in the same database, there's an <code>outbox</code> table:</p>
+<pre><code>CREATE TABLE outbox (
+    id            uuid PRIMARY KEY,        <span class="c">-- also the messageId for consumers</span>
+    aggregate_id  uuid        NOT NULL,    <span class="c">-- orderId, becomes the Kafka message key</span>
+    type          text        NOT NULL,    <span class="c">-- 'OrderCreated'</span>
+    payload       jsonb       NOT NULL,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    published_at  timestamptz NULL         <span class="c">-- NULL = not sent yet</span>
+);
+CREATE INDEX ix_outbox_unpublished ON outbox (created_at) WHERE published_at IS NULL;</code></pre>
+        <p>The command handler adds both rows and calls <code>SaveChanges</code> once; EF Core runs it in a single transaction:</p>
+<pre><code>var order = Order.Create(cmd);
+db.Orders.Add(order);
+db.Outbox.Add(new OutboxMessage {
+    Id          = Guid.NewGuid(),
+    AggregateId = order.Id,
+    Type        = nameof(OrderCreated),
+    Payload     = JsonSerializer.Serialize(new OrderCreated(order.Id, order.Lines))
+});
+await db.SaveChangesAsync(ct);   <span class="c">// both rows or neither</span></code></pre>
+        <p>After the commit the event is "accepted for sending": it sits on disk next to the order and survives a service crash. So the API can answer the client with <code>201 Created</code> right away without waiting for Kafka.</p>
+
+        <h3>Steps 2–3. Relay: read and publish</h3>
+        <p>The relay is a background process (a <code>BackgroundService</code> inside Order). In a loop it runs:</p>
+<pre><code>BEGIN;
+SELECT * FROM outbox
+WHERE published_at IS NULL
+ORDER BY created_at
+LIMIT 100
+FOR UPDATE SKIP LOCKED;   <span class="c">-- Order replicas won't grab the same rows</span>
+<span class="c">-- for each row: produce to Kafka, wait for the ack</span>
+UPDATE outbox SET published_at = now() WHERE id = ANY(@sentIds);
+COMMIT;</code></pre>
+        <ul>
+          <li><b>Send first, then mark.</b> If the relay crashes after sending but before the <code>UPDATE</code>, the event is sent again after restart. You get a duplicate, not a loss. In the reverse order the same failure would lose the event. The outbox deliberately trades the risk of loss for the risk of a duplicate, because duplicates are filtered out by the consumer.</li>
+          <li><b>Wait for the broker's acknowledgement.</b> The producer is configured with <code>acks=all</code> and <code>EnableIdempotence=true</code>. A row is marked as sent only after the ack.</li>
+          <li><b>The message key is <code>aggregate_id</code>.</b> All events for one order land in the same partition and are read in the order they were created.</li>
+          <li><b><code>outbox.id</code> goes into the message header as <code>messageId</code>.</b> It's generated once when the row is written, so it stays the same when the event is resent. The consumer uses it to spot repeats.</li>
+          <li><b>Latency.</b> Polling every 100–500 ms adds the same delay to events. The alternative is CDC: Debezium reads the PostgreSQL WAL and publishes outbox rows without polling. It's faster but adds another component.</li>
+          <li><b>Cleanup.</b> Sent rows are deleted periodically, for example after 7 days.</li>
+        </ul>
+
+        <h3>Step 4. Kafka: at least once</h3>
+        <p>The consumer commits its offset only after successful processing. If it crashes between processing and committing the offset, it gets the same message again after restart. Committing the offset before processing would give at-most-once delivery, with losses. So duplicates come from two sources: the relay (step 3) and redelivery (step 4). That's why the consumer must be idempotent.</p>
+
+        <h3>Step 5. Idempotent consumer (inbox)</h3>
+<pre><code>CREATE TABLE processed_messages (
+    message_id   uuid PRIMARY KEY,
+    processed_at timestamptz NOT NULL DEFAULT now()
+);</code></pre>
+<pre><code>await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
+    $"INSERT INTO processed_messages (message_id) VALUES ({messageId}) ON CONFLICT DO NOTHING", ct);
+if (inserted == 0) { await tx.RollbackAsync(ct); return; }   <span class="c">// already processed — skip</span>
+
+stock.Reserve(evt.OrderId, evt.Lines);                        <span class="c">// business change</span>
+db.Outbox.Add(new OutboxMessage { /* StockReserved */ });     <span class="c">// the reply goes through the outbox too</span>
+await db.SaveChangesAsync(ct);
+await tx.CommitAsync(ct);
+<span class="c">// only after this — commit the Kafka offset</span></code></pre>
+        <p>The message marker and the reservation are committed or rolled back together. If the message arrives a second time, the primary key won't let the same <code>messageId</code> be inserted, and processing is skipped. Together, at-least-once delivery and idempotent processing give an "exactly once" effect (effectively-once).</p>
+        <p>Inventory sends its reply event <code>StockReserved</code> through its own outbox as well. Every saga service is both a consumer with an inbox and a producer with an outbox. That's how the reliable chain Order → Inventory → Payment → Notification is built.</p>
+
+        <h3>What happens on each failure</h3>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Where it failed</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>Order before commit</td><td class="ok">no order and no event; the client gets an error and can retry</td></tr>
+            <tr><td>Order after commit, Kafka is down</td><td class="ok">the event waits in the outbox; the relay sends it once Kafka is back</td></tr>
+            <tr><td>relay between sending and marking</td><td class="ok">resent; the duplicate is dropped by <code>processed_messages</code></td></tr>
+            <tr><td>Inventory between DB commit and offset commit</td><td class="ok">redelivered; the duplicate is dropped</td></tr>
+            <tr><td>Inventory in the middle of processing</td><td class="ok">transaction rolled back, offset not committed, the message comes again</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Implementation and monitoring</h3>
+        <p>In .NET, ready-made outbox and inbox are available in MassTransit (EF Core Outbox), Wolverine and DotNetCore.CAP. For learning purposes, a hand-written implementation following the scheme above shows the mechanics better. The key metric is the age of the oldest unsent outbox row. If it keeps growing, the relay is stuck.</p>
+      </div>
+    </details>
+  </section>
+
+  <section aria-labelledby="h-saga-en">
+    <h2 id="h-saga-en">Order saga: choreography and compensation</h2>
+    <p class="lead">Phase 6. There's no central coordinator: each service reacts to an event and publishes its own. If payment is declined, the steps already done are undone with compensating events. Later we'll rewrite the same logic as orchestration and compare.</p>
+    <div class="panel scroll">
+      <figure class="wide-saga">
+        <svg viewBox="0 0 680 440" role="img" aria-label="Order saga. Success: OrderCreated, StockReserved, PaymentSucceeded, order paid. Failure: PaymentFailed, the warehouse releases the reservation, StockReleased, order cancelled.">
+          <rect class="ext" x="25" y="8" width="130" height="34" rx="4"/><text class="t" x="90" y="30" text-anchor="middle">Order</text>
+          <rect class="svc" x="275" y="8" width="130" height="34" rx="4"/><text class="t" x="340" y="30" text-anchor="middle">Inventory</text>
+          <rect class="svc" x="525" y="8" width="130" height="34" rx="4"/><text class="t" x="590" y="30" text-anchor="middle">Payment</text>
+          <line class="ll" x1="90" y1="42" x2="90" y2="436"/><line class="ll" x1="340" y1="42" x2="340" y2="436"/><line class="ll" x1="590" y1="42" x2="590" y2="436"/>
+
+          <rect class="alt" x="8" y="60" width="664" height="164" rx="4"/>
+          <text class="lbl lbl-mute" x="18" y="77">success</text>
+          <line class="l-evt" x1="90" y1="104" x2="340" y2="104" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="215" y="97" text-anchor="middle">OrderCreated</text>
+          <line class="l-evt" x1="340" y1="140" x2="590" y2="140" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="465" y="133" text-anchor="middle">StockReserved</text>
+          <line class="l-evt" x1="590" y1="176" x2="90" y2="176" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="340" y="169" text-anchor="middle">PaymentSucceeded</text>
+          <rect class="note" x="40" y="188" width="100" height="26" rx="3"/><text class="d" x="90" y="205" text-anchor="middle">Paid</text>
+
+          <rect class="alt" x="8" y="240" width="664" height="192" rx="4"/>
+          <text class="lbl lbl-mute" x="18" y="257">payment declined (after StockReserved)</text>
+          <line class="l-bad" x1="590" y1="286" x2="340" y2="286" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="465" y="279" text-anchor="middle">PaymentFailed</text>
+          <rect class="note" x="262" y="300" width="156" height="26" rx="3"/><text class="d" x="340" y="317" text-anchor="middle">release reservation</text>
+          <line class="l-bad" x1="340" y1="356" x2="90" y2="356" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="215" y="349" text-anchor="middle">StockReleased</text>
+          <rect class="note" x="40" y="376" width="100" height="26" rx="3"/><text class="d" x="90" y="393" text-anchor="middle">Cancelled</text>
+        </svg>
+        <figcaption>Orange dashes are regular events, red are compensations. Every arrow goes through Kafka, not directly between services. The weak spot of choreography: the order logic is spread across three services, and the full scenario is visible only from traces and documentation. That's exactly what we'll later compare with orchestration.</figcaption>
+      </figure>
+    </div>
+
+    <details class="deep" id="saga-details-en">
+      <summary>More detail: how the saga works <span class="hint">statuses, subscriptions, compensations, timeouts, isolation</span></summary>
+      <div class="deep-body">
+
+        <h3>Why a saga</h3>
+        <p>Placing an order touches three databases: <code>PG orders</code>, <code>PG inventory</code> and <code>PG payment</code>. There's no single ACID transaction across all three: each service has its own database (NFR-ARC-01), and distributed transactions (2PC) between them aren't used. A saga replaces one big transaction with a chain of local ones. Each step is an ordinary transaction in its own database that ends by publishing an event through the outbox. The next service reacts to that event with its own local transaction.</p>
+        <p>A saga has no <code>ROLLBACK</code>: earlier steps are already committed in other databases. Instead of a rollback it runs <b>compensating transactions</b>. These are new operations that undo the effect in business terms, for example "release the reservation" rather than "undo the insert".</p>
+
+        <h3>Choreography: who subscribes to what</h3>
+        <p>There's no coordinator. Each service knows only its own subscriptions: which event to listen to, what to do and what to publish in reply. The whole scenario emerges from these rules.</p>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Event</th><th>Listener</th><th>Local transaction</th><th>Publishes</th></tr></thead>
+          <tbody>
+            <tr><td><code>OrderCreated</code></td><td>Inventory</td><td>reserve stock</td><td><code>StockReserved</code> or <code>StockReservationFailed</code>*</td></tr>
+            <tr><td><code>StockReserved</code></td><td>Payment</td><td>charge via the fake provider</td><td><code>PaymentSucceeded</code> or <code>PaymentFailed</code></td></tr>
+            <tr><td><code>StockReserved</code></td><td>Order</td><td>status → <code>AwaitingPayment</code></td><td>—</td></tr>
+            <tr><td><code>PaymentSucceeded</code></td><td>Order</td><td>status → <code>Paid</code></td><td>—</td></tr>
+            <tr><td><code>PaymentSucceeded</code></td><td>Inventory*</td><td>turn the reservation into a final deduction</td><td>—</td></tr>
+            <tr><td><code>PaymentFailed</code></td><td>Inventory</td><td class="bad">compensation: release the reservation</td><td><code>StockReleased</code></td></tr>
+            <tr><td><code>StockReleased</code></td><td>Order</td><td class="bad">status → <code>Cancelled</code></td><td><code>OrderCancelled</code>*</td></tr>
+            <tr><td><code>StockReservationFailed</code>*</td><td>Order</td><td>status → <code>Cancelled</code> (nothing to compensate)</td><td><code>OrderCancelled</code>*</td></tr>
+          </tbody>
+        </table></div>
+        <p style="color:var(--muted);font-size:13px">* These events and subscriptions aren't on the diagram above, but the scenario is incomplete without them. They should be recorded in the saga ADR.</p>
+
+        <h3>The order as a state machine</h3>
+        <p>Order stores the order status and allows only valid transitions. This protects against duplicates and against events that arrive at the wrong time:</p>
+<pre><code>Pending ──StockReserved──▶ AwaitingPayment ──PaymentSucceeded──▶ Paid
+   │                              │
+   │ StockReservationFailed       │ StockReleased (after PaymentFailed)
+   ▼                              ▼
+Cancelled ◀───────────────────────┘          <span class="c">Paid and Cancelled are final</span></code></pre>
+<pre><code>public void MarkPaid()
+{
+    if (Status == OrderStatus.Paid) return;                  <span class="c">// duplicate event — do nothing</span>
+    if (Status != OrderStatus.AwaitingPayment)
+        throw new InvalidStateTransition(Status, OrderStatus.Paid);
+    Status = OrderStatus.Paid;
+}</code></pre>
+        <p>The <code>Pending</code> or <code>AwaitingPayment</code> status acts as a <b>semantic lock</b>: while the saga is running, the order can't be changed or cancelled through the regular API. The client sees the order as "processing".</p>
+
+        <h3>Step types and the point of no return</h3>
+        <ul>
+          <li><b>Compensatable</b> — steps before the point of no return: creating the order and reserving stock. Each has an inverse operation.</li>
+          <li><b>Pivot</b> — payment. If it succeeds, the saga must run to completion. If it fails, all previous steps are compensated.</li>
+          <li><b>Retriable</b> — steps after the pivot: moving the order to <code>Paid</code>, the final stock deduction, later the email from Notification. They don't need to be undone; they're retried until they succeed.</li>
+        </ul>
+        <p>Hence the ordering rule: everything that's easy to undo happens before payment, and everything that's hard or impossible to undo (an email to the customer, shipping) happens after it.</p>
+
+        <h3>Requirements for a compensation</h3>
+        <ul>
+          <li><b>Idempotent.</b> <code>PaymentFailed</code> may arrive twice, but the reservation is released once. Protection is the inbox (<code>processed_messages</code>) plus a check of the reservation's state.</li>
+          <li><b>Cannot "fail".</b> A compensation never ends with a business error: on technical failures it's retried until it goes through. If releasing the reservation is impossible in principle, that's a bug, and the message goes to the DLQ for manual review.</li>
+          <li><b>Undoes the meaning, not the data.</b> Releasing a reservation returns the reserved quantity; it doesn't restore the old stock value, because other orders may have changed stock in the meantime.</li>
+        </ul>
+<pre><code><span class="c">// Inventory: PaymentFailed handler (inside the inbox transaction, as in the outbox section)</span>
+var reservation = await db.Reservations.SingleOrDefaultAsync(r =&gt; r.OrderId == evt.OrderId, ct);
+if (reservation is null || reservation.Status == ReservationStatus.Released)
+    return;                                     <span class="c">// nothing to release, or already released</span>
+
+reservation.Release();                          <span class="c">// available += reserved, status Released</span>
+db.Outbox.Add(OutboxMessage.From(new StockReleased(evt.OrderId)));
+await db.SaveChangesAsync(ct);</code></pre>
+
+        <h3>When no reply ever comes: timeouts</h3>
+        <p>Choreography describes scenarios where an event arrives well. It's harder when Payment hangs and answers neither success nor failure. The stock then stays reserved forever. Deadlines are needed:</p>
+        <ul>
+          <li>A reservation in Inventory stores <code>expires_at</code>, for example 15 minutes. A background job releases expired reservations and publishes <code>StockReleased</code>.</li>
+          <li>Order uses the same deadline to move a stuck order to <code>Cancelled</code>.</li>
+          <li>This creates a race: payment went through, but the reservation was already released by the timeout. It has to be handled explicitly: either Payment checks the deadline before charging, or a late <code>PaymentSucceeded</code> for a cancelled order triggers a refund (another compensation).</li>
+        </ul>
+
+        <h3>What a saga doesn't give you: isolation</h3>
+        <p>A saga gives eventual atomicity (everything done or everything compensated) and consistency, but not isolation. Intermediate states are visible to others. While payment is in progress, stock is already reduced by the reservation, and another customer may see "out of stock" even though the reservation will be released a minute later. That's normal and expected. Countermeasures:</p>
+        <ul>
+          <li><b>Semantic lock</b> — intermediate statuses (<code>Pending</code>, <code>Reserved</code>) that other operations treat with care.</li>
+          <li><b>Reservation instead of deduction</b> — "available" and "reserved" are stored separately, so releasing a reservation doesn't overwrite other changes.</li>
+          <li><b>Row versions</b> (<code>xmin</code>/<code>RowVersion</code> in EF Core) — optimistic locking on stock rows for concurrent reservations.</li>
+        </ul>
+
+        <h3>How to trace a saga</h3>
+        <p>Since the logic is distributed, every event carries <code>orderId</code> as a correlation id and a <code>traceparent</code> header. With OpenTelemetry (phase 4) the whole saga shows up as one trace across Order → Inventory → Payment. Useful metrics: number of orders stuck in intermediate statuses for longer than N minutes, share of compensations, and DLQ size.</p>
+
+        <h3>Choreography vs orchestration</h3>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th></th><th>Choreography (now)</th><th>Orchestration (later)</th></tr></thead>
+          <tbody>
+            <tr><td>Where the scenario logic lives</td><td>spread across service subscriptions</td><td>in one orchestrator (state machine)</td></tr>
+            <tr><td>Coupling</td><td>services don't know about each other, only about events</td><td>the orchestrator knows every participant</td></tr>
+            <tr><td>Timeouts and compensations</td><td>each service implements its own</td><td>described in one place</td></tr>
+            <tr><td>Understanding the scenario</td><td>from traces and documentation</td><td>from the orchestrator code</td></tr>
+            <tr><td>When it fits</td><td>2–4 steps, a simple linear flow</td><td>many steps, branching, complex compensations</td></tr>
+          </tbody>
+        </table></div>
+        <p>In .NET, orchestration is usually built with MassTransit Saga State Machine or Wolverine sagas. The saga state is stored in the orchestrator's database, and it talks to participants through the same outbox and inbox.</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<script>
+(function () {
+  var NOTES = {
+    en: { all: "Target architecture: everything that exists by phase 8.",
+      1: "Phase 1. React SPA, Gateway, Catalog and PostgreSQL. Everything runs with docker compose.",
+      2: "Phase 2. Adds Keycloak (OIDC sign-in) and Basket with PostgreSQL and a Redis cache.",
+      3: "Phase 3. Adds Order, Inventory and Kafka: the first events, outbox and idempotency.",
+      4: "Phase 4. No new boxes: observability (OpenTelemetry) and resilience (Polly) are added across all services.",
+      5: "Phase 5. The same set in local Kubernetes: ingress in front of the Gateway, pods, probes, HPA.",
+      6: "Phase 6. Adds Payment (a stub) and the saga between Order, Inventory and Payment.",
+      7: "Phase 7. The same system in Azure (AKS): databases, Redis and Kafka as pods. Short paid sessions with mandatory teardown.",
+      8: "Phase 8. Adds Notification; later MongoDB and Elasticsearch for notifications and search." }
+  };
+  var MAX = { all: 99, 1: 1, 2: 2, 3: 3, 4: 3, 5: 3, 6: 6, 7: 6, 8: 8 };
+  var ORDER = ["all", "1", "2", "3", "4", "5", "6", "7", "8"];
+  // phase widget, one per language block
+  var mains = document.querySelectorAll("main[data-lang]");
+  Array.prototype.forEach.call(mains, function (root) {
+    var lang = root.getAttribute("data-lang");
+    var box = root.querySelector(".phases");
+    var note = root.querySelector(".phase-note");
+    var svg = root.querySelector(".main-svg");
+    var buttons = [];
+    function apply(id) {
+      var nodes = svg.querySelectorAll(".n");
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i].style.opacity = Number(nodes[i].getAttribute("data-phase")) <= MAX[id] ? "1" : "0.14";
+      }
+      note.textContent = NOTES[lang][id];
+      buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.id === id)); });
+    }
+    ORDER.forEach(function (id) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = id === "all" ? box.getAttribute("data-all") : id;
+      b.dataset.id = id;
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () { apply(id); });
+      box.appendChild(b);
+      buttons.push(b);
+    });
+    apply("all");
+  });
+
+})();
+</script>
+
+</body></html>

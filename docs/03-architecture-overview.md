@@ -1,8 +1,8 @@
 # 03. Architecture Overview
 
-Status: Draft · Updated: 2026-09-23
+Status: Draft · Updated: 2026-11-30
 
-The target architecture. It is built step by step following the [roadmap](02-roadmap.md); in each phase only part of it exists. A visual version with a phase switch: the artifact "MicroMart architecture" (https://claude.ai/artifact/1CQBbiQ9hLz1UrzXaLgK7Z). The source of truth is this document.
+The target architecture. It is built step by step following the [roadmap](02-roadmap.md); in each phase only part of it exists. A visual version with a phase switch: the artifact "MicroMart architecture" (https://claude.ai/artifact/1CQBbiQ9hLz1UrzXaLgK7Z) and its English copy in the repository, [architecture/index.html](architecture/index.html) (open it in a browser; saved on 2026-11-30). The source of truth is this document.
 
 ## C4 Level 1 — context
 
