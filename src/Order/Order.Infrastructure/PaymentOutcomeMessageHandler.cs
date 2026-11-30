@@ -4,7 +4,7 @@ using Order.Application;
 
 namespace Order.Infrastructure;
 
-// Payment's replies from payments.payment.v1 (docs/07 "Оркестрация"):
+// Payment's replies from payments.payment.v1 (docs/07 "Orchestration"):
 // payment.succeeded / failed answer charge-payment, payment.refunded
 // answers refund-payment. Same shape as ReservationOutcomeMessageHandler.
 // Public: unit-tested directly.

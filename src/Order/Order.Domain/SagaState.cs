@@ -1,6 +1,6 @@
 namespace Order.Domain;
 
-// order.openapi.yaml SagaState, docs/07 "Оркестрация" state machine.
+// order.openapi.yaml SagaState, docs/07 "Orchestration" state machine.
 // Final: Completed, Rejected, Compensated. Paid is not final - the customer
 // may still cancel, which refunds (FR-ORD-06).
 public enum SagaState

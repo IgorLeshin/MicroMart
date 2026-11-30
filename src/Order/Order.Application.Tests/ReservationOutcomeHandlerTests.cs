@@ -84,7 +84,7 @@ public class ReservationOutcomeHandlerTests
         _repository.Sagas[order.Id].State.ShouldBe(SagaState.Paid);
     }
 
-    // docs/07 "Переход": an order that was final before orchestration has
+    // docs/07 "Transition from choreography": an order that was final before orchestration has
     // no saga; a stray reply about it is ignored, not an error.
     [Fact]
     public async Task AReplyForAnOrderWithoutSaga_IsIgnored()

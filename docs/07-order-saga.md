@@ -1,32 +1,32 @@
-# 07. Сага заказа
+# 07. Order saga
 
-Статус: Draft · Обновлено: 2026-10-04
+Status: Draft · Updated: 2026-10-04
 
-Как заказ становится согласованным между Order, Inventory и Payment (фаза 6, [ADR-0010](adr/0010-saga-later-choreography-first.md)). Сначала **хореография** — этот документ описывает её; затем **оркестрация** ([ADR-0022](adr/0022-saga-orchestration-approach.md): своя state machine в Order, команды через Kafka, замена хореографии) и письменное сравнение в конце документа.
+How an order becomes consistent between Order, Inventory and Payment (phase 6, [ADR-0010](adr/0010-saga-later-choreography-first.md)). First **choreography** — this document describes it; then **orchestration** ([ADR-0022](adr/0022-saga-orchestration-approach.md): our own state machine in Order, commands through Kafka, replacing the choreography) and a written comparison at the end of the document.
 
-Требования: FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02. Правила событий — [06-api-and-event-conventions.md](06-api-and-event-conventions.md).
+Requirements: FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02. Event rules: [06-api-and-event-conventions.md](06-api-and-event-conventions.md).
 
-## Сценарии и итоговое состояние
+## Scenarios and final state
 
-Фаза закрывается, когда каждый сценарий заканчивается **согласованным** состоянием: статус заказа, резерв и платёж не противоречат друг другу.
+The phase is closed when every scenario ends in a **consistent** state: the order status, the reservation and the payment do not contradict each other.
 
-| Сценарий | Заказ | Резерв (Inventory) | Платёж (Payment) |
-|----------|-------|--------------------|------------------|
-| Успех | `Paid` (→ `Completed` админом) | `Reserved` | `Succeeded` |
-| Нехватка остатков | `Cancelled` (`OutOfStock`) | нет (ничего не списано) | нет |
-| Отказ оплаты | `Cancelled` (`PaymentFailed`) | `Released` | `Failed` |
-| Таймаут провайдера оплаты | `Cancelled` (`PaymentFailed`) | `Released` | `Failed` (`ProviderTimeout`) |
-| Таймаут саги (сервис не ответил) | `Cancelled` (`Timeout`) | `Released` или нет | нет / `Refunded` |
-| Отмена покупателем до оплаты | `Cancelled` (`CustomerRequest`) | `Released` | нет, или `Failed`, если списание уже шло (см. ниже) |
-| Отмена покупателем после оплаты | `Cancelled` (`CustomerRequest`) | `Released` | `Refunded` |
+| Scenario | Order | Reservation (Inventory) | Payment (Payment) |
+|----------|-------|-------------------------|-------------------|
+| Success | `Paid` (→ `Completed` by an admin) | `Reserved` | `Succeeded` |
+| Not enough stock | `Cancelled` (`OutOfStock`) | none (nothing was taken) | none |
+| Payment declined | `Cancelled` (`PaymentFailed`) | `Released` | `Failed` |
+| Payment provider timeout | `Cancelled` (`PaymentFailed`) | `Released` | `Failed` (`ProviderTimeout`) |
+| Saga timeout (a service did not answer) | `Cancelled` (`Timeout`) | `Released` or none | none / `Refunded` |
+| Cancellation by the customer before payment | `Cancelled` (`CustomerRequest`) | `Released` | none, or `Failed` if the charge was already in progress (see below) |
+| Cancellation by the customer after payment | `Cancelled` (`CustomerRequest`) | `Released` | `Refunded` |
 
-Проверка (шаг 7, PR-0084): `web/e2e/saga.spec.ts` прогоняет на одном стенде успех (и завершение админом, после которого отмена — `409`), отмену покупателем после оплаты, отказ оплаты, таймаут провайдера и нехватку остатков, переключая fake-провайдер на лету. Таймаут саги в E2E не входит (5 минут): его проверяют интеграционные тесты Order, и вживую он прошёл в PR-0082 и PR-0083. Отмену покупателем **до** оплаты E2E не воспроизводит: в режиме `Succeed` оплата успевает раньше, чем приходит HTTP-запрос. Этот переход покрыт тестами Order.
+Check (step 7, PR-0084): `web/e2e/saga.spec.ts` runs on one environment the success (and the completion by an admin, after which a cancellation is `409`), cancellation by the customer after payment, payment declined, provider timeout and not enough stock, switching the fake provider on the fly. The saga timeout is not part of the E2E (5 minutes): the Order integration tests check it, and it passed live in PR-0082 and PR-0083. The E2E does not reproduce cancellation by the customer **before** payment: in the `Succeed` mode the payment finishes before the HTTP request arrives. This transition is covered by the Order tests.
 
-Ручная проверка через браузер (фаза 6.1, PR-0098) прошла все семь сценариев, включая отмену до оплаты и таймаут саги. Отмену до оплаты удалось воспроизвести только в режиме `Timeout`: `charge-payment` уже в Payment и идёт попытками Polly (~30 с), когда приходит отмена. Тогда платёж **есть** — `Failed (ProviderTimeout)`, — а `refund-payment` ждёт за списанием в той же партиции и отвечает `NothingToRefund`, когда оно закончится; сага становится `Compensated` после этого ответа. Состояние согласовано (денег не списано), но «платежа нет» верно только для отмены до того, как `charge-payment` дошёл до Payment. Пока списание идёт, `getPayment` отвечает `404`: Payment сохраняет платёж только после ответа провайдера.
+The manual check in the browser (phase 6.1, PR-0098) passed all seven scenarios, including cancellation before payment and the saga timeout. Cancellation before payment could be reproduced only in the `Timeout` mode: `charge-payment` is already in Payment and goes through Polly attempts (~30 s) when the cancellation arrives. Then there **is** a payment — `Failed (ProviderTimeout)` — and `refund-payment` waits behind the charge in the same partition and answers `NothingToRefund` when it finishes; the saga becomes `Compensated` after that reply. The state is consistent (no money was taken), but "no payment" is true only for a cancellation before `charge-payment` reached Payment. While the charge is in progress, `getPayment` answers `404`: Payment saves the payment only after the provider answers.
 
-## Хореография: поток событий
+## Choreography: event flow
 
-Координатора нет: каждый сервис реагирует на чужие события и публикует свои через transactional outbox (NFR-ARC-03). Команды по HTTP есть только на входе (оформление, отмена, завершение) — между сервисами в саге только события.
+There is no coordinator: each service reacts to other services' events and publishes its own through the transactional outbox (NFR-ARC-03). HTTP commands exist only at the entrance (checkout, cancellation, completion) — between services in the saga there are only events.
 
 ```mermaid
 sequenceDiagram
@@ -35,256 +35,256 @@ sequenceDiagram
     participant P as Payment
     O->>O: POST /orders → Created
     O-->>I: order.created
-    alt остатков хватает
+    alt enough stock
         I-->>O: reservation.created
         O->>O: Confirmed
-        O-->>P: order.confirmed (сумма)
-        alt провайдер принял
+        O-->>P: order.confirmed (amount)
+        alt provider accepted
             P-->>O: payment.succeeded
             O->>O: Paid
-        else отказ / таймаут провайдера
+        else provider declined / timed out
             P-->>O: payment.failed
             O->>O: Cancelled (PaymentFailed)
-            O-->>I: order.cancelled → резерв снят
+            O-->>I: order.cancelled → reservation released
         end
-    else не хватает хотя бы одной позиции
+    else at least one item is short
         I-->>O: reservation.rejected
         O->>O: Cancelled (OutOfStock)
-        O-->>I: order.cancelled (резерва нет — no-op)
+        O-->>I: order.cancelled (no reservation — no-op)
     end
 ```
 
-## Топики и события
+## Topics and events
 
-Все ключи сообщений — `orderId` (порядок событий одного заказа внутри топика). `correlationId` = `orderId` во всех событиях саги; `causationId` = `eventId` события, которое вызвало это.
+All message keys are `orderId` (the order of one order's events inside a topic). `correlationId` = `orderId` in all saga events; `causationId` = the `eventId` of the event that caused this one.
 
-| Топик | Издатель | Событие | `data` | Потребители |
-|-------|----------|---------|--------|-------------|
-| `orders.order.v1` | Order | `order.created` (есть) | `orderId`, `userId`, `items[productId, quantity]` | Inventory: резерв |
-| `orders.order.v1` | Order | `order.confirmed` | `orderId`, `userId`, `totalAmount` | Payment: списание |
-| `orders.order.v1` | Order | `order.cancelled` | `orderId`, `reason` | Inventory: снять резерв; Payment: возврат, если оплачено |
+| Topic | Publisher | Event | `data` | Consumers |
+|-------|-----------|-------|--------|-----------|
+| `orders.order.v1` | Order | `order.created` (exists) | `orderId`, `userId`, `items[productId, quantity]` | Inventory: reservation |
+| `orders.order.v1` | Order | `order.confirmed` | `orderId`, `userId`, `totalAmount` | Payment: charge |
+| `orders.order.v1` | Order | `order.cancelled` | `orderId`, `reason` | Inventory: release the reservation; Payment: refund if paid |
 | `inventory.reservation.v1` | Inventory | `reservation.created` | `orderId`, `items[productId, quantity]` | Order: → `Confirmed` |
 | `inventory.reservation.v1` | Inventory | `reservation.rejected` | `orderId`, `shortages[productId, requested, available]` | Order: → `Cancelled` |
 | `payments.payment.v1` | Payment | `payment.succeeded` | `orderId`, `paymentId`, `amount` | Order: → `Paid` |
 | `payments.payment.v1` | Payment | `payment.failed` | `orderId`, `paymentId`, `reason` | Order: → `Cancelled` |
 
-Не публикуются (нет потребителя, YAGNI): `order.paid`, `order.completed`, `reservation.released`, `payment.refunded`. Возврат и снятие резерва видны через admin-API своих сервисов. Если потребитель появится — событие добавляется без ломки (новый `eventType` в том же топике).
+Not published (no consumer, YAGNI): `order.paid`, `order.completed`, `reservation.released`, `payment.refunded`. The refund and the release of the reservation are visible through the admin APIs of their services. If a consumer appears, the event is added without breaking anything (a new `eventType` in the same topic).
 
-**Неизвестный `eventType` пропускается.** В `orders.order.v1` теперь три типа, и каждый потребитель видит все. Потребитель диспетчеризует по `eventType`, а тип, который он не обрабатывает, подтверждает (commit offset) без действия. До фазы 6 это было не так: `OrderCreatedEventParser` не читает `eventType`, и `order.confirmed` с полем `items` списал бы остаток второй раз. Поэтому диспетчеризация вводится **до** публикации первого нового типа.
+**An unknown `eventType` is skipped.** `orders.order.v1` now has three types, and every consumer sees all of them. A consumer dispatches by `eventType`, and a type it does not handle is acknowledged (commit offset) with no action. Before phase 6 this was not the case: `OrderCreatedEventParser` does not read `eventType`, and an `order.confirmed` with an `items` field would have taken the stock a second time. That is why dispatching is introduced **before** the first new type is published.
 
-## Order: машина состояний
+## Order: state machine
 
-| Из | Триггер | В | Публикует |
-|----|---------|---|-----------|
+| From | Trigger | To | Publishes |
+|------|---------|----|-----------|
 | `Created` | `reservation.created` | `Confirmed` | `order.confirmed` |
 | `Created` | `reservation.rejected` | `Cancelled` (`OutOfStock`) | `order.cancelled` |
 | `Confirmed` | `payment.succeeded` | `Paid` | — |
 | `Confirmed` | `payment.failed` | `Cancelled` (`PaymentFailed`) | `order.cancelled` |
-| `Created`, `Confirmed` | дедлайн саги (FR-ORD-07) | `Cancelled` (`Timeout`) | `order.cancelled` |
+| `Created`, `Confirmed` | the saga deadline (FR-ORD-07) | `Cancelled` (`Timeout`) | `order.cancelled` |
 | `Created`, `Confirmed`, `Paid` | `POST /orders/{id}/cancel` (FR-ORD-06) | `Cancelled` (`CustomerRequest`) | `order.cancelled` |
-| `Paid` | `POST /orders/{id}/complete`, админ (FR-ORD-05) | `Completed` | — |
+| `Paid` | `POST /orders/{id}/complete`, admin (FR-ORD-05) | `Completed` | — |
 
-- Любой переход в `Cancelled` публикует `order.cancelled` — единообразно, даже когда компенсировать нечего: потребитель сам знает, есть ли у него что откатывать.
-- Событие, которое пришло в заказ в неподходящем статусе (например, `payment.succeeded` после отмены по таймауту), **игнорируется** с записью в лог, а не считается ошибкой: компенсацию сделает другая сторона (см. гонки ниже).
-- HTTP-переход из недопустимого статуса — `409 Conflict` (ProblemDetails, `code: order.status.invalid_transition`). Повтор уже выполненного перехода (отмена `Cancelled`, завершение `Completed`) — `200` с текущим состоянием и без нового события: клиент, повторивший запрос после сетевого сбоя, не должен получать ошибку.
-- `cancellationReason` хранится в заказе и отдаётся в API (`OutOfStock`, `PaymentFailed`, `Timeout`, `CustomerRequest`).
-- Переход и запись в outbox — одна транзакция. Строка заказа защищена токеном конкурентности (`xmin`): потребитель событий, фоновый дедлайн и HTTP-отмена работают в одном процессе параллельно, и проигравший перечитывает заказ и проверяет статус заново.
-- Реализация (шаг 5, PR-0082): все переходы — через один `OrderTransitionRunner`: дедупликация по `eventId` вызвавшего события → чтение заказа «для изменения» (трекер EF очищается, чтобы повтор увидел запись победителя) → доменный переход (`Applied`/`AlreadyInState`/`NotAllowed`) → один `SaveChanges`: статус, событие (только при `Applied`) и `processed_messages`. Конфликт `xmin` → до 3 попыток; дальше исключение (потребитель повторит сообщение целиком, HTTP — `500`). `xmin` — системная колонка PostgreSQL: сгенерированный EF `AddColumn xmin` удалён из миграции вручную (известное поведение Npgsql при добавлении токена в существующую таблицу).
-- Ответ Payment (шаг 7, PR-0084): Order подписан на `payments.payment.v1` той же группой `order-service`; `payment.succeeded` → `Paid` без публикации, `payment.failed` → `Cancelled (PaymentFailed)` + `order.cancelled`. Порядка **между** топиками нет, но он и не нужен: `payment.*` появляется только после `order.confirmed`, то есть после того, как Order уже обработал `reservation.created`; любое позднее событие проверяется против текущего статуса.
-- Событие о заказе, которого нет в Order, помечается обработанным и игнорируется (лог `Warning`). Дедлайн берёт за проход не больше 100 заказов (индекс `(status, created_at)`), остальные — на следующем проходе.
+- Every transition to `Cancelled` publishes `order.cancelled` — uniformly, even when there is nothing to compensate: the consumer itself knows whether it has anything to undo.
+- An event that arrives for an order in an unsuitable status (for example, `payment.succeeded` after a cancellation by timeout) is **ignored** with a log entry and is not treated as an error: the other side will do the compensation (see the races below).
+- An HTTP transition from a disallowed status is `409 Conflict` (ProblemDetails, `code: order.status.invalid_transition`). Repeating a transition that is already done (cancelling a `Cancelled` order, completing a `Completed` one) is `200` with the current state and without a new event: a client that repeated the request after a network failure must not get an error.
+- `cancellationReason` is stored in the order and returned by the API (`OutOfStock`, `PaymentFailed`, `Timeout`, `CustomerRequest`).
+- The transition and the outbox write are one transaction. The order row is protected by a concurrency token (`xmin`): the event consumer, the background deadline and the HTTP cancellation run in parallel in one process, and the loser re-reads the order and checks the status again.
+- Implementation (step 5, PR-0082): all transitions go through one `OrderTransitionRunner`: deduplication by the `eventId` of the causing event → reading the order "for update" (the EF tracker is cleared so that a retry sees the winner's write) → the domain transition (`Applied`/`AlreadyInState`/`NotAllowed`) → one `SaveChanges`: the status, the event (only on `Applied`) and `processed_messages`. An `xmin` conflict → up to 3 attempts; after that an exception (the consumer retries the whole message, HTTP gives `500`). `xmin` is a PostgreSQL system column: the `AddColumn xmin` generated by EF was removed from the migration by hand (a known Npgsql behaviour when a token is added to an existing table).
+- The Payment reply (step 7, PR-0084): Order subscribes to `payments.payment.v1` with the same `order-service` group; `payment.succeeded` → `Paid` without publishing, `payment.failed` → `Cancelled (PaymentFailed)` + `order.cancelled`. There is no order **between** topics, but it is not needed: `payment.*` appears only after `order.confirmed`, that is, after Order has already processed `reservation.created`; any late event is checked against the current status.
+- An event about an order that does not exist in Order is marked as processed and ignored (a `Warning` log). The deadline takes at most 100 orders per pass (the index `(status, created_at)`), the rest go to the next pass.
 
-## Inventory: резервы
+## Inventory: reservations
 
-- `Stock.Quantity` — **доступный** остаток (то, что можно зарезервировать). `PUT /stock/{productId}` по-прежнему задаёт его абсолютно и не трогает резервы.
-- `Reservation` (ключ `orderId`): позиции и статус `Reserved` → `Released`.
-- `order.created`: резерв **всё или ничего** в одной транзакции. Если хоть одной позиции не хватает (товара без записи остатка — тоже, его остаток считается 0), ничего не меняется и публикуется `reservation.rejected` (FR-INV-03). Иначе остатки уменьшаются, создаётся `Reservation`, публикуется `reservation.created` (FR-INV-02).
-- `order.cancelled`: если есть `Reserved`-резерв — остатки возвращаются, статус `Released`. Нет резерва или уже `Released` — no-op.
-- Резерв оплаченного/завершённого заказа так и остаётся `Reserved`: доставка не моделируется (FR-ORD-05), товар считается ушедшим.
-- Конкурентность: не «прочитать → вычесть → записать» без защиты. Выбрана **пессимистичная блокировка строк** — `SELECT … FROM stocks WHERE product_id = ANY(…) ORDER BY product_id FOR UPDATE` в той же транзакции, что и запись (шаг 4, PR-0081). Первоначальный набросок — условный `UPDATE … WHERE quantity >= n` — отвергнут: `reservation.rejected` должен содержать **точный** `available` по каждой нехватающей позиции, а условный `UPDATE` говорит только «не получилось»; повторное чтение после отката уже может показать другие числа. Блокировка держит прочитанные значения верными до commit; `ORDER BY product_id` — единый порядок захвата, поэтому два заказа с общими товарами не взаимоблокируются. Конкурирующий `PUT /stock` ждёт commit и затем перезаписывает абсолютное значение. Сейчас у `orders.order.v1` одна партиция (`num.partitions=1` — умолчание брокера, проверено вживую), и два резерва параллельно не идут, но блокировка нужна из-за `PUT /stock` и на случай роста числа партиций. Интеграционный тест «10 параллельных заказов на 5 единиц» без `FOR UPDATE` падает (продаётся больше, чем есть), с ним — ровно 5 резервов.
-- Сначала берётся **advisory-блокировка заказа** (`pg_advisory_xact_lock` по хэшу `orderId`, до commit), потом строки остатков. Без неё два события одного заказа с разными `eventId` (например, при перекрытии потребителей во время ребаланса) читали один и тот же статус резерва — тест «8 параллельных отмен» возвращал единицы 8 раз. Блокировка строки `reservations` не подходит: до первого резерва строки нет. Порядок захвата везде один (заказ → остатки по `product_id`), взаимоблокировок нет.
-- **Битое событие** (нет `eventId`/`orderId`/`items`, `Guid.Empty`, `quantity <= 0`, переполнение суммы) — не бизнес-отказ, а ошибка издателя: обработчик бросает исключение, сообщение после повторов уходит в DLQ, `reservation.*` не публикуется. Заказ не зависает навсегда: его отменит дедлайн саги (FR-ORD-07), и пришедший `order.cancelled` для Inventory — no-op. Пустой `eventId` отвергается явно: иначе он попал бы в `processed_messages` и все следующие сообщения без id молча считались бы дублями.
-- Повторный `order.created` для заказа, у которого уже есть резерв, ничего не публикует: первое `reservation.created` уже в outbox и будет доставлено (at-least-once).
-- Остаток защищён и в БД: `CHECK (quantity >= 0)` на `stocks`, `CHECK (quantity > 0)` на `reservation_items`; возврат резерва — `checked`-сложение (админ мог выставить остаток около `int.MaxValue`).
-- `inventory-api` — **ровно 1 реплика, без HPA** (решение владельца, шаг 4): у него теперь такой же outbox relay, как у `order-api`, и то же правило (docs/04 «HPA»).
-- FR-INV-04 (безусловное уменьшение) заменяется этой логикой.
+- `Stock.Quantity` is the **available** stock (what can be reserved). `PUT /stock/{productId}` still sets it as an absolute value and does not touch reservations.
+- `Reservation` (key `orderId`): the items and the status `Reserved` → `Released`.
+- `order.created`: the reservation is **all or nothing** in one transaction. If at least one item is short (a product without a stock record too, its stock counts as 0), nothing changes and `reservation.rejected` is published (FR-INV-03). Otherwise the stock decreases, a `Reservation` is created, `reservation.created` is published (FR-INV-02).
+- `order.cancelled`: if there is a `Reserved` reservation, the stock is returned and the status becomes `Released`. No reservation or already `Released` — a no-op.
+- The reservation of a paid/completed order stays `Reserved`: delivery is not modelled (FR-ORD-05), the goods are considered gone.
+- Concurrency: no unprotected "read → subtract → write". **Pessimistic row locking** is chosen — `SELECT … FROM stocks WHERE product_id = ANY(…) ORDER BY product_id FOR UPDATE` in the same transaction as the write (step 4, PR-0081). The first sketch — a conditional `UPDATE … WHERE quantity >= n` — was rejected: `reservation.rejected` must contain the **exact** `available` for each short item, and a conditional `UPDATE` says only "it did not work"; reading again after the rollback may already show other numbers. The lock keeps the values read correct until the commit; `ORDER BY product_id` is one locking order, so two orders with shared products do not deadlock. A concurrent `PUT /stock` waits for the commit and then overwrites the absolute value. Right now `orders.order.v1` has one partition (`num.partitions=1` is the broker default, checked live), and two reservations do not run in parallel, but the lock is needed because of `PUT /stock` and in case the number of partitions grows. The integration test "10 parallel orders for 5 units" fails without `FOR UPDATE` (more is sold than there is), and with it there are exactly 5 reservations.
+- First an **advisory lock on the order** is taken (`pg_advisory_xact_lock` on the hash of `orderId`, until the commit), then the stock rows. Without it two events of one order with different `eventId`s (for example, when consumers overlap during a rebalance) read the same reservation status — the test "8 parallel cancellations" returned the units 8 times. Locking the `reservations` row does not work: before the first reservation there is no row. The locking order is the same everywhere (order → stock by `product_id`), there are no deadlocks.
+- **A broken event** (no `eventId`/`orderId`/`items`, `Guid.Empty`, `quantity <= 0`, an overflowing sum) is not a business refusal but a publisher error: the handler throws an exception, after retries the message goes to the DLQ, `reservation.*` is not published. The order does not hang forever: the saga deadline cancels it (FR-ORD-07), and the incoming `order.cancelled` is a no-op for Inventory. An empty `eventId` is rejected explicitly: otherwise it would get into `processed_messages`, and all following messages without an id would silently count as duplicates.
+- A repeated `order.created` for an order that already has a reservation publishes nothing: the first `reservation.created` is already in the outbox and will be delivered (at-least-once).
+- The stock is protected in the database too: `CHECK (quantity >= 0)` on `stocks`, `CHECK (quantity > 0)` on `reservation_items`; returning a reservation is a `checked` addition (an admin could have set the stock near `int.MaxValue`).
+- `inventory-api` has **exactly 1 replica, no HPA** (the owner's decision, step 4): it now has the same outbox relay as `order-api`, and the same rule (docs/04 "HPA").
+- FR-INV-04 (the unconditional decrease) is replaced by this logic.
 
-## Payment: fake-провайдер и возвраты
+## Payment: fake provider and refunds
 
-- Новый сервис по [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md), своя БД `postgres-payment`. `Payment` (уникален по `orderId`): сумма, статус `Succeeded` / `Failed` / `Refunded`, причина отказа.
-- `order.confirmed` → вызов провайдера → `payment.succeeded` или `payment.failed`. Повторное событие по тому же `orderId` не списывает второй раз (уникальность + `processed_messages`).
-- `order.cancelled` → если платёж `Succeeded`, вызов возврата у провайдера, статус `Refunded` (FR-PAY-02); иначе no-op.
-- **Fake-провайдер (FR-PAY-01)** — внутрипроцессная реализация `IPaymentProvider`, режимы: `Succeed`, `Decline`, `Timeout` (ответ дольше таймаута Polly), `Random` (временная ошибка с вероятностью `FailureRate`; Polly повторяет, поэтому часть случаев всё же заканчивается успехом).
-  - Режим по умолчанию — переменная окружения `Payment__FakeProvider__Mode`.
-  - Переключение на лету — `PUT /fake-provider` (только `admin`), включается флагом `Payment__FakeProvider__AllowRuntimeOverride=true` (только `overlays/local` и compose); по умолчанию эндпоинт отвечает `404`. Нужен E2E, чтобы прогнать все сценарии на одном стенде без перезапусков.
-  - Вызов обёрнут в Polly (таймаут + ретраи, параметры как у HTTP-вызовов фазы 4). Исчерпание ретраев → `payment.failed` с `reason: ProviderTimeout` / `ProviderError`.
-  - **Упрощение:** у настоящего провайдера таймаут — это *неизвестный* исход (деньги могли списаться), и его выясняют запросом статуса по ключу идемпотентности. Fake гарантирует, что при таймауте списания не было, поэтому мы сразу считаем платёж неуспешным. С настоящим провайдером это упрощение стало бы дефектом: платёж `Failed (ProviderTimeout)` не возвращается при отмене (`NeedsRefund` только у `Succeeded`), а деньги могли уйти — нужна сверка статуса до записи итога.
-- `GET /payments/{orderId}` (только `admin`) — посмотреть платёж; через него E2E проверяет возврат.
-- Реализация (шаг 6):
-  - **Вызов провайдера — вне транзакции БД.** Списание с ретраями Polly длится до ~35 с (режим `Timeout`: 4 попытки по 5 с + backoff); держать всё это время открытую транзакцию и соединение из пула незачем. Порядок: проверка `processed_messages` и наличия платежа по `orderId` → вызов провайдера → один `SaveChanges` (платёж, событие в outbox, `processed_messages`). Две параллельные обработки одного заказа упираются в уникальный индекс `order_id`; проигравшая падает, потребитель повторяет сообщение и видит, что платёж уже есть.
-  - **Ключ идемпотентности — `orderId`.** Окно «провайдер списал, а commit не случился» (падение процесса между вызовом и `SaveChanges`) приводит к повторной доставке и второму вызову. Настоящий провайдер защищается ключом идемпотентности, поэтому `IPaymentProvider` принимает `orderId` и для списания, и для возврата, а fake запоминает итог по ключу (в памяти реплики) и при повторе отдаёт его же, не списывая второй раз. Тот же ключ делает безопасными и ретраи Polly после таймаута.
-  - **Polly без circuit breaker.** Таймаут попытки 5 с, до 3 повторов, экспоненциальный backoff с jitter, как у HTTP-вызовов фазы 4 (docs/04). Breaker не нужен: потребитель обрабатывает сообщения по одному, и шквала вызовов к лежащему провайдеру не бывает. А разомкнутая цепь превращала бы каждое следующее списание в мгновенный `payment.failed`, то есть в отмену заказа. Повторяются только временные ошибки и таймауты; отказ (`Declined`) — окончательный ответ, а не ошибка.
-  - **Возвраты в fake всегда успешны** во всех режимах. Сценария «возврат не прошёл» в фазе нет; если настоящий провайдер не вернёт деньги после всех ретраев, обработчик бросит исключение, и сообщение после повторов уйдёт в DLQ, где его увидят.
-  - Конкурентность возврата: токен `xmin` на `payments`. Order публикует не больше одного `order.cancelled` на заказ, но повторная доставка возможна, и проигравший повторяет сообщение.
-  - `payment-api` — **ровно 1 реплика, без HPA**: тот же outbox relay без блокировок, что у `order-api` и `inventory-api` (docs/04 «HPA»). «Ровно одна» не выполняется во время rolling update (`maxSurge: 1`): старый и новый под какое-то время работают вместе, и событие может уйти дважды, а сообщение из `orders.order.v1` после ребаланса попасть к новому поду, пока старый ещё списывает. Это допустимо: `id` строки outbox и есть `eventId`, потребители дедуплицируют, а повторное списание закрыто ключом идемпотентности и уникальным `order_id` (замечание code-review шага 6; то же верно для Order и Inventory).
-  - Сумма в `order.confirmed` проверяется строже схемы: не больше 16 цифр до точки, иначе `numeric(18,2)` не примет её уже **после** списания, и останется списание без записи (security review шага 6). Такое событие — ошибка издателя: DLQ, заказ отменит дедлайн.
-  - Переключатель fake-провайдера защищён только конфигурацией. Если он включён, при старте пишется `Warning`. `overlays/azure` (фаза 7) не должен включать патч `payment-fake-provider.yaml` — это записано в предпосылках фазы 7 в roadmap.
-  - **Первый запуск нового потребителя читает топик с начала.** `AddKafkaConsumer` создаёт группу с `AutoOffsetReset=Earliest`, чтобы новая группа не пропускала события, опубликованные до её первого подключения. При выкатке Payment группа `payment-service` прочитала всю историю `orders.order.v1`: два старых заказа прошлых шагов были списаны и сразу же возвращены, потому что их `order.cancelled` (дедлайн) лежит в той же партиции позже. Состояние сошлось благодаря порядку по `orderId`, но на реальных деньгах это было бы «списать за старые заказы и вернуть». Выкатка нового потребителя на топик с историей требует решения, откуда он начинает (`Latest` или заранее выставленные offset'ы группы).
+- A new service following [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md), with its own database `postgres-payment`. `Payment` (unique by `orderId`): the amount, the status `Succeeded` / `Failed` / `Refunded`, the decline reason.
+- `order.confirmed` → a call to the provider → `payment.succeeded` or `payment.failed`. A repeated event for the same `orderId` does not charge a second time (uniqueness + `processed_messages`).
+- `order.cancelled` → if the payment is `Succeeded`, a refund call to the provider, the status `Refunded` (FR-PAY-02); otherwise a no-op.
+- **The fake provider (FR-PAY-01)** is an in-process implementation of `IPaymentProvider`, with the modes: `Succeed`, `Decline`, `Timeout` (the answer takes longer than the Polly timeout), `Random` (a transient error with the probability `FailureRate`; Polly retries, so some of these cases still end in success).
+  - The default mode is the environment variable `Payment__FakeProvider__Mode`.
+  - Switching on the fly is `PUT /fake-provider` (only `admin`), enabled by the flag `Payment__FakeProvider__AllowRuntimeOverride=true` (only `overlays/local` and compose); by default the endpoint answers `404`. It is needed for the E2E, to run all scenarios on one environment without restarts.
+  - The call is wrapped in Polly (timeout + retries, with the same parameters as the phase 4 HTTP calls). When the retries run out → `payment.failed` with `reason: ProviderTimeout` / `ProviderError`.
+  - **A simplification:** with a real provider a timeout is an *unknown* outcome (the money may have been taken), and it is resolved by a status request by the idempotency key. The fake guarantees that on a timeout nothing was charged, so we treat the payment as failed at once. With a real provider this simplification would be a defect: a `Failed (ProviderTimeout)` payment is not refunded on cancellation (`NeedsRefund` is only for `Succeeded`), while the money may have gone — a status check is needed before writing the outcome.
+- `GET /payments/{orderId}` (only `admin`) shows the payment; the E2E checks the refund through it.
+- Implementation (step 6):
+  - **The provider call is outside the database transaction.** A charge with Polly retries lasts up to ~35 s (the `Timeout` mode: 4 attempts of 5 s + backoff); there is no reason to keep a transaction and a pooled connection open all that time. The order: check `processed_messages` and whether a payment exists for the `orderId` → call the provider → one `SaveChanges` (the payment, the event in the outbox, `processed_messages`). Two parallel processings of one order hit the unique index `order_id`; the loser fails, the consumer retries the message and sees that the payment already exists.
+  - **The idempotency key is `orderId`.** The window "the provider charged, but the commit did not happen" (the process crashed between the call and `SaveChanges`) leads to a repeated delivery and a second call. A real provider protects itself with an idempotency key, so `IPaymentProvider` takes `orderId` both for a charge and for a refund, and the fake remembers the outcome by key (in the replica's memory) and on a repeat returns the same outcome without charging a second time. The same key also makes the Polly retries after a timeout safe.
+  - **Polly without a circuit breaker.** An attempt timeout of 5 s, up to 3 retries, exponential backoff with jitter, as for the phase 4 HTTP calls (docs/04). A breaker is not needed: the consumer processes messages one by one, and there is never a flood of calls to a provider that is down. And an open circuit would turn every next charge into an instant `payment.failed`, that is, into an order cancellation. Only transient errors and timeouts are retried; a decline (`Declined`) is a final answer, not an error.
+  - **Refunds in the fake always succeed** in all modes. The phase has no "refund failed" scenario; if a real provider does not return the money after all retries, the handler throws an exception, and after retries the message goes to the DLQ, where it will be seen.
+  - Refund concurrency: an `xmin` token on `payments`. Order publishes at most one `order.cancelled` per order, but a repeated delivery is possible, and the loser retries the message.
+  - `payment-api` has **exactly 1 replica, no HPA**: the same lock-free outbox relay as in `order-api` and `inventory-api` (docs/04 "HPA"). "Exactly one" does not hold during a rolling update (`maxSurge: 1`): the old and the new pod work together for a while, an event may go out twice, and a message from `orders.order.v1` may reach the new pod after a rebalance while the old one is still charging. This is acceptable: the `id` of the outbox row is the `eventId`, consumers deduplicate, and a second charge is prevented by the idempotency key and the unique `order_id` (a code-review remark of step 6; the same is true for Order and Inventory).
+  - The amount in `order.confirmed` is checked more strictly than the schema: at most 16 digits before the point, otherwise `numeric(18,2)` would not accept it **after** the charge, and a charge without a record would remain (security review of step 6). Such an event is a publisher error: the DLQ, and the deadline cancels the order.
+  - The fake provider switch is protected only by configuration. If it is on, a `Warning` is written at startup. `overlays/azure` (phase 7) must not include the patch `payment-fake-provider.yaml` — this is written in the phase 7 prerequisites in the roadmap.
+  - **The first start of a new consumer reads the topic from the beginning.** `AddKafkaConsumer` creates the group with `AutoOffsetReset=Earliest`, so that a new group does not miss events published before its first connection. When Payment was rolled out, the `payment-service` group read the whole history of `orders.order.v1`: two old orders from earlier steps were charged and refunded right away, because their `order.cancelled` (deadline) lies later in the same partition. The state converged thanks to the ordering by `orderId`, but with real money this would have been "charge for old orders and refund them". Rolling out a new consumer on a topic with history requires a decision on where it starts (`Latest` or the group's offsets set in advance).
 
-## Таймауты
+## Timeouts
 
-Два разных таймаута — не путать:
+Two different timeouts — do not mix them up:
 
-1. **Таймаут провайдера** — внутри Payment, Polly. Превращается в обычный `payment.failed`.
-2. **Дедлайн саги (FR-ORD-07)** — у хореографии нет координатора, который заметит, что ответ так и не пришёл (Inventory или Payment лежат, сообщение застряло в DLQ). Владелец этого таймера — Order как владелец заказа: фоновая служба раз в `Order__Saga__SweepInterval` (по умолчанию 15 с) переводит заказы в `Created`/`Confirmed` старше `Order__Saga__Timeout` (по умолчанию 5 мин) в `Cancelled` (`Timeout`) и публикует `order.cancelled`.
-   - **Отсчёт — от `CreatedAt`, то есть это срок всей саги, а не каждого статуса** (решение шага 5, замечание code-review): заказ, подтверждённый на 4:58, получит на оплату ~2 с. Это осознанно проще: одно поле, один индекс, и FR-ORD-07 говорит о заказе, который «не завис» в целом. Если оплата (шаг 6, Polly + fake-провайдер) начнёт регулярно упираться в остаток срока — вводится `status_changed_at` и отсчёт от входа в текущий статус.
-   - Проход берёт не больше 100 заказов; заказ, переход которого падает (например, конфликт и после 3 попыток), пропускается и логируется по `orderId`, остальные в пачке отменяются (оба ревью шага 5). Значения < 1 с отвергаются при старте: нулевой интервал уронил бы хост, нулевой срок отменил бы все заказы в работе.
+1. **The provider timeout** — inside Payment, Polly. It turns into an ordinary `payment.failed`.
+2. **The saga deadline (FR-ORD-07)** — choreography has no coordinator that would notice that a reply never came (Inventory or Payment is down, a message got stuck in the DLQ). The owner of this timer is Order, as the owner of the order: a background service every `Order__Saga__SweepInterval` (15 s by default) moves orders in `Created`/`Confirmed` older than `Order__Saga__Timeout` (5 min by default) to `Cancelled` (`Timeout`) and publishes `order.cancelled`.
+   - **The countdown starts at `CreatedAt`, that is, it is the deadline of the whole saga, not of each status** (a decision of step 5, a code-review remark): an order confirmed at 4:58 gets ~2 s for payment. This is deliberately simpler: one field, one index, and FR-ORD-07 is about an order that "does not hang" as a whole. If payment (step 6, Polly + the fake provider) starts to hit the remaining time regularly, `status_changed_at` is introduced and the countdown starts when the current status is entered.
+   - A pass takes at most 100 orders; an order whose transition fails (for example, a conflict even after 3 attempts) is skipped and logged by `orderId`, the others in the batch are cancelled (both reviews of step 5). Values < 1 s are rejected at startup: a zero interval would bring the host down, a zero deadline would cancel all orders in progress.
 
-## Гонки и почему состояние всё равно сходится
+## Races and why the state still converges
 
-| Гонка | Что происходит | Итог |
-|-------|----------------|------|
-| Дедлайн отменил заказ, а Inventory позже обработал `order.created` | Оба события в одной партиции `orders.order.v1`: Inventory сначала резервирует, затем видит `order.cancelled` и снимает резерв. `reservation.created` приходит в Order в статусе `Cancelled` и игнорируется | Резерв `Released` |
-| Дедлайн отменил `Confirmed`-заказ, а платёж уже прошёл | Payment видит в партиции `order.confirmed` раньше `order.cancelled`: сначала списывает, потом возвращает. `payment.succeeded` в Order игнорируется | Платёж `Refunded` |
-| Покупатель отменил `Created`-заказ до резерва | То же, что первая строка | Резерв `Released` |
-| Повторная доставка любого события | Потребитель идемпотентен по `eventId`; Inventory ещё и по `orderId` (один резерв на заказ), Payment — по `orderId` (один платёж на заказ) | Без повторного эффекта |
+| Race | What happens | Result |
+|------|--------------|--------|
+| The deadline cancelled the order, and Inventory processed `order.created` later | Both events are in one partition of `orders.order.v1`: Inventory reserves first, then sees `order.cancelled` and releases the reservation. `reservation.created` reaches Order in the `Cancelled` status and is ignored | Reservation `Released` |
+| The deadline cancelled a `Confirmed` order, but the payment had already gone through | Payment sees `order.confirmed` before `order.cancelled` in the partition: it charges first, then refunds. `payment.succeeded` is ignored in Order | Payment `Refunded` |
+| The customer cancelled a `Created` order before the reservation | The same as the first row | Reservation `Released` |
+| A repeated delivery of any event | The consumer is idempotent by `eventId`; Inventory also by `orderId` (one reservation per order), Payment by `orderId` (one payment per order) | No repeated effect |
 
-Ключевое условие: Inventory и Payment получают `order.cancelled` **после** события, на которое реагировали, потому что оба события — в одной партиции (ключ `orderId`). Поэтому компенсацию проверяют сами владельцы ресурса, а не Order.
+The key condition: Inventory and Payment receive `order.cancelled` **after** the event they reacted to, because both events are in one partition (the `orderId` key). That is why the owners of the resource check the compensation themselves, not Order.
 
-## Что вне фазы
+## Out of scope for the phase
 
-- UI статусов и кнопки отмены в SPA: страниц корзины и заказов в SPA пока нет (FR-WEB-01 частично), E2E — на уровне API, как в фазе 3. Перенесено в фазу 6.1 — [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md).
-- Частичное резервирование, ожидание поступления товара, повторная попытка оплаты.
-- Хранение данных карты: fake-провайдер их не принимает.
+- The UI for statuses and the cancel button in the SPA: the SPA has no basket and order pages yet (FR-WEB-01 partially), the E2E is at the API level, as in phase 3. Moved to phase 6.1 — [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md).
+- Partial reservation, waiting for goods to arrive, a repeated payment attempt.
+- Storing card data: the fake provider does not accept it.
 
-## Оркестрация
+## Orchestration
 
-Подход — [ADR-0022](adr/0022-saga-orchestration-approach.md): своя state machine в Order, команды через Kafka, замена хореографии. Хореография на момент замены — тег `saga-choreography` (коммит `1ee6d55`); всё описанное выше в этом документе — её устройство, и оно остаётся как материал для сравнения. Внешнее поведение не меняется: HTTP API, статусы заказа, причины отмены и итоговые состояния из таблицы сценариев те же, `web/e2e/saga.spec.ts` служит регрессией.
+The approach is [ADR-0022](adr/0022-saga-orchestration-approach.md): our own state machine in Order, commands through Kafka, replacing the choreography. The choreography at the moment of the replacement is the tag `saga-choreography` (commit `1ee6d55`); everything described above in this document is how it works, and it stays as material for the comparison. The external behaviour does not change: the HTTP API, the order statuses, the cancellation reasons and the final states from the scenario table are the same, and `web/e2e/saga.spec.ts` serves as a regression test.
 
-### Что меняется по сравнению с хореографией
+### What changes compared to choreography
 
-- **Один координатор.** Модуль саги в Order решает, какой шаг следующий, и отправляет участникам **команды**. Участники больше не слушают `orders.order.v1` и не знают друг о друге; каждый отвечает событием на каждую команду.
-- **Компенсации подтверждаются** (решение владельца, шаг 9). На `release-reservation` Inventory отвечает `reservation.released`, на `refund-payment` Payment отвечает `payment.refunded`, в обоих случаях с `outcome`: `Released`/`NothingToRelease` и `Refunded`/`NothingToRefund`. Сага заканчивается явным состоянием `Compensated`, а незавершённая компенсация видна.
-- **Состояние саги видно в одном месте:** `GET /api/v1/orders/{id}/saga` (только `admin`, решение владельца, шаг 9). E2E проверяет завершение саги одним запросом.
-- **Order перестаёт публиковать `order.created`/`order.confirmed`/`order.cancelled`.** Потребителей у них не остаётся (YAGNI, как в разделе «Топики и события»). Топик `orders.order.v1` и его схемы удаляются из контрактов; если событие понадобится (уведомления, фаза 8), его вернут как новый факт.
+- **One coordinator.** The saga module in Order decides which step is next and sends **commands** to the participants. The participants no longer listen to `orders.order.v1` and know nothing about each other; each answers every command with an event.
+- **Compensations are confirmed** (the owner's decision, step 9). Inventory answers `release-reservation` with `reservation.released`, Payment answers `refund-payment` with `payment.refunded`, in both cases with an `outcome`: `Released`/`NothingToRelease` and `Refunded`/`NothingToRefund`. The saga ends in the explicit state `Compensated`, and an unfinished compensation is visible.
+- **The saga state is visible in one place:** `GET /api/v1/orders/{id}/saga` (only `admin`, the owner's decision, step 9). The E2E checks that the saga has finished with one request.
+- **Order stops publishing `order.created`/`order.confirmed`/`order.cancelled`.** They have no consumers left (YAGNI, as in the "Topics and events" section). The `orders.order.v1` topic and its schemas are removed from the contracts; if an event is needed (notifications, phase 8), it comes back as a new fact.
 
-### Команды и ответы
+### Commands and replies
 
-Ключ всех сообщений — `orderId`; `correlationId` = `orderId`. `causationId` команды — `eventId` ответа, вызвавшего шаг; у команд, вызванных HTTP-запросом или дедлайном, причины-сообщения нет, и `causationId` = `null` (так же, как у `order.created`/`order.cancelled` сейчас). `causationId` ответа — `eventId` команды.
+The key of all messages is `orderId`; `correlationId` = `orderId`. A command's `causationId` is the `eventId` of the reply that caused the step; commands caused by an HTTP request or by the deadline have no causing message, and their `causationId` = `null` (just like `order.created`/`order.cancelled` now). A reply's `causationId` is the command's `eventId`.
 
-| Топик | Отправитель | Сообщение | `data` | Получатель → ответ |
-|-------|-------------|-----------|--------|--------------------|
+| Topic | Sender | Message | `data` | Recipient → reply |
+|-------|--------|---------|--------|-------------------|
 | `inventory.commands.v1` | Order | `reserve-stock` | `orderId`, `items[productId, quantity]` | Inventory → `reservation.created` / `reservation.rejected` |
 | `inventory.commands.v1` | Order | `release-reservation` | `orderId` | Inventory → `reservation.released` |
 | `payments.commands.v1` | Order | `charge-payment` | `orderId`, `userId`, `totalAmount` | Payment → `payment.succeeded` / `payment.failed` |
 | `payments.commands.v1` | Order | `refund-payment` | `orderId` | Payment → `payment.refunded` |
-| `inventory.reservation.v1` | Inventory | `reservation.released` (новое) | `orderId`, `outcome` (`Released` / `NothingToRelease`) | Order: компенсация резерва завершена |
-| `payments.payment.v1` | Payment | `payment.refunded` (новое) | `orderId`, `outcome` (`Refunded` / `NothingToRefund`), `paymentId` (только при `Refunded`) | Order: компенсация оплаты завершена |
+| `inventory.reservation.v1` | Inventory | `reservation.released` (new) | `orderId`, `outcome` (`Released` / `NothingToRelease`) | Order: the reservation compensation is finished |
+| `payments.payment.v1` | Payment | `payment.refunded` (new) | `orderId`, `outcome` (`Refunded` / `NothingToRefund`), `paymentId` (only with `Refunded`) | Order: the payment compensation is finished |
 
-- Ответы на `reserve-stock` и `charge-payment` — существующие события; контракт не меняется, кроме описания `causationId` (теперь это команда).
-- `NothingToRelease`/`NothingToRefund` — не ошибка: компенсация отправляется, когда исход прямого шага ещё неизвестен (см. «Гонки»), и участник отвечает, что откатывать было нечего.
-- Логика участников переносится как есть: «всё или ничего», блокировки, проверка суммы, Polly, ключ идемпотентности. Меняется вход (команда вместо события Order) и появляется ответ на компенсацию.
-- **Повтор команды с тем же `eventId`** отсекается `processed_messages` и ничего не публикует: ответ на первую доставку уже в outbox. Повтор с **новым** `eventId` оркестратор не отправляет — каждая команда уходит ровно из одного перехода саги.
+- The replies to `reserve-stock` and `charge-payment` are the existing events; the contract does not change, except for the description of `causationId` (it is now a command).
+- `NothingToRelease`/`NothingToRefund` is not an error: a compensation is sent when the outcome of the forward step is still unknown (see "Races"), and the participant answers that there was nothing to undo.
+- The participants' logic moves as is: "all or nothing", locks, the amount check, Polly, the idempotency key. What changes is the input (a command instead of an Order event), and there is a reply to the compensation.
+- **A repeated command with the same `eventId`** is cut off by `processed_messages` and publishes nothing: the reply to the first delivery is already in the outbox. The orchestrator does not send a repeat with a **new** `eventId` — each command leaves from exactly one saga transition.
 
-### Машина состояний саги
+### Saga state machine
 
-Таблица `order_sagas` в БД Order: `order_id` (PK), `state`, `release_pending`, `refund_pending`, `created_at`, `updated_at`, токен `xmin`. Шаг саги, переход статуса заказа, команды в outbox и `processed_messages` — **одна транзакция** (тот же приём, что `OrderTransitionRunner`).
+The `order_sagas` table in the Order database: `order_id` (PK), `state`, `release_pending`, `refund_pending`, `created_at`, `updated_at`, an `xmin` token. The saga step, the order status transition, the commands in the outbox and `processed_messages` are **one transaction** (the same technique as `OrderTransitionRunner`).
 
-| Состояние саги | Триггер | Новое состояние | Заказ | Команды |
-|----------------|---------|-----------------|-------|---------|
+| Saga state | Trigger | New state | Order | Commands |
+|------------|---------|-----------|-------|----------|
 | — | `POST /orders` | `Reserving` | `Created` | `reserve-stock` |
 | `Reserving` | `reservation.created` | `Charging` | → `Confirmed` | `charge-payment` |
-| `Reserving` | `reservation.rejected` | `Rejected` (конец) | → `Cancelled (OutOfStock)` | — |
+| `Reserving` | `reservation.rejected` | `Rejected` (end) | → `Cancelled (OutOfStock)` | — |
 | `Charging` | `payment.succeeded` | `Paid` | → `Paid` | — |
 | `Charging` | `payment.failed` | `Compensating` | → `Cancelled (PaymentFailed)` | `release-reservation` |
-| `Reserving` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation` |
-| `Charging` | отмена покупателем / дедлайн | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation`, `refund-payment` |
-| `Paid` | отмена покупателем | `Compensating` | → `Cancelled (CustomerRequest)` | `release-reservation`, `refund-payment` |
-| `Compensating`, `Compensated` без ожидаемого возврата | `payment.succeeded` | `Compensating` | остаётся `Cancelled` | `refund-payment` (повторно) |
-| `Paid` | `POST /orders/{id}/complete` | `Completed` (конец) | → `Completed` | — |
-| `Compensating` | `reservation.released` / `payment.refunded` | `Compensated` (конец), когда оба флага сброшены | — | — |
+| `Reserving` | cancellation by the customer / deadline | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation` |
+| `Charging` | cancellation by the customer / deadline | `Compensating` | → `Cancelled (CustomerRequest / Timeout)` | `release-reservation`, `refund-payment` |
+| `Paid` | cancellation by the customer | `Compensating` | → `Cancelled (CustomerRequest)` | `release-reservation`, `refund-payment` |
+| `Compensating`, `Compensated` without an expected refund | `payment.succeeded` | `Compensating` | stays `Cancelled` | `refund-payment` (again) |
+| `Paid` | `POST /orders/{id}/complete` | `Completed` (end) | → `Completed` | — |
+| `Compensating` | `reservation.released` / `payment.refunded` | `Compensated` (end) when both flags are cleared | — | — |
 
-- `release_pending`/`refund_pending` выставляются вместе с отправкой соответствующей команды и сбрасываются ответом. Ответ на компенсацию, которой не ждали, игнорируется.
-- **Ответ не в своём состоянии игнорируется** с записью в лог, как в хореографии: например, `reservation.created` в `Compensating` — `release-reservation` уже лежит в топике следом за `reserve-stock` и снимет резерв.
-- После `payment.failed` возврат не нужен: Payment гарантирует, что при отказе не списано (упрощение fake-провайдера выше остаётся в силе).
-- Статусы заказа и HTTP-правила (`409`, повтор отмены — `200` без новых команд) не меняются; разрешён ли переход, решает по-прежнему доменная модель заказа, а сага — какие команды отправить.
-- `Paid` — не конец саги: заказ ещё может быть отменён покупателем (FR-ORD-06) с возвратом. Конечные состояния: `Completed`, `Rejected`, `Compensated`.
+- `release_pending`/`refund_pending` are set together with sending the corresponding command and are cleared by the reply. A reply to a compensation that was not expected is ignored.
+- **A reply in the wrong state is ignored** with a log entry, as in the choreography: for example, `reservation.created` in `Compensating` — `release-reservation` already lies in the topic right after `reserve-stock` and will release the reservation.
+- After `payment.failed` no refund is needed: Payment guarantees that nothing is charged on a decline (the fake provider simplification above still applies).
+- The order statuses and the HTTP rules (`409`, a repeated cancellation is `200` without new commands) do not change; whether a transition is allowed is still decided by the order's domain model, and the saga decides which commands to send.
+- `Paid` is not the end of the saga: the order can still be cancelled by the customer (FR-ORD-06) with a refund. The final states: `Completed`, `Rejected`, `Compensated`.
 
-### Таймауты
+### Timeouts
 
-- **Дедлайн саги (FR-ORD-07)** переходит к оркестратору без изменения правил: саги в `Reserving`/`Charging` старше `Order__Saga__Timeout` от `created_at` отменяются (`Timeout`) с компенсацией. Отдельных таймаутов на каждый шаг нет — тот же довод, что в шаге 5 (одно поле, один индекс); пересматривается, если оплата начнёт упираться в остаток срока.
-- **Незавершённая компенсация** автоматически не повторяется: «откатить откат» нечем, а команда не потеряна — она в топике или в DLQ. Проход дедлайна находит саги в `Compensating` дольше того же срока от `updated_at` и пишет `Warning` по каждой (`orderId`, какие флаги не сброшены) — **один раз на процесс**: повтор на каждом проходе (раз в 15 с, до 100 саг) забивал бы лог (security review шага 10). Они же видны в `GET /orders/{id}/saga`. Метрики не заводим, пока нет алертинга (фаза 7).
+- **The saga deadline (FR-ORD-07)** moves to the orchestrator without changing the rules: sagas in `Reserving`/`Charging` older than `Order__Saga__Timeout` from `created_at` are cancelled (`Timeout`) with compensation. There are no separate timeouts for each step — the same argument as in step 5 (one field, one index); it is revisited if payment starts to hit the remaining time.
+- **An unfinished compensation** is not repeated automatically: there is nothing to "undo the undo" with, and the command is not lost — it is in the topic or in the DLQ. The deadline pass finds sagas in `Compensating` for longer than the same period from `updated_at` and writes a `Warning` for each (`orderId`, which flags are not cleared) — **once per process**: repeating it on every pass (every 15 s, up to 100 sagas) would flood the log (security review of step 10). They are also visible in `GET /orders/{id}/saga`. We do not add metrics while there is no alerting (phase 7).
 
-### Гонки
+### Races
 
-| Гонка | Что происходит | Итог |
-|-------|----------------|------|
-| Отмена (покупатель или дедлайн) в `Reserving`, резерв ещё не сделан | `release-reservation` идёт в `inventory.commands.v1` **после** `reserve-stock` того же заказа (одна партиция). Inventory сначала резервирует (или отказывает), затем снимает. `reservation.created`/`rejected` в `Compensating` игнорируется | `reservation.released` (`Released` или `NothingToRelease`) → `Compensated` |
-| Отмена в `Charging`, списание ещё идёт (Polly до ~35 с) | `refund-payment` идёт в `payments.commands.v1` после `charge-payment`; Payment обрабатывает команды заказа по порядку | `payment.refunded` (`Refunded`, если списание прошло, иначе `NothingToRefund`) → `Compensated` |
-| Списание и возврат перекрылись: `refund-payment` ответил `NothingToRefund`, а `charge-payment` завершился успехом позже | В штатной работе невозможно — Payment обрабатывает команды заказа по порядку. Возможно, пока при rolling update работают два пода `payment-api` (ребаланс отдал возврат новому поду, пока старый ещё списывает). `payment.succeeded` приходит, когда возврат уже не ожидается | Оркестратор снова шлёт `refund-payment` → `Refunded` (security review шага 11) |
-| HTTP-отмена и ответ участника одновременно | Оба меняют строки `orders` и `order_sagas`; проигравший по `xmin` перечитывает и проверяет состояние заново (до 3 попыток) | Одно из двух, без потерянных команд |
-| Повтор команды или ответа | Получатель дедуплицирует по `eventId`, участники ещё и по `orderId`; оркестратор игнорирует ответ, которого не ждёт | Без повторного эффекта |
+| Race | What happens | Result |
+|------|--------------|--------|
+| A cancellation (by the customer or the deadline) in `Reserving`, the reservation is not made yet | `release-reservation` goes into `inventory.commands.v1` **after** the `reserve-stock` of the same order (one partition). Inventory reserves (or refuses) first, then releases. `reservation.created`/`rejected` in `Compensating` is ignored | `reservation.released` (`Released` or `NothingToRelease`) → `Compensated` |
+| A cancellation in `Charging`, the charge is still in progress (Polly up to ~35 s) | `refund-payment` goes into `payments.commands.v1` after `charge-payment`; Payment processes an order's commands in order | `payment.refunded` (`Refunded` if the charge went through, otherwise `NothingToRefund`) → `Compensated` |
+| The charge and the refund overlapped: `refund-payment` answered `NothingToRefund`, and `charge-payment` succeeded later | Impossible in normal operation — Payment processes an order's commands in order. Possible while two `payment-api` pods work during a rolling update (a rebalance gave the refund to the new pod while the old one is still charging). `payment.succeeded` arrives when a refund is no longer expected | The orchestrator sends `refund-payment` again → `Refunded` (security review of step 11) |
+| An HTTP cancellation and a participant's reply at the same time | Both change the `orders` and `order_sagas` rows; the loser on `xmin` re-reads and checks the state again (up to 3 attempts) | One of the two, without lost commands |
+| A repeated command or reply | The recipient deduplicates by `eventId`, the participants also by `orderId`; the orchestrator ignores a reply it does not expect | No repeated effect |
 
-Условие то же, что в хореографии: компенсация приходит к участнику **после** прямой команды, потому что обе — в одном топике команд с ключом `orderId`. Отличие в том, кто владеет картиной: теперь оркестратор знает, когда откат закончен, а не только что он запрошен.
+The condition is the same as in the choreography: a compensation reaches the participant **after** the forward command, because both are in one command topic with the `orderId` key. The difference is in who owns the picture: now the orchestrator knows when the rollback is finished, not only that it was requested.
 
-### Переход с хореографии
+### Transition from choreography
 
-- Миграция Order создаёт строки `order_sagas` для незавершённых заказов: `Created` → `Reserving`, `Confirmed` → `Charging`, `Paid` → `Paid` (флаги `false`). Для `Cancelled`/`Completed` строки не нужны: из этих статусов переходов нет; `GET /orders/{id}/saga` для них — `404`.
-- Новые участники не читают `orders.order.v1`. Заказ, чьё `order.created`/`order.confirmed` старый участник не успел обработать, ответа не получит и будет отменён дедлайном с компенсацией, на которую придёт `NothingTo…`. Состояние сходится ценой отмены заказов, бывших в работе в момент выкатки; для учебного стенда приемлемо.
-- Топики команд новые, поэтому `AutoOffsetReset=Earliest` у новых групп не перечитывает историю (урок шага 6 сюда не относится). Порядок выкатки сервисов не важен: команды ждут в топике, пока участник не поднимется.
+- An Order migration creates `order_sagas` rows for unfinished orders: `Created` → `Reserving`, `Confirmed` → `Charging`, `Paid` → `Paid` (flags `false`). `Cancelled`/`Completed` need no rows: there are no transitions from these statuses; `GET /orders/{id}/saga` for them is `404`.
+- The new participants do not read `orders.order.v1`. An order whose `order.created`/`order.confirmed` the old participant did not manage to process gets no reply and will be cancelled by the deadline with a compensation that will be answered with `NothingTo…`. The state converges at the cost of cancelling the orders that were in progress at the moment of the rollout; acceptable for a learning environment.
+- The command topics are new, so `AutoOffsetReset=Earliest` for the new groups does not re-read any history (the step 6 lesson does not apply here). The rollout order of the services does not matter: the commands wait in the topic until the participant comes up.
 
-### Реализация (шаг 10, PR-0087)
+### Implementation (step 10, PR-0087)
 
-- **Domain:** `OrderSaga` — отдельный агрегат рядом с `CustomerOrder` (связь только по `order_id` + FK). Шаг возвращает `SagaStep` (сдвинулась ли сага и какие `SagaCommand` отправить); Kafka и конверты домену неизвестны.
-- **Кто решает.** Ответ участника ведёт сага: она решает, подходит ли ответ к состоянию (опоздавший — `Ignored`), заказ следует за ней. HTTP-отмена/завершение и дедлайн ведёт заказ: его правила определяют `200`/`409`, сага следует. Расхождение заказа и саги — не гонка, а ошибка: исключение, сообщение уходит в повторы и DLQ, а не применяется наполовину (`SagaSteps`).
-- **Одна транзакция:** `OrderTransitionRunner` читает заказ (со сбросом трекера) и сагу, применяет шаг и одним `SaveChanges` пишет обе строки, команды в outbox и `processed_messages`. `xmin` на **обеих** строках: подтверждения компенсаций меняют только `order_sagas`, и без своего токена второе из двух одновременных подтверждений решало бы по устаревшему флагу — сага навсегда оставалась бы в `Compensating` (интеграционный тест «два подтверждения одновременно»).
-- `causationId` команды = `eventId` ответа, вызвавшего шаг, или `null` для HTTP и дедлайна; `OrderEvents` удалён, Order публикует только команды (`OrderMessageTopics`).
-- Миграция `AddOrderSagas`: таблица, индекс `(state, created_at)` для дедлайна (индекс `orders (status, created_at)` удалён — дедлайн больше по нему не ходит), backfill незавершённых заказов (проверен тестом: откат схемы на предыдущую миграцию → заказы во всех статусах → миграция → строки саги только у `Created`/`Confirmed`/`Paid`). Сгенерированная колонка `xmin` удалена вручную, как в шаге 5.
-- `GET /api/v1/orders/{id}/saga` — только `admin`; `404` и для неизвестного заказа, и для заказа без саги.
-- Между шагами 10 и 11 сквозной поток не работал (Order уже слал команды, участники ещё слушали `orders.order.v1`); закрыто шагом 11.
+- **Domain:** `OrderSaga` is a separate aggregate next to `CustomerOrder` (linked only by `order_id` + an FK). A step returns a `SagaStep` (whether the saga moved and which `SagaCommand`s to send); Kafka and envelopes are unknown to the domain.
+- **Who decides.** A participant's reply is led by the saga: it decides whether the reply fits the state (a late one is `Ignored`), and the order follows it. An HTTP cancellation/completion and the deadline are led by the order: its rules define `200`/`409`, and the saga follows. A mismatch between the order and the saga is not a race but a bug: an exception, the message goes to retries and the DLQ, and is not applied halfway (`SagaSteps`).
+- **One transaction:** `OrderTransitionRunner` reads the order (with a tracker reset) and the saga, applies the step and with one `SaveChanges` writes both rows, the commands in the outbox and `processed_messages`. `xmin` on **both** rows: the confirmations of compensations change only `order_sagas`, and without its own token the second of two simultaneous confirmations would decide on a stale flag — the saga would stay in `Compensating` forever (the integration test "two confirmations at the same time").
+- A command's `causationId` = the `eventId` of the reply that caused the step, or `null` for HTTP and the deadline; `OrderEvents` is removed, Order publishes only commands (`OrderMessageTopics`).
+- The migration `AddOrderSagas`: the table, the index `(state, created_at)` for the deadline (the index `orders (status, created_at)` is removed — the deadline no longer uses it), a backfill of unfinished orders (checked by a test: roll the schema back to the previous migration → orders in all statuses → the migration → saga rows only for `Created`/`Confirmed`/`Paid`). The generated `xmin` column was removed by hand, as in step 5.
+- `GET /api/v1/orders/{id}/saga` — only `admin`; `404` both for an unknown order and for an order without a saga.
+- Between steps 10 and 11 the end-to-end flow did not work (Order already sent commands, the participants still listened to `orders.order.v1`); closed by step 11.
 
-### Реализация (шаг 11, PR-0088)
+### Implementation (step 11, PR-0088)
 
-- **Inventory** слушает `inventory.commands.v1`: `reserve-stock` и `release-reservation` (обработчики и парсеры переименованы из `OrderCreated…`/`OrderCancelled…`, логика резерва, блокировки и проверки не менялись). На каждую `release-reservation` отвечает `reservation.released` (`Released`/`NothingToRelease`) в той же транзакции, что и снятие резерва; повтор той же команды (тот же `eventId`) не отвечает второй раз — первый ответ уже в outbox.
-- **Payment** слушает `payments.commands.v1`: `charge-payment` и `refund-payment`; на каждую `refund-payment` отвечает `payment.refunded` (`Refunded` с `paymentId` / `NothingToRefund`) одним `SaveChanges` с записью платежа.
-- Повторный `charge-payment` для заказа, у которого платёж уже есть, ответа не получает (только лог): оркестратор отправляет `charge-payment` ровно один раз за сагу и повторно его не шлёт; если ответ потерялся бы иначе, сагу закроет дедлайн (security review шага 11, LOW).
-- **Найдено живым прогоном:** общий `EventEnvelope.ReadEventType` (BuildingBlocks) проверял `eventType` только по правилу событий (`<агрегат>.<действие>`) и отвергал `reserve-stock` — каждая команда уходила в повторы и DLQ. Unit-тесты обработчиков вызывают их напрямую, минуя `KafkaConsumerService`, поэтому не видели этого. Проверка теперь принимает и правило команд из docs/06 (слова через одиночный дефис), ограничения против инъекций в логи сохранены. Два заказа, созданные до исправления, отменил дедлайн, а их `release-reservation` ушли в DLQ — они остались в `Compensating`, и проход дедлайна сообщил о каждом ровно один раз: сценарий «зависшая компенсация» проверен вживую.
-- Новый потребитель, подписавшийся на ещё не существующий топик (команды появляются в Kafka при первой записи, `auto.create.topics.enable`), получает при старте `Unknown topic or partition` и подхватывает топик после обновления метаданных; вживую это не задержало обработку. В фазе 7, где автосоздание будет выключено, топики создаются при развёртывании (roadmap).
-- Контракты хореографии удалены: `orders.order.v1` и схемы `order.created`/`order.confirmed`/`order.cancelled` (история — тег `saga-choreography`). Разделы выше про события `order.*` описывают хореографию и оставлены как материал для сравнения.
+- **Inventory** listens to `inventory.commands.v1`: `reserve-stock` and `release-reservation` (the handlers and parsers are renamed from `OrderCreated…`/`OrderCancelled…`; the reservation logic, the locks and the checks did not change). It answers every `release-reservation` with `reservation.released` (`Released`/`NothingToRelease`) in the same transaction as the release of the reservation; a repeat of the same command (the same `eventId`) does not answer a second time — the first reply is already in the outbox.
+- **Payment** listens to `payments.commands.v1`: `charge-payment` and `refund-payment`; it answers every `refund-payment` with `payment.refunded` (`Refunded` with `paymentId` / `NothingToRefund`) in one `SaveChanges` with the payment record.
+- A repeated `charge-payment` for an order that already has a payment gets no reply (only a log entry): the orchestrator sends `charge-payment` exactly once per saga and never resends it; if a reply were lost some other way, the deadline closes the saga (security review of step 11, LOW).
+- **Found by a live run:** the shared `EventEnvelope.ReadEventType` (BuildingBlocks) checked `eventType` only against the event rule (`<aggregate>.<action>`) and rejected `reserve-stock` — every command went to retries and the DLQ. The handlers' unit tests call them directly, bypassing `KafkaConsumerService`, so they did not see it. The check now also accepts the command rule from docs/06 (words joined by single hyphens); the limits against log injection are kept. Two orders created before the fix were cancelled by the deadline, and their `release-reservation` went to the DLQ — they stayed in `Compensating`, and the deadline pass reported each of them exactly once: the "stuck compensation" scenario was checked live.
+- A new consumer that subscribes to a topic that does not exist yet (the commands appear in Kafka on the first write, `auto.create.topics.enable`) gets `Unknown topic or partition` at startup and picks the topic up after a metadata refresh; live, this did not delay processing. In phase 7, where auto-creation will be off, the topics are created at deployment (roadmap).
+- The choreography contracts are removed: `orders.order.v1` and the schemas `order.created`/`order.confirmed`/`order.cancelled` (the history is the tag `saga-choreography`). The sections above about the `order.*` events describe the choreography and are kept as material for the comparison.
 
-### Что вне шага
+### Out of scope for the step
 
-- Метрики и алерты по зависшим сагам — фаза 7.
-- Повторная попытка оплаты, частичный резерв — по-прежнему вне фазы.
+- Metrics and alerts for stuck sagas — phase 7.
+- A repeated payment attempt, a partial reservation — still out of the phase.
 
-## Сравнение хореографии и оркестрации
+## Comparing choreography and orchestration
 
-Обе реализации прошли одни и те же сценарии (E2E `saga.spec.ts`) на одной инфраструктуре: тот же конверт, outbox, дедупликация, DLQ, телеметрия (ADR-0022, критерий выбора — менялась только модель координации). Хореография — тег `saga-choreography` (шаги 1–7, PR-0078…PR-0084), оркестрация — шаги 8–11 (PR-0085…PR-0088).
+Both implementations passed the same scenarios (the `saga.spec.ts` E2E) on the same infrastructure: the same envelope, outbox, deduplication, DLQ, telemetry (ADR-0022, the selection criterion — only the coordination model changed). The choreography is the tag `saga-choreography` (steps 1–7, PR-0078…PR-0084), the orchestration is steps 8–11 (PR-0085…PR-0088).
 
-### По фактам
+### The facts
 
-| Критерий | Хореография | Оркестрация |
-|----------|-------------|-------------|
-| Где логика саги | В трёх сервисах: Order реагирует на ответы, Inventory — на `order.created`/`order.cancelled`, Payment — на `order.confirmed`/`order.cancelled`. Порядок шагов нигде не записан целиком | В одной таблице переходов (`OrderSaga` и три маленьких типа — ~200 строк домена) внутри Order |
-| Что знают участники | Чужие события Order: Payment читает сумму из `order.confirmed`, Inventory — позиции из `order.created`; любое изменение событий Order касается всех | Только свои команды и свои ответы; о друг друге и о заказе как процессе — ничего |
-| Что знает Order | Только свои статусы | Всех участников и порядок шагов — центральная связанность переехала в одно место |
-| Топики | 3 (`orders.order.v1` на всех + 2 топика ответов) | 4 (2 топика команд по получателю + 2 топика ответов) |
-| Сообщений в успешном сценарии | 4 (`order.created`, `reservation.created`, `order.confirmed`, `payment.succeeded`) | 4 (`reserve-stock`, `reservation.created`, `charge-payment`, `payment.succeeded`) |
-| Сообщений при отмене после оплаты | 1 (`order.cancelled`, его читают оба участника) | 4 (2 команды компенсации + 2 подтверждения) |
-| Когда сага закончилась | Неизвестно никому: Order знает, что отмену запросил, но не знает, сняли ли резерв и вернули ли деньги. E2E опрашивал Inventory и Payment по отдельности | Явное состояние `Compensated`/`Rejected`/`Completed`; один запрос `GET /orders/{id}/saga` |
-| Зависшая компенсация | Не видна: команды нет, есть событие, у которого «не случился» потребитель | Видна: `Compensating` дольше дедлайна → одно предупреждение; проверено вживую в шаге 11 |
-| Изменения кода при переходе (без тестов и миграций) | — | Order +700/−247 строк (2040 → 2493), Inventory +94/−71, Payment +66/−50 (в основном переименования и по одному ответу на компенсацию), BuildingBlocks +16/−7 |
-| Ошибки, найденные по ходу | Парсер `order.created` не читал `eventType` — первое же новое событие в топике списало бы остаток повторно (найдено при проектировании, шаг 1); новый потребитель перечитал всю историю топика (шаг 6) | Проверка имени типа в общем потребителе пропускала только события — все команды ушли в DLQ (найдено только живым прогоном, шаг 11); без `xmin` на `order_sagas` два одновременных подтверждения оставляли сагу в `Compensating` навсегда (шаг 10) |
+| Criterion | Choreography | Orchestration |
+|-----------|--------------|---------------|
+| Where the saga logic is | In three services: Order reacts to replies, Inventory to `order.created`/`order.cancelled`, Payment to `order.confirmed`/`order.cancelled`. The order of the steps is not written down as a whole anywhere | In one transition table (`OrderSaga` and three small types — ~200 lines of domain) inside Order |
+| What the participants know | Order's events: Payment reads the amount from `order.confirmed`, Inventory the items from `order.created`; any change to Order's events affects everyone | Only their own commands and their own replies; nothing about each other or about the order as a process |
+| What Order knows | Only its own statuses | All participants and the order of the steps — the central coupling moved into one place |
+| Topics | 3 (`orders.order.v1` for everyone + 2 reply topics) | 4 (2 command topics, one per recipient + 2 reply topics) |
+| Messages in the success scenario | 4 (`order.created`, `reservation.created`, `order.confirmed`, `payment.succeeded`) | 4 (`reserve-stock`, `reservation.created`, `charge-payment`, `payment.succeeded`) |
+| Messages on cancellation after payment | 1 (`order.cancelled`, read by both participants) | 4 (2 compensation commands + 2 confirmations) |
+| When the saga has finished | Nobody knows: Order knows that it requested the cancellation, but not whether the reservation was released and the money returned. The E2E polled Inventory and Payment separately | An explicit state `Compensated`/`Rejected`/`Completed`; one request `GET /orders/{id}/saga` |
+| A stuck compensation | Not visible: there is no command, there is an event whose consumer "did not happen" | Visible: `Compensating` for longer than the deadline → one warning; checked live in step 11 |
+| Code changes in the transition (without tests and migrations) | — | Order +700/−247 lines (2040 → 2493), Inventory +94/−71, Payment +66/−50 (mostly renames and one reply to a compensation each), BuildingBlocks +16/−7 |
+| Bugs found along the way | The `order.created` parser did not read `eventType` — the very first new event in the topic would have taken the stock again (found during design, step 1); a new consumer re-read the whole history of the topic (step 6) | The type name check in the shared consumer let through only events — all commands went to the DLQ (found only by a live run, step 11); without `xmin` on `order_sagas`, two simultaneous confirmations left the saga in `Compensating` forever (step 10) |
 
-### Что показал эксперимент
+### What the experiment showed
 
-1. **Главная разница — не в коде, а в том, у кого есть картина целиком.** Количество сообщений в успешном сценарии одинаковое, участники почти не изменились. Но в хореографии «сага» существует только как сумма реакций; вопрос «закончилась ли она» задать некому. Это проявилось ещё на шаге 7: чтобы проверить отмену, E2E пришлось ждать двух независимых потребителей. В оркестрации тот же вопрос — одно поле.
-2. **Компенсация с подтверждением дороже, но только она закрывает сагу.** Подтверждения удвоили число сообщений при отмене и потребовали ответа даже на «откатывать нечего» (шаг 9). Взамен появились зависшие компенсации как наблюдаемое состояние и защита от гонки «списание после возврата» (шаг 11): оркестратор видит `payment.succeeded`, когда возврат уже подтверждён, и возвращает деньги ещё раз. В хореографии та же гонка осталась бы незамеченной — Order проигнорировал бы позднее событие.
-3. **Свойство порядка пришлось переносить явно.** Хореография была корректна потому, что `order.cancelled` лежит в той же партиции, что и событие, на которое реагировал участник. В оркестрации это сохранено правилом docs/06: компенсирующая команда — в тот же топик и с тем же ключом, что прямая. Само по себе оно не возникло бы.
-4. **Связанность не исчезла, а переехала.** В хореографии каждый участник зависит от формата событий Order. В оркестрации участники независимы, зато Order знает всех и их команды; добавление шага (например, доставки) — изменение одной таблицы переходов, но и единая точка, через которую проходит каждое изменение процесса.
-5. **Оркестрация потребовала больше состояния и больше конкурентности.** Вторая строка с токеном версии, миграция с переносом заказов «в полёте», правило «кто ведёт шаг» (ответ ведёт сага, HTTP ведёт заказ). Ошибки шагов 10 и 11 — именно в этих местах, а не в бизнес-логике.
+1. **The main difference is not in the code, but in who has the whole picture.** The number of messages in the success scenario is the same, the participants hardly changed. But in the choreography the "saga" exists only as a sum of reactions; there is nobody to ask "has it finished". This showed already in step 7: to check a cancellation, the E2E had to wait for two independent consumers. In the orchestration the same question is one field.
+2. **A compensation with a confirmation costs more, but only it closes the saga.** The confirmations doubled the number of messages on cancellation and required a reply even to "nothing to undo" (step 9). In return, stuck compensations became an observable state, and there is protection against the "charge after refund" race (step 11): the orchestrator sees `payment.succeeded` when the refund is already confirmed and returns the money again. In the choreography the same race would go unnoticed — Order would ignore the late event.
+3. **The ordering property had to be carried over explicitly.** The choreography was correct because `order.cancelled` lies in the same partition as the event the participant reacted to. In the orchestration this is kept by the docs/06 rule: a compensating command goes to the same topic and with the same key as the forward one. It would not have appeared by itself.
+4. **The coupling did not disappear, it moved.** In the choreography each participant depends on the format of Order's events. In the orchestration the participants are independent, but Order knows all of them and their commands; adding a step (for example, delivery) is a change to one transition table, but also a single point that every change of the process goes through.
+5. **The orchestration needed more state and more concurrency.** A second row with a version token, a migration that moves the orders "in flight", the rule "who leads the step" (a reply is led by the saga, HTTP by the order). The bugs of steps 10 and 11 are exactly in these places, not in the business logic.
 
-### Когда что выбирать (вывод для проекта)
+### When to choose which (conclusion for the project)
 
-- **Хореография** — когда шагов мало, порядок очевиден, компенсации идемпотентны и «запросил — значит сделают» достаточно; каждый сервис реагирует на факты, и новые потребители добавляются без изменения издателя (уведомления в фазе 8 — такой случай: им нужен факт, а не команда).
-- **Оркестрация** — когда нужно знать, что процесс завершён (деньги вернулись, резерв снят), когда есть таймауты и компенсации, требующие подтверждения, и когда процесс будет меняться — изменение одной таблицы переходов вместо согласованного изменения нескольких сервисов.
-- Для саги заказа MicroMart оркестрация оставлена в `main`: процесс с деньгами, компенсациями и дедлайном выигрывает от явного состояния больше, чем теряет от центральной связанности. Хореография остаётся в теге `saga-choreography` как рабочий пример.
+- **Choreography** — when there are few steps, the order is obvious, the compensations are idempotent and "requested means it will be done" is enough; each service reacts to facts, and new consumers are added without changing the publisher (notifications in phase 8 are such a case: they need a fact, not a command).
+- **Orchestration** — when you need to know that the process has finished (the money was returned, the reservation released), when there are timeouts and compensations that need confirmation, and when the process will change — a change to one transition table instead of a coordinated change to several services.
+- For the MicroMart order saga, orchestration stays in `main`: a process with money, compensations and a deadline gains more from an explicit state than it loses from the central coupling. The choreography stays in the tag `saga-choreography` as a working example.

@@ -1,17 +1,18 @@
-# ADR-0010: Сага — поздняя фаза; сначала хореография, потом оркестрация
+# ADR-0010: The saga is a later phase; choreography first, then orchestration
 
-- Статус: Accepted
-- Дата: 2026-09-21
-- Связано: FR-INV-02/03, FR-PAY-01/02
+- Status: Accepted
+- Date: 2026-09-21
+- Related: FR-INV-02/03, FR-PAY-01/02
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Сага требует работающих событий, идемпотентности, наблюдаемости и нескольких сервисов. Без этого она превращается в отладку вслепую.
+A saga needs working events, idempotency, observability and several services. Without them it turns into debugging blind.
 
-## Решение
+## Decision
 
-Сага вводится в фазе 6, после Kafka/outbox (фаза 3), наблюдаемости (фаза 4) и Kubernetes (фаза 5). Сначала реализуем **хореографию** (события и компенсации), затем переписываем на **оркестрацию** и сравниваем подходы письменно.
+The saga is introduced in phase 6, after Kafka/outbox (phase 3), observability (phase 4) and Kubernetes (phase 5). First we implement **choreography** (events and compensations), then rewrite it as **orchestration** and compare the approaches in writing.
 
-## Последствия
+## Consequences
 
-До фазы 6 заказ имеет упрощённый жизненный цикл без распределённой согласованности. Известное ограничение принято сознательно.
+Before phase 6 an order has a simplified life cycle without distributed consistency. This known limitation is accepted deliberately.

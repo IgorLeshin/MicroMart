@@ -1,77 +1,78 @@
-# ADR-0022: Оркестрация саги заказа — движок, транспорт команд, место оркестратора
+# ADR-0022: Order saga orchestration — the engine, the command transport, where the orchestrator lives
 
-- Статус: Accepted (2026-10-02)
-- Дата: 2026-10-02
-- Связано: ADR-0010 (сначала хореография, потом оркестрация), ADR-0016 (Confluent.Kafka + своя обвязка; вернуться к выбору для оркестрации в фазе 6), NFR-ARC-03/04, FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02, [docs/07](../07-order-saga.md)
+- Status: Accepted (2026-10-02)
+- Date: 2026-10-02
+- Related: ADR-0010 (choreography first, then orchestration), ADR-0016 (Confluent.Kafka + our own wrapper; revisit the choice for orchestration in phase 6), NFR-ARC-03/04, FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02, [docs/07](../07-order-saga.md)
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Хореография готова и проверена E2E (шаги 1–7, PR-0078…PR-0084). ADR-0010 требует переписать сагу на оркестрацию и сравнить подходы письменно. Нужно решить:
+The choreography is ready and checked by E2E (steps 1–7, PR-0078…PR-0084). ADR-0010 requires rewriting the saga as orchestration and comparing the approaches in writing. We need to decide:
 
-1. **Движок:** собственная state machine поверх `BuildingBlocks.Messaging` или Wolverine (ADR-0016 оставил выбор именно между ними; MassTransit исключён лицензией).
-2. **Транспорт команд** оркестратора к участникам: Kafka или HTTP.
-3. **Где живёт оркестратор:** внутри Order или отдельным сервисом.
-4. **Судьба хореографии:** замена или обе реализации рядом.
+1. **The engine:** our own state machine on top of `BuildingBlocks.Messaging` or Wolverine (ADR-0016 left the choice exactly between these two; MassTransit is excluded by its licence).
+2. **The transport of the orchestrator's commands** to the participants: Kafka or HTTP.
+3. **Where the orchestrator lives:** inside Order or as a separate service.
+4. **The fate of the choreography:** replace it, or keep both implementations side by side.
 
-Что уже есть и на что опирается решение:
+What already exists and what the decision relies on:
 
-- `BuildingBlocks.Messaging`: транзакционный outbox, relay, потребитель с диспетчеризацией по `eventType`, дедупликация по `eventId` (`processed_messages`), повторы с backoff и DLQ. Конверт событий и правила — `docs/06`.
-- В Order уже есть машина состояний заказа, `OrderTransitionRunner` (переход + outbox + дедупликация в одной транзакции, `xmin`) и дедлайн саги (FR-ORD-07).
-- Участники (Inventory, Payment) идемпотентны и сами проверяют свои компенсации (снять несуществующий резерв — no-op; возврат только после списания).
+- `BuildingBlocks.Messaging`: a transactional outbox, a relay, a consumer that dispatches by `eventType`, deduplication by `eventId` (`processed_messages`), retries with backoff and a DLQ. The event envelope and the rules are in `docs/06`.
+- Order already has the order state machine, `OrderTransitionRunner` (transition + outbox + deduplication in one transaction, `xmin`) and the saga deadline (FR-ORD-07).
+- The participants (Inventory, Payment) are idempotent and check their own compensations (releasing a non-existent reservation is a no-op; a refund only after a charge).
 
-Проверено 2026-10-02: Wolverine активно развивается (пакеты 6.x), есть Kafka-транспорт, outbox на EF Core + PostgreSQL и саги с хранением через EF Core.
+Checked 2026-10-02: Wolverine is actively developed (6.x packages), it has a Kafka transport, an outbox on EF Core + PostgreSQL and sagas stored through EF Core.
 
-## Варианты
+## Options
 
-### 1. Движок
+### 1. The engine
 
-**1a. Своя state machine (рекомендация).** Оркестратор — явная таблица переходов «состояние саги × ответ участника → новое состояние + команда», хранение в PostgreSQL, отправка команд через существующий outbox.
-- Плюсы: ничего нового в инфраструктуре; одинаковый конверт, телеметрия и DLQ у обеих реализаций — сравнение честное (меняется только модель координации); вся логика видна и тестируется как чистый код; учебная цель — понять, что делает оркестратор.
-- Минусы: корреляцию, таймауты шагов и хранение состояния пишем сами — то, что даёт библиотека.
+**1a. Our own state machine (recommended).** The orchestrator is an explicit transition table "saga state × participant reply → new state + command", stored in PostgreSQL, with commands sent through the existing outbox.
+- Pros: nothing new in the infrastructure; both implementations share the same envelope, telemetry and DLQ — the comparison is fair (only the coordination model changes); all the logic is visible and tested as plain code; the learning goal is to understand what an orchestrator does.
+- Cons: we write correlation, step timeouts and state storage ourselves — the things a library gives.
 
 **1b. Wolverine.**
-- Плюсы: готовые `Saga`, корреляция, отложенные сообщения для таймаутов, свой outbox; знакомство с реальной библиотекой.
-- Минусы: у Wolverine свой конверт и свои таблицы inbox/outbox. Чтобы говорить с Inventory/Payment по нашему конверту (`docs/06`), нужен собственный маппер, а в Order окажутся два outbox; иначе Wolverine придётся затащить во все сервисы, то есть переписать то, что уже работает. Сравнение станет «наш код против фреймворка», а не «хореография против оркестрации».
+- Pros: ready-made `Saga`, correlation, delayed messages for timeouts, its own outbox; getting to know a real library.
+- Cons: Wolverine has its own envelope and its own inbox/outbox tables. To talk to Inventory/Payment with our envelope (`docs/06`) we would need our own mapper, and Order would end up with two outboxes; otherwise Wolverine would have to be dragged into all services, that is, rewriting what already works. The comparison would become "our code against a framework", not "choreography against orchestration".
 
-### 2. Транспорт команд
+### 2. The command transport
 
-**2a. Kafka (рекомендация).** Новые топики команд с ключом `orderId`, например `inventory.commands.v1` (`reserve-stock`, `release-reservation`) и `payments.commands.v1` (`charge-payment`, `refund-payment`). Ответы участников остаются событиями в их топиках (`reservation.*`, `payment.*`).
-- Плюсы: команда уходит в той же транзакции, что и шаг саги (outbox), и не теряется при падении; работают имеющиеся дедупликация, повторы и DLQ; участник недоступен — команда ждёт в топике.
-- Минусы: асинхронность (ответ — отдельное сообщение); нужны правило именования команд в `docs/06` и схемы в `docs/api/`.
+**2a. Kafka (recommended).** New command topics keyed by `orderId`, for example `inventory.commands.v1` (`reserve-stock`, `release-reservation`) and `payments.commands.v1` (`charge-payment`, `refund-payment`). The participants' replies stay events in their topics (`reservation.*`, `payment.*`).
+- Pros: the command leaves in the same transaction as the saga step (outbox) and is not lost on a crash; the existing deduplication, retries and DLQ work; if a participant is unavailable, the command waits in the topic.
+- Cons: asynchrony (the reply is a separate message); we need a naming rule for commands in `docs/06` and schemas in `docs/api/`.
 
 **2b. HTTP.**
-- Плюсы: синхронный ответ, проще трассировать глазами.
-- Минусы: временная связанность (Payment недоступен — оркестратор сам держит повторы); атомарность «шаг + вызов» outbox не даёт, нужен свой механизм повторной отправки; провайдер оплаты отвечает до ~35 с (Polly) — долгий HTTP-вызов внутри шага. По сути заново строится то, что даёт outbox.
+- Pros: a synchronous reply, easier to trace by eye.
+- Cons: temporal coupling (if Payment is unavailable, the orchestrator holds the retries itself); the outbox does not give atomicity of "step + call", so we would need our own resend mechanism; the payment provider answers in up to ~35 s (Polly) — a long HTTP call inside a step. In essence we would rebuild what the outbox already gives.
 
-### 3. Место оркестратора
+### 3. Where the orchestrator lives
 
-**3a. Внутри Order (рекомендация).** Отдельный модуль в Order.Application/Infrastructure, своя таблица `order_sagas` (не поля в `orders`); дедлайн саги переходит к оркестратору.
-- Плюсы: заказ и сага в одной БД — переход статуса заказа и шаг саги атомарны без распределённой транзакции; не нужны новый деплой, реплики и Kafka-группа.
-- Минусы: Order совмещает две ответственности; граница проводится модулем и тестами архитектуры, а не процессом.
+**3a. Inside Order (recommended).** A separate module in Order.Application/Infrastructure, its own table `order_sagas` (not fields in `orders`); the saga deadline moves to the orchestrator.
+- Pros: the order and the saga are in one database — the order status transition and the saga step are atomic without a distributed transaction; no new deployment, replicas or Kafka group are needed.
+- Cons: Order combines two responsibilities; the boundary is drawn by a module and architecture tests, not by a process.
 
-**3b. Отдельный сервис `order-saga`.**
-- Плюсы: чистое разделение «заказ / процесс».
-- Минусы: статус заказа живёт в чужой БД — ещё одна пара «команда → событие» между оркестратором и Order; ещё один сервис в compose и кластере (ресурсы, NFR-CST-01).
+**3b. A separate `order-saga` service.**
+- Pros: a clean "order / process" separation.
+- Cons: the order status lives in another service's database — one more "command → event" pair between the orchestrator and Order; one more service in compose and in the cluster (resources, NFR-CST-01).
 
-### 4. Судьба хореографии
+### 4. The fate of the choreography
 
-**4a. Замена (рекомендация).** Оркестрация заменяет хореографию в `main`; состояние хореографии фиксируется git-тегом `saga-choreography` (код, E2E, документ). Участники перестают реагировать на `order.created`/`order.confirmed`/`order.cancelled` и слушают команды. События, которые больше никто не потребляет, удаляются по правилам версионирования `docs/06`.
-- Плюсы: в коде одна модель; `saga.spec.ts` не меняется (внешнее поведение то же) и доказывает эквивалентность замены.
-- Минусы: для сравнения нужно смотреть в тег, а не в соседний код.
+**4a. Replace it (recommended).** Orchestration replaces choreography in `main`; the state of the choreography is preserved by the git tag `saga-choreography` (code, E2E, document). The participants stop reacting to `order.created`/`order.confirmed`/`order.cancelled` and listen to commands. Events that nobody consumes any more are removed according to the versioning rules of `docs/06`.
+- Pros: one model in the code; `saga.spec.ts` does not change (the external behaviour is the same) and proves that the replacement is equivalent.
+- Cons: for the comparison you have to look at the tag, not at code next to it.
 
-**4b. Обе реализации за переключателем.**
-- Минусы: у каждого участника два входа на одно действие и риск двойного резерва/списания при неверном переключении; на учебную цель работает слабее, чем тег + письменное сравнение.
+**4b. Both implementations behind a switch.**
+- Cons: each participant has two inputs for one action and a risk of a double reservation/charge if the switch is wrong; it serves the learning goal worse than a tag + a written comparison.
 
-## Решение
+## Decision
 
-**1a + 2a + 3a + 4a** (выбор владельца проекта, 2026-10-02): своя state machine поверх `BuildingBlocks.Messaging`; команды через Kafka (топики команд на получателя, отправка через outbox); оркестратор — модуль внутри Order с таблицей `order_sagas`; оркестрация заменяет хореографию, состояние хореографии фиксируется тегом `saga-choreography` на коммите `1ee6d55` (PR-0084).
+**1a + 2a + 3a + 4a** (the project owner's choice, 2026-10-02): our own state machine on top of `BuildingBlocks.Messaging`; commands through Kafka (one command topic per recipient, sent through the outbox); the orchestrator is a module inside Order with the table `order_sagas`; orchestration replaces choreography, and the state of the choreography is preserved by the tag `saga-choreography` on commit `1ee6d55` (PR-0084).
 
-Решающие факторы: сравнение подходов должно отличаться только моделью координации, а не инфраструктурой; атомарность «шаг саги + команда» даёт уже имеющийся outbox; заказ и сага в одной БД не требуют распределённой транзакции.
+The deciding factors: the comparison of the approaches must differ only in the coordination model, not in the infrastructure; the existing outbox already gives atomicity of "saga step + command"; the order and the saga in one database need no distributed transaction.
 
-## Последствия
+## Consequences
 
-- `docs/06`: правило для команд — имя в повелительной форме (`reserve-stock`), один топик команд на получателя, у команды ровно один потребитель; конверт тот же, `causationId` = событие, вызвавшее шаг.
-- `docs/api/`: JSON Schema команд и AsyncAPI новых топиков — до кода; удаление неиспользуемых событий `order.*` — после перевода участников.
-- `docs/07`, раздел «Оркестрация»: машина состояний саги, таблица «ответ → команда», компенсации, таймауты шагов, гонки (отмена покупателем во время шага).
-- Внешнее поведение (HTTP API, итоговые состояния сценариев docs/07) не меняется — E2E шага 7 служит регрессией.
-- Запрет HPA для `order-api` остаётся (один outbox relay; backlog).
+- `docs/06`: a rule for commands — the name is in the imperative form (`reserve-stock`), one command topic per recipient, a command has exactly one consumer; the envelope is the same, `causationId` = the event that caused the step.
+- `docs/api/`: JSON Schemas of the commands and AsyncAPI for the new topics — before code; removal of the unused `order.*` events — after the participants are switched over.
+- `docs/07`, section "Orchestration": the saga state machine, the "reply → command" table, compensations, step timeouts, races (cancellation by the customer during a step).
+- The external behaviour (HTTP API, the final states of the docs/07 scenarios) does not change — the step 7 E2E serves as a regression test.
+- The ban on HPA for `order-api` stays (one outbox relay; backlog).

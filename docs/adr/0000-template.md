@@ -1,22 +1,22 @@
-# ADR-XXXX: <краткое название решения>
+# ADR-XXXX: <short name of the decision>
 
-- Статус: Proposed | Accepted | Rejected | Superseded by ADR-YYYY
-- Дата: YYYY-MM-DD
-- Связано: FR/NFR-..., ADR-...
+- Status: Proposed | Accepted | Rejected | Superseded by ADR-YYYY
+- Date: YYYY-MM-DD
+- Related: FR/NFR-..., ADR-...
 
-## Контекст
+## Context
 
-Какая проблема, какие силы и ограничения действуют.
+What the problem is, which forces and constraints apply.
 
-## Варианты
+## Options
 
-1. Вариант A: плюсы, минусы
-2. Вариант B: плюсы, минусы
+1. Option A: pros, cons
+2. Option B: pros, cons
 
-## Решение
+## Decision
 
-Что выбрано и почему.
+What was chosen and why.
 
-## Последствия
+## Consequences
 
-Что становится проще, что сложнее, что придётся делать дальше, риски. Влияние на стоимость (если есть).
+What gets easier, what gets harder, what we will have to do next, risks. Cost impact (if any).

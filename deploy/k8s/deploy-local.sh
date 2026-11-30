@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Brings the whole MicroMart stack up on Docker Desktop Kubernetes (docs/04
-# "Kubernetes (фаза 5)"). Builds every image, pushes it to a local throwaway
+# "Kubernetes (phase 5)"). Builds every image, pushes it to a local throwaway
 # registry, applies overlays/local, then waits for the migrate/seed Jobs and
 # Deployments to become ready, so a caller sees one clear go/no-go instead of
 # the transient not-ready state every pod goes through while its Job

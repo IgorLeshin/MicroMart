@@ -2,7 +2,7 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// FR-ORD-07, docs/07 "Оркестрация", timeouts: the orchestrator cancels
+// FR-ORD-07, docs/07 "Orchestration", timeouts: the orchestrator cancels
 // sagas still waiting in Reserving/Charging past the deadline, with
 // compensation. Each goes through the same runner as everything else: if a
 // reply wins the race, the re-check makes the timeout a no-op. The deadline

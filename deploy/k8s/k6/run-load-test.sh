@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NFR-PERF-01 load test (docs/04 "Нагрузочный тест (k6)"): TOTAL_RPS on the
+# NFR-PERF-01 load test (docs/04 "Load test (k6)"): TOTAL_RPS on the
 # catalog list from PODS in-cluster k6 pods through Envoy, exact p95 over the
 # merged raw samples, HPA catalog-api watched during the run.
 # Usage: deploy/k8s/k6/run-load-test.sh [duration-seconds]   (default 180)

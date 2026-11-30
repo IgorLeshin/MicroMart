@@ -2,7 +2,7 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// docs/07 "Оркестрация": Inventory's replies.
+// docs/07 "Orchestration": Inventory's replies.
 // reservation.created -> Charging, order Confirmed, charge-payment;
 // reservation.rejected -> Rejected, order Cancelled (OutOfStock);
 // reservation.released -> the stock compensation is confirmed.

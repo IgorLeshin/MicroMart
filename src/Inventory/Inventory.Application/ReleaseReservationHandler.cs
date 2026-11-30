@@ -1,7 +1,7 @@
 namespace Inventory.Application;
 
 // FR-INV-02 compensation: release-reservation -> return a held reservation's
-// units and answer reservation.released either way (docs/07 "Оркестрация":
+// units and answer reservation.released either way (docs/07 "Orchestration":
 // the orchestrator ends the saga only when every compensation is confirmed,
 // so "nothing to release" is an answer too). A redelivered command answers
 // nothing - the first answer is already in the outbox.

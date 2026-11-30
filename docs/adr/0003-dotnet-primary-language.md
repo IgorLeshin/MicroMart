@@ -1,16 +1,17 @@
-# ADR-0003: .NET (C#) — основной язык бэкенда
+# ADR-0003: .NET (C#) is the main backend language
 
-- Статус: Accepted
-- Дата: 2026-09-21
+- Status: Accepted
+- Date: 2026-09-21
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Владелец проекта знает C#. Цель обучения — микросервисная архитектура, а не новый язык, поэтому язык не должен отвлекать.
+The project owner knows C#. The learning goal is microservice architecture, not a new language, so the language must not be a distraction.
 
-## Решение
+## Decision
 
-Все сервисы по умолчанию на актуальной LTS-версии .NET. Другой язык допускается для конкретного сервиса, если есть учебная или техническая причина; это оформляется отдельным ADR.
+All services use the current LTS version of .NET by default. Another language is allowed for a specific service if there is a learning or technical reason; this is recorded in a separate ADR.
 
-## Последствия
+## Consequences
 
-Богатая экосистема (EF Core, YARP, OpenTelemetry .NET, Testcontainers). Полиглотность откладывается до момента, когда она даст ценность.
+A rich ecosystem (EF Core, YARP, OpenTelemetry .NET, Testcontainers). Polyglot services are postponed until they add value.

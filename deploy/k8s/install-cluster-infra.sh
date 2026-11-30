@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time (per cluster) infrastructure MicroMart's manifests depend on but do
-# not own (docs/04 "Kubernetes (фаза 5)", ADR-0021): Envoy Gateway as the
+# not own (docs/04 "Kubernetes (phase 5)", ADR-0021): Envoy Gateway as the
 # Gateway API implementation, the GatewayClass overlays/<env> Gateways refer
 # to, and metrics-server (Metrics API for HPA and `kubectl top`). Idempotent -
 # safe to re-run; deploy-local.sh does not call it, so a normal redeploy never

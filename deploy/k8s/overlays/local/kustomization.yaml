@@ -1,4 +1,4 @@
-# Dev-only secrets (NFR-SEC-05, docs/04 "Kubernetes (фаза 5)" - never used
+# Dev-only secrets (NFR-SEC-05, docs/04 "Kubernetes (phase 5)" - never used
 # outside this overlay): same literal values as docker-compose.yml, so the
 # realm.json copy in base/keycloak (whose client secrets are already
 # committed there) and this Secret stay consistent with each other.

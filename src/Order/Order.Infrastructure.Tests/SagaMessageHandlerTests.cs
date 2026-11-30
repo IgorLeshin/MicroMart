@@ -9,7 +9,7 @@ namespace Order.Infrastructure.Tests;
 
 // The reply handlers as KafkaConsumerService calls them: a consumed message
 // in, a saga step out, and a log line when the reply was late or unknown
-// (docs/07 "Оркестрация", races).
+// (docs/07 "Orchestration", races).
 public sealed class SagaMessageHandlerTests : PostgresIntegrationTestBase
 {
     private readonly ListLogger<ReservationOutcomeMessageHandler> _reservationLog = new();

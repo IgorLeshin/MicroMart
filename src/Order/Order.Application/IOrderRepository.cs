@@ -29,7 +29,7 @@ public interface IOrderRepository
 
     // The saga of the order, tracked like the order - call after
     // GetForUpdateAsync (which resets the unit of work). Null for orders
-    // that were already final before orchestration (docs/07 "Переход").
+    // that were already final before orchestration (docs/07 "Transition from choreography").
     Task<OrderSaga?> GetSagaForUpdateAsync(Guid orderId, CancellationToken cancellationToken);
 
     // getOrderSaga (admin). Read-only.

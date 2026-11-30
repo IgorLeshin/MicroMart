@@ -6,7 +6,7 @@ namespace BuildingBlocks.Messaging;
 // docs/04 "OpenTelemetry": Confluent.Kafka has no OTel instrumentation of
 // its own, so the "<topic> publish" / "<topic> process" spans (NFR-OBS-02)
 // are created by hand from this one ActivitySource, and the DLQ counter
-// (docs/06 "DLQ мониторится") lives on this one Meter. A service opts in by
+// (docs/06 "The DLQ is monitored") lives on this one Meter. A service opts in by
 // passing both names to AddMicroMartObservability (tracing.AddSource and
 // meterNames) - nothing is exported otherwise. Until phase 6 each service
 // had its own names (Order.Infrastructure.Kafka, MicroMart.Inventory.Kafka);

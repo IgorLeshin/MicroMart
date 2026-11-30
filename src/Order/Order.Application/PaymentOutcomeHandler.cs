@@ -2,7 +2,7 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// docs/07 "Оркестрация": Payment's replies.
+// docs/07 "Orchestration": Payment's replies.
 // payment.succeeded -> saga and order Paid;
 // payment.failed -> Compensating, order Cancelled (PaymentFailed),
 // release-reservation (nothing was charged, nothing to refund);

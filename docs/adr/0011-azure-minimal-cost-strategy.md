@@ -1,21 +1,22 @@
-# ADR-0011: Локально по умолчанию, Azure — короткие сессии с teardown
+# ADR-0011: Local by default, Azure in short sessions with teardown
 
-- Статус: Accepted
-- Дата: 2026-09-21
-- Связано: NFR-CST-01, [05-cost-policy.md](../05-cost-policy.md)
+- Status: Accepted
+- Date: 2026-09-21
+- Related: NFR-CST-01, [05-cost-policy.md](../05-cost-policy.md)
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Триал закончился, ранее был неожиданный счёт. Цель — увидеть систему в Azure и поработать с OpenTelemetry, но без постоянных затрат.
+The trial has ended, and there was an unexpected bill before. The goal is to see the system in Azure and work with OpenTelemetry, but without ongoing costs.
 
-## Решение
+## Decision
 
-- Фазы 0–6 и 8 — только локально.
-- Фаза 7 — Azure короткими сессиями: Bicep → работа → удаление ресурсной группы.
-- Управляемые PaaS-сервисы с постоянной оплатой (ACR, Azure Cache for Redis, PostgreSQL Flexible, Log Analytics с Container Insights) по умолчанию не используются.
-- Перед каждым действием в Azure — cost pre-flight и явное подтверждение владельца.
-- Budget alert и проверка Cost Analysis после каждой сессии.
+- Phases 0–6 and 8 are local only.
+- Phase 7 is Azure in short sessions: Bicep → work → delete the resource group.
+- Managed PaaS services with ongoing charges (ACR, Azure Cache for Redis, PostgreSQL Flexible, Log Analytics with Container Insights) are not used by default.
+- Before every action in Azure: a cost pre-flight and explicit confirmation by the owner.
+- A budget alert and a Cost Analysis check after every session.
 
-## Последствия
+## Consequences
 
-Часть управляемых сервисов Azure останется неизученной, но эта потеря выбрана осознанно. Если появится жёсткий лимит расходов (Visual Studio subscription), стратегия пересматривается новым ADR.
+Some managed Azure services will stay unexplored, but this loss is a deliberate choice. If a hard spending limit becomes available (Visual Studio subscription), the strategy is reviewed in a new ADR.

@@ -2,7 +2,7 @@ using Order.Domain;
 
 namespace Order.Domain.Tests;
 
-// docs/07 "Оркестрация", saga state machine table: every step either moves
+// docs/07 "Orchestration", saga state machine table: every step either moves
 // the saga and names the commands to send, or is Ignored (a reply in the
 // wrong state - logged, never an exception).
 public class OrderSagaTests

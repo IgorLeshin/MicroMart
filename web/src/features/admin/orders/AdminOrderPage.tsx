@@ -16,7 +16,7 @@ export function AdminOrderPage() {
 }
 
 // Order, saga, reservation and payment side by side (FR-WEB-04), all
-// following the saga until it is final (docs/08, "Асинхронные статусы").
+// following the saga until it is final (docs/08, "Asynchronous statuses").
 function AdminOrderView({ id }: { id: string }) {
   const { order, saga, reservation, payment } = useAdminOrderReads(id);
 

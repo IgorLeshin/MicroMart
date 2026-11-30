@@ -7,7 +7,7 @@ namespace Payment.Application;
 // Envelopes for the events Payment publishes (docs/06 envelope rules,
 // docs/api/events/schemas/payment.*.v1.json). correlationId is the orderId;
 // causationId is the command (charge-payment, refund-payment) the event
-// answers (docs/07 "Оркестрация").
+// answers (docs/07 "Orchestration").
 public static class PaymentEvents
 {
     public const string SucceededType = "payment.succeeded";

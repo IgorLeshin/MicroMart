@@ -16,8 +16,8 @@ import {
   type Order,
 } from './support/bff';
 
-// Phase 6 exit criteria (docs/07-order-saga.md "Сценарии и итоговое
-// состояние"): every scenario ends in a consistent state - order status,
+// Phase 6 exit criteria (docs/07-order-saga.md "Scenarios and final
+// state"): every scenario ends in a consistent state - order status,
 // reservation and payment agree. Driven against one running stack by
 // switching Payment's fake provider at runtime (FR-PAY-01; the switch exists
 // only in compose and overlays/local).

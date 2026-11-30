@@ -1,38 +1,44 @@
-# Документация MicroMart
+# MicroMart documentation
 
-## Карта документов
+## Document map
 
-| Документ | Отвечает на вопрос |
-|----------|--------------------|
-| [00-vision.md](00-vision.md) | Зачем проект, цели обучения, что вне scope |
-| [01-requirements.md](01-requirements.md) | Что система должна делать (FR) и какими качествами обладать (NFR) |
-| [02-roadmap.md](02-roadmap.md) | В каком порядке строим, критерии выхода из фаз |
-| [03-architecture-overview.md](03-architecture-overview.md) | Из чего состоит система и как части взаимодействуют |
-| [04-engineering-handbook.md](04-engineering-handbook.md) | Как мы работаем: репозиторий, Git, тесты, Definition of Done |
-| [05-cost-policy.md](05-cost-policy.md) | Как не получить неожиданный счёт от Azure |
-| [06-api-and-event-conventions.md](06-api-and-event-conventions.md) | Единые правила контрактов: REST, события Kafka, ID, деньги, ошибки |
-| [07-order-saga.md](07-order-saga.md) | Как заказ согласуется между Order, Inventory и Payment: события, статусы, компенсации, таймауты (фаза 6) |
-| [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md) | Как вручную пройти сценарии через SPA: страницы корзины, заказов, админки заказов и dev tools, правила DDD для UI (фаза 6.1) |
-| [glossary.md](glossary.md) | Единые термины |
-| [adr/](adr/) | Архитектурные решения, по одному на файл |
-| [prompts/](prompts/README.md) | Журнал промптов реализации с привязкой к фазе и требованиям |
-| [runbooks/](runbooks/) | Как поднять окружение ([dev-setup](runbooks/dev-setup.md)) сколько ресурсов ест каждый компонент ([resource-footprint](runbooks/resource-footprint.md)) и как вручную пройти сценарии саги через браузер с телеметрией ([manual-walkthrough](runbooks/manual-walkthrough.md)) |
+| Document | Answers the question |
+|----------|----------------------|
+| [00-vision.md](00-vision.md) | Why the project exists, the learning goals, what is out of scope |
+| [01-requirements.md](01-requirements.md) | What the system must do (FR) and which qualities it must have (NFR) |
+| [02-roadmap.md](02-roadmap.md) | In what order we build, the phase exit criteria |
+| [03-architecture-overview.md](03-architecture-overview.md) | What the system consists of and how the parts interact |
+| [04-engineering-handbook.md](04-engineering-handbook.md) | How we work: repository, Git, tests, Definition of Done |
+| [05-cost-policy.md](05-cost-policy.md) | How not to get an unexpected bill from Azure |
+| [06-api-and-event-conventions.md](06-api-and-event-conventions.md) | Shared contract rules: REST, Kafka events, IDs, money, errors |
+| [07-order-saga.md](07-order-saga.md) | How an order is agreed between Order, Inventory and Payment: events, statuses, compensations, timeouts (phase 6) |
+| [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md) | How to walk through the scenarios by hand in the SPA: the basket, orders, order admin and dev tools pages, DDD rules for the UI (phase 6.1) |
+| [glossary.md](glossary.md) | Shared terms, with their Russian equivalents |
+| [adr/](adr/) | Architecture decisions, one per file |
+| [prompts/](prompts/README.md) | The journal of implementation prompts, linked to phases and requirements |
+| [runbooks/](runbooks/) | How to set up the environment ([dev-setup](runbooks/dev-setup.md)), how many resources each component uses ([resource-footprint](runbooks/resource-footprint.md)) and how to walk through the saga scenarios by hand in the browser with telemetry ([manual-walkthrough](runbooks/manual-walkthrough.md)) |
 
-Появятся по фазам: `api/` (OpenAPI и схемы событий, фаза 1), `runbooks/` (запуск, замер ресурсов, инциденты), `data/` (модели данных, по мере надобности).
+Will appear by phase: `api/` (OpenAPI and event schemas, phase 1), `runbooks/` (running, resource measurements, incidents), `data/` (data models, as needed).
 
-## Процесс document-driven
+## The document-driven process
 
-1. **Идея** → формулируется как требование в `01-requirements.md` (с ID вида `FR-CAT-01`).
-2. **Решение** → если есть выбор технологии или подхода, пишется ADR (статус `Proposed`), обсуждается, становится `Accepted`.
-3. **Контракт** → до кода сервиса описываются его API (OpenAPI) и события (схемы).
-4. **Тесты** → по требованиям и контрактам пишутся тесты (RED).
-5. **Код** → минимальная реализация (GREEN), затем рефакторинг.
-6. **Проверка** → ревью; документ и код синхронизированы; фаза закрывается по критериям выхода.
+1. **Idea** → written as a requirement in `01-requirements.md` (with an ID like `FR-CAT-01`).
+2. **Decision** → if there is a choice of technology or approach, an ADR is written (status `Proposed`), discussed, and becomes `Accepted`.
+3. **Contract** → before the service code, its API (OpenAPI) and events (schemas) are described.
+4. **Tests** → tests are written from the requirements and contracts (RED).
+5. **Code** → a minimal implementation (GREEN), then refactoring.
+6. **Check** → review; the document and the code are in sync; the phase is closed by its exit criteria.
 
-Трассируемость: `FR-*` → ADR → контракт → тест. В названии теста и в коммите указывается ID требования.
+Traceability: `FR-*` → ADR → contract → test. The requirement ID is given in the test name and in the commit.
 
-## Правила ведения документов
+## Rules for keeping documents
 
-- Документ — источник истины. Расхождение с кодом считается дефектом.
-- ADR со статусом `Proposed` можно свободно править. Принятый (`Accepted`) ADR меняется новым ADR со статусом `Supersedes ADR-XXXX`; допустимы только опечатки и пояснения, каждое с пометкой даты в шапке.
-- Каждый документ имеет короткую шапку: статус, дата обновления.
+- The document is the source of truth. A mismatch with the code is a defect.
+- An ADR with the `Proposed` status can be edited freely. An accepted (`Accepted`) ADR is changed by a new ADR with the status `Supersedes ADR-XXXX`; only typo fixes and clarifications are allowed, each with a date note in the header.
+- Each document has a short header: status, update date.
+
+## Language
+
+- The repository is in English: documents, ADRs, contracts, code comments, the prompt journal ([ADR-0023](adr/0023-english-repository-language.md)). Verbatim prompts in the journal stay in the language they were written in.
+- Write plain technical English: short sentences, no idioms, one term for one concept (the [glossary](glossary.md) fixes the terms).
+- A Russian reading copy lives in `docs/.ru/` (same tree; files outside `docs/` go under `docs/.ru/_repo/`). It is local, not in git, and is generated by the `/ru` command; it is never edited by hand. Each copy records the SHA-256 of the English source, so `node .claude/skills/ru/ru-mirror.js status` shows which copies are stale.

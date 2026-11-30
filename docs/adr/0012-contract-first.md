@@ -1,22 +1,23 @@
-# ADR-0012: Контракты пишутся до кода (contract-first)
+# ADR-0012: Contracts are written before code (contract-first)
 
-- Статус: Accepted (2026-09-21)
-- Дата: 2026-09-21
-- Связано: [06-api-and-event-conventions.md](../06-api-and-event-conventions.md), NFR-TST-01
+- Status: Accepted (2026-09-21)
+- Date: 2026-09-21
+- Related: [06-api-and-event-conventions.md](../06-api-and-event-conventions.md), NFR-TST-01
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Проект document-driven. Контракты (REST и события) это границы между сервисами, самая дорогая для изменения часть системы.
+The project is document-driven. Contracts (REST and events) are the boundaries between services, the most expensive part of the system to change.
 
-## Варианты
+## Options
 
-1. **Contract-first:** OpenAPI и схемы событий лежат в `docs/api/`, пишутся до кода и проверяются contract-тестами.
-2. **Code-first:** контракт генерируется из кода (Swashbuckle и т.п.). Быстрее, но контракт становится побочным продуктом кода, и ревьюить его до реализации нельзя.
+1. **Contract-first:** OpenAPI and event schemas live in `docs/api/`, are written before code and are checked by contract tests.
+2. **Code-first:** the contract is generated from code (Swashbuckle and the like). Faster, but the contract becomes a by-product of the code, and it cannot be reviewed before implementation.
 
-## Решение
+## Decision
 
-Contract-first. Изменение контракта делается в `docs/api/`, ревьюится, потом реализуется. CI проверяет, что сервис соответствует контракту.
+Contract-first. A contract change is made in `docs/api/`, reviewed, then implemented. CI checks that the service matches the contract.
 
-## Последствия
+## Consequences
 
-Немного больше работы на старте фичи; взамен ревью границ до кода, воспроизводимые contract-тесты и возможность генерировать клиенты (например, TypeScript для React).
+A little more work at the start of a feature; in return, the boundaries are reviewed before code, contract tests are reproducible, and clients can be generated (for example, TypeScript for React).

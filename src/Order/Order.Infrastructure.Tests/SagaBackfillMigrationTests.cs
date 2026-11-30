@@ -5,7 +5,7 @@ using Order.Domain;
 
 namespace Order.Infrastructure.Tests;
 
-// docs/07 "Переход": AddOrderSagas gives every order still in flight the
+// docs/07 "Transition from choreography": AddOrderSagas gives every order still in flight the
 // saga the orchestrator would have given it; final orders get none.
 public sealed class SagaBackfillMigrationTests : PostgresIntegrationTestBase
 {

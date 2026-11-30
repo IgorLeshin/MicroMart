@@ -2,7 +2,7 @@ using Order.Application;
 
 namespace Order.Infrastructure;
 
-// docs/06 "Команды (Kafka)": <recipient domain>.commands.v<N>. Which topic
+// docs/06 "Commands (Kafka)": <recipient domain>.commands.v<N>. Which topic
 // each outbox message Type goes to - the relay leaves a Type missing here
 // unprocessed. Since orchestration (ADR-0022) Order sends only commands;
 // orders.order.v1 is no longer written. Public so the relay test runs

@@ -29,8 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
-         образцах схемы" - parser fixtures must themselves be contract-valid
+    <!-- docs/06-api-and-event-conventions.md: "the consumer is tested on
+         schema samples" - parser fixtures must themselves be contract-valid
          messages, and so must every event Inventory publishes. -->
     <None Include="..\..\..\docs\api\events\schemas\reserve-stock.v1.json"
           Link="Contracts\reserve-stock.v1.json" CopyToOutputDirectory="PreserveNewest" />

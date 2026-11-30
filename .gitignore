@@ -13,3 +13,9 @@ coverage/
 
 # Prompt journal: raw capture is local only
 docs/prompts/.raw/
+
+# Russian reading mirror: generated locally by /ru (ADR-0023)
+docs/.ru/
+
+# Personal Claude Code settings for this project (for example, the chat language)
+.claude/settings.local.json

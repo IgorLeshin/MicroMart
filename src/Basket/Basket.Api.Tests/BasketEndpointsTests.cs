@@ -136,8 +136,8 @@ public sealed class BasketEndpointsTests(BasketApiFactory factory) : IClassFixtu
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
-    // Phase 2 exit criterion (02-roadmap.md): "чужую корзину прочитать
-    // нельзя" - a basket is addressed only by the caller's own JWT `sub`, so
+    // Phase 2 exit criterion (02-roadmap.md): "another user's basket cannot
+    // be read" - a basket is addressed only by the caller's own JWT `sub`, so
     // there's no basket-id endpoint for user B to even attempt to use; this
     // proves the isolation holds for two distinct real callers, not just "no
     // such route exists".

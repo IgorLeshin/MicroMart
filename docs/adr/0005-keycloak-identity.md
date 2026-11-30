@@ -1,23 +1,24 @@
-# ADR-0005: Keycloak как Identity Provider
+# ADR-0005: Keycloak as the Identity Provider
 
-- Статус: Accepted
-- Дата: 2026-09-21
-- Связано: FR-IDN-01…03, NFR-SEC-01
+- Status: Accepted
+- Date: 2026-09-21
+- Related: FR-IDN-01…03, NFR-SEC-01
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужна аутентификация OIDC/OAuth2. Цель обучения — понять протоколы, а не только «подключить готовое».
+We need OIDC/OAuth2 authentication. The learning goal is to understand the protocols, not only to "plug in something ready-made".
 
-## Варианты
+## Options
 
-1. Keycloak: open source, работает и в Docker, и в Kubernetes, бесплатен, показывает OIDC изнутри.
-2. Duende IdentityServer / ASP.NET Identity: на .NET, но у Duende коммерческая лицензия.
-3. Azure Entra External ID: управляемый, но связан с Azure, есть риск затрат и лимиты бесплатного уровня.
+1. Keycloak: open source, runs both in Docker and in Kubernetes, free, shows OIDC from the inside.
+2. Duende IdentityServer / ASP.NET Identity: on .NET, but Duende has a commercial licence.
+3. Azure Entra External ID: managed, but tied to Azure, with a risk of costs and free-tier limits.
 
-## Решение
+## Decision
 
-Keycloak. Realm, клиенты и роли описываются как код (импорт realm-файла) и не настраиваются вручную.
+Keycloak. The realm, clients and roles are described as code (a realm file import) and are not configured by hand.
 
-## Последствия
+## Consequences
 
-Дополнительный контейнер с собственной БД PostgreSQL и заметным потреблением памяти. Локально и в кластере работает одинаково, без затрат на Azure.
+An extra container with its own PostgreSQL database and noticeable memory use. It works the same way locally and in the cluster, with no Azure costs.

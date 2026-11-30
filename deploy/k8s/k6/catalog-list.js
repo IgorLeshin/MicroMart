@@ -1,4 +1,4 @@
-// NFR-PERF-01 scenario for ONE of the k6 pods (docs/04 "Нагрузочный тест
+// NFR-PERF-01 scenario for ONE of the k6 pods (docs/04 "Load test
 // (k6)"): the pods together produce TOTAL_RPS, each pod its own client IP
 // and so its own Gateway rate-limit bucket (NFR-SEC-03). No thresholds here:
 // percentiles do not add up across pods, the verdict comes from

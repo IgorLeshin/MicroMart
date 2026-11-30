@@ -70,7 +70,7 @@ public sealed class EventEnvelopeEventTypeValidationTests
     [InlineData("payment.succeeded")]
     [InlineData("reservation.released")]
     [InlineData("payment.refunded")]
-    // Saga commands (docs/06 "Команды (Kafka)", ADR-0022) share the envelope
+    // Saga commands (docs/06 "Commands (Kafka)", ADR-0022) share the envelope
     // and the eventType field. Found live in step 11: the event-only rule
     // sent every command to the DLQ; handler unit tests bypass this check.
     [InlineData("reserve-stock")]

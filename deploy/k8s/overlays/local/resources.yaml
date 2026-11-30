@@ -1,4 +1,4 @@
-# Requests/limits for the local cluster (docs/04 "Ресурсы (requests/limits)").
+# Requests/limits for the local cluster (docs/04 "Resources (requests/limits)").
 # Memory requests: `kubectl top` measured WITH these limits in place (PR-0073)
 # plus headroom - limits change the runtimes' own sizing (.NET GC heap cap,
 # Keycloak's JVM heap as a % of the limit), so pre-limit numbers overstated

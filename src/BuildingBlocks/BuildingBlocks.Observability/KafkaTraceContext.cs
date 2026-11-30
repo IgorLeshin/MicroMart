@@ -4,13 +4,13 @@ namespace BuildingBlocks.Observability;
 
 /// <summary>
 /// W3C Trace Context propagation over Kafka message headers (NFR-OBS-02,
-/// docs/06 "traceparent (...) передаётся в заголовках сообщения Kafka").
+/// docs/06 "traceparent (...) is passed in the Kafka message headers").
 /// Confluent.Kafka has no OTel instrumentation of its own, unlike ASP.NET
 /// Core/HttpClient/Npgsql (see <see cref="ObservabilityExtensions"/>), so a
 /// producer and consumer each inject/extract this header by hand. Kept
 /// framework-agnostic (no Confluent.Kafka reference here, callers pass a
 /// header getter/setter) so it stays genuine shared infrastructure, not
-/// coupled to one client library - same "инфраструктурное, не доменное"
+/// coupled to one client library - same "infrastructure only, no domain logic"
 /// allowance docs/04 already grants <see cref="ObservabilityExtensions"/>.
 /// </summary>
 public static class KafkaTraceContext

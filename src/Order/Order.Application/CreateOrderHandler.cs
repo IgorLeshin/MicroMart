@@ -54,7 +54,7 @@ public sealed class CreateOrderHandler(
         var now = timeProvider.GetUtcNow();
         var order = CustomerOrder.Create(userId, items, now);
 
-        // docs/07 "Оркестрация": the saga starts with the order, and its
+        // docs/07 "Orchestration": the saga starts with the order, and its
         // first command (reserve-stock) commits with both. No message caused
         // it - an HTTP request did - so causationId is null.
         var (saga, commands) = OrderSaga.Start(order.Id, now);

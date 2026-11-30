@@ -28,7 +28,7 @@ public class ReservationTests
         b.Quantity.ShouldBe(0);
     }
 
-    // FR-INV-03 "всё или ничего": one short item means no Stock changes at all,
+    // FR-INV-03 "all or nothing": one short item means no Stock changes at all,
     // and every short item is reported, not just the first one found.
     [Fact]
     public void TryReserve_WithAnyShortItem_ReservesNothingAndReportsEveryShortage()

@@ -1,140 +1,140 @@
 # 02. Roadmap
 
-Статус: Draft · Обновлено: 2026-10-04
+Status: Draft · Updated: 2026-10-04
 
-Оценка в «днях» = рабочие дни по ~4 часа. Оценки грубые, сроки не критичны; суммарно около 56–76 рабочих дней (3–4 календарных месяца) без буфера. Фаза закрывается только при выполнении **критериев выхода** и синхронизации документов с кодом.
+Estimates in "days" are working days of ~4 hours. The estimates are rough and the deadlines are not critical; in total about 56–76 working days (3–4 calendar months) without a buffer. A phase is closed only when its **exit criteria** are met and the documents are in sync with the code.
 
-Правило: одна-две новые технологии на фазу. Порядок фаз можно менять только через изменение этого документа.
+Rule: one or two new technologies per phase. The order of the phases can be changed only by changing this document.
 
-## Обзор
+## Overview
 
-| Фаза | Тема | Новое | Дни | Azure |
-|------|------|-------|-----|-------|
-| 0 | Документация и подготовка | ADR, репозиторий, хуки | 2–3 | нет |
-| 1 | Walking skeleton | .NET, PostgreSQL, Docker Compose, YARP, React, CI | 8–10 | нет |
-| 2 | Безопасность и корзина | Keycloak, BFF, JWT, Redis-кэш | 6–8 | нет |
-| 3 | Заказы и события | Kafka, outbox, идемпотентность, Testcontainers | 8–10 | нет |
-| 4 | Наблюдаемость и устойчивость | OpenTelemetry, Polly, health checks | 5–7 | нет |
-| 5 | Kubernetes локально | kind/Docker Desktop, ingress, Helm или Kustomize, замер ресурсов | 8–10 | нет |
-| 6 | Сага | Склад, оплата-заглушка, хореография → оркестрация | 8–12 | нет |
-| 6.1 | UI для ручной проверки | — (новых технологий нет: корзина, заказы, админка заказов, dev tools в SPA) | 4–6 | нет |
-| 7 | Azure | Bicep, AKS, OTel-бэкенд | 5–8 | **да** |
-| 8 | Полиглотное хранение | MongoDB, Elasticsearch, уведомления | 6–8 | нет (локально) |
+| Phase | Topic | New | Days | Azure |
+|-------|-------|-----|------|-------|
+| 0 | Documentation and preparation | ADRs, repository, hooks | 2–3 | no |
+| 1 | Walking skeleton | .NET, PostgreSQL, Docker Compose, YARP, React, CI | 8–10 | no |
+| 2 | Security and basket | Keycloak, BFF, JWT, Redis cache | 6–8 | no |
+| 3 | Orders and events | Kafka, outbox, idempotency, Testcontainers | 8–10 | no |
+| 4 | Observability and resilience | OpenTelemetry, Polly, health checks | 5–7 | no |
+| 5 | Kubernetes locally | kind/Docker Desktop, ingress, Helm or Kustomize, resource measurement | 8–10 | no |
+| 6 | Saga | Warehouse, payment stub, choreography → orchestration | 8–12 | no |
+| 6.1 | UI for manual checking | — (no new technologies: basket, orders, order admin, dev tools in the SPA) | 4–6 | no |
+| 7 | Azure | Bicep, AKS, OTel backend | 5–8 | **yes** |
+| 8 | Polyglot storage | MongoDB, Elasticsearch, notifications | 6–8 | no (local) |
 
-## Решения, которые нужно принять до старта фазы
+## Decisions to make before a phase starts
 
-| Перед фазой | Решение | Документ | Рекомендация |
-|-------------|---------|----------|--------------|
-| 1 | Локальная оркестрация | [ADR-0015](adr/0015-local-orchestration-compose.md) | Docker Compose — **принято** |
-| 1 | Платформа CI/CD | [ADR-0009](adr/0009-ci-cd-platform.md) | GitHub Actions + GHCR — **принято** |
-| 1 | Контракты до кода | [ADR-0012](adr/0012-contract-first.md) | contract-first — **принято** |
-| 1 | Данные между сервисами | [ADR-0013](adr/0013-cross-service-data.md) | ID-ссылки + снимок при оформлении — **принято** |
-| 1 | Gateway | [ADR-0004](adr/0004-api-gateway-yarp.md) | YARP — **принято** |
-| 1 | Структура сервиса и .NET-стек | [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md) | minimal API, слои, EF Core, без MediatR/AutoMapper — **принято** |
-| 1 | Стек фронтенда | [ADR-0018](adr/0018-frontend-stack.md) | Vite + React + TS, TanStack Query, клиент из OpenAPI — **принято** |
-| 2 | Вход SPA и вызовы между сервисами | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) | BFF в Gateway — **принято** |
-| 3 | Брокер сообщений | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, один брокер) — **принято** |
-| 3 | Библиотека для Kafka | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + тонкая обвязка — **принято** |
-| 4 | Бэкенд телеметрии локально | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **принято** |
-| 5 | Helm или Kustomize | [ADR-0020](adr/0020-k8s-manifest-tooling.md) | Kustomize — **принято** |
-| 5 | Входная точка кластера | [ADR-0021](adr/0021-cluster-entry-gateway-api.md) | Gateway API + Envoy Gateway (ingress-nginx — EOL с 03.2026) — **принято** |
-| 6 (до шага оркестрации) | Как строить оркестрацию саги: своя state machine или Wolverine; команды по HTTP или Kafka | [ADR-0022](adr/0022-saga-orchestration-approach.md) — своя state machine в Order, команды через Kafka, замена хореографии — **принято** | не блокирует старт фазы 6 — хореография строится на принятых ADR-0010/0016 |
-| 7 | Бюджет Azure (число) | [05-cost-policy.md](05-cost-policy.md) | **блокер фазы 7** |
+| Before phase | Decision | Document | Recommendation |
+|--------------|----------|----------|----------------|
+| 1 | Local orchestration | [ADR-0015](adr/0015-local-orchestration-compose.md) | Docker Compose — **accepted** |
+| 1 | CI/CD platform | [ADR-0009](adr/0009-ci-cd-platform.md) | GitHub Actions + GHCR — **accepted** |
+| 1 | Contracts before code | [ADR-0012](adr/0012-contract-first.md) | contract-first — **accepted** |
+| 1 | Data between services | [ADR-0013](adr/0013-cross-service-data.md) | ID references + a snapshot at checkout — **accepted** |
+| 1 | Gateway | [ADR-0004](adr/0004-api-gateway-yarp.md) | YARP — **accepted** |
+| 1 | Service structure and the .NET stack | [ADR-0017](adr/0017-service-structure-and-dotnet-stack.md) | minimal API, layers, EF Core, no MediatR/AutoMapper — **accepted** |
+| 1 | Frontend stack | [ADR-0018](adr/0018-frontend-stack.md) | Vite + React + TS, TanStack Query, a client from OpenAPI — **accepted** |
+| 2 | SPA sign-in and calls between services | [ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md) | BFF in the Gateway — **accepted** |
+| 3 | Message broker | [ADR-0007](adr/0007-message-broker-kafka.md) | Kafka (KRaft, one broker) — **accepted** |
+| 3 | Kafka library | [ADR-0016](adr/0016-kafka-client-library.md) | Confluent.Kafka + a thin wrapper — **accepted** |
+| 4 | Local telemetry backend | [ADR-0019](adr/0019-local-telemetry-backend.md) | Aspire Dashboard — **accepted** |
+| 5 | Helm or Kustomize | [ADR-0020](adr/0020-k8s-manifest-tooling.md) | Kustomize — **accepted** |
+| 5 | Cluster entry point | [ADR-0021](adr/0021-cluster-entry-gateway-api.md) | Gateway API + Envoy Gateway (ingress-nginx is EOL since 03.2026) — **accepted** |
+| 6 (before the orchestration step) | How to build the saga orchestration: our own state machine or Wolverine; commands over HTTP or Kafka | [ADR-0022](adr/0022-saga-orchestration-approach.md) — our own state machine in Order, commands through Kafka, replacing the choreography — **accepted** | does not block the start of phase 6 — the choreography is built on the accepted ADR-0010/0016 |
+| 7 | Azure budget (a number) | [05-cost-policy.md](05-cost-policy.md) | **blocks phase 7** |
 
-Фаза не стартует, пока её решения в статусе Proposed.
+A phase does not start while its decisions are in the Proposed status.
 
-## Фаза 0. Документация и подготовка
+## Phase 0. Documentation and preparation
 
-**Цель:** зафиксировать требования, архитектуру и решения до кода.
-**Содержание:** документы 00–06, глоссарий, ADR 0001–0016, CLAUDE.md, `git init`, `.gitattributes`, `.editorconfig`, журнал промптов с хуками (`docs/prompts/`, `.claude/hooks/`).
-**Выход:** владелец проекта принял документы; ADR, помеченные «до фазы 1», приняты; первый коммит сделан.
+**Goal:** record the requirements, the architecture and the decisions before the code.
+**Content:** documents 00–06, the glossary, ADRs 0001–0016, CLAUDE.md, `git init`, `.gitattributes`, `.editorconfig`, the prompt journal with hooks (`docs/prompts/`, `.claude/hooks/`).
+**Exit:** the project owner has accepted the documents; the ADRs marked "before phase 1" are accepted; the first commit is made.
 
-## Фаза 1. Walking skeleton
+## Phase 1. Walking skeleton
 
-**Цель:** тонкий сквозной срез, который запускается и тестируется: React → Gateway → Catalog → PostgreSQL.
-**Содержание:** структура solution (`global.json`, `Directory.Build.props`, `Directory.Packages.props`), Catalog service с миграциями EF Core и seed-данными, YARP gateway, React-страница каталога, `docker-compose.yml`, CI (build + test), OpenAPI-контракт каталога в `docs/api/`, smoke E2E (Playwright: каталог открывается).
-**Требования:** FR-CAT-01/02/05, FR-WEB-01 (часть), NFR-ARC-01/02, NFR-OPS-01…04, NFR-SEC-02, NFR-TST-01/02.
-**Выход:** `docker compose up` поднимает всё; каталог с seed-данными отображается в браузере; CI зелёный; покрытие ≥ 80%.
+**Goal:** a thin end-to-end slice that runs and is tested: React → Gateway → Catalog → PostgreSQL.
+**Content:** the solution structure (`global.json`, `Directory.Build.props`, `Directory.Packages.props`), the Catalog service with EF Core migrations and seed data, the YARP gateway, a React catalog page, `docker-compose.yml`, CI (build + test), the catalog OpenAPI contract in `docs/api/`, a smoke E2E (Playwright: the catalog opens).
+**Requirements:** FR-CAT-01/02/05, FR-WEB-01 (part), NFR-ARC-01/02, NFR-OPS-01…04, NFR-SEC-02, NFR-TST-01/02.
+**Exit:** `docker compose up` brings everything up; the catalog with seed data is shown in the browser; CI is green; coverage ≥ 80%.
 
-## Фаза 2. Безопасность и корзина
+## Phase 2. Security and basket
 
-**Цель:** аутентификация и второй сервис с долгоживущими данными и кэшем.
-**Содержание:** Keycloak (realm как код, dev-креды помечены явно), Gateway как BFF (ADR-0014), проверка JWT в сервисах, роли, админ-CRUD каталога, Basket service на PostgreSQL с Redis как кэшем чтения (cache-aside), rate limiting, E2E: вход и корзина.
-**Требования:** FR-CAT-03, FR-BSK-01/02, FR-IDN-01…03, FR-WEB-02/03, NFR-SEC-01/03/04/05.
-**Выход:** покупатель входит и ведёт корзину с любого клиента; чужую корзину прочитать нельзя (тест); admin-эндпоинты закрыты; токены недоступны JavaScript.
+**Goal:** authentication and a second service with long-lived data and a cache.
+**Content:** Keycloak (the realm as code, dev credentials marked explicitly), the Gateway as a BFF (ADR-0014), JWT validation in the services, roles, the catalog admin CRUD, the Basket service on PostgreSQL with Redis as a read cache (cache-aside), rate limiting, E2E: sign-in and basket.
+**Requirements:** FR-CAT-03, FR-BSK-01/02, FR-IDN-01…03, FR-WEB-02/03, NFR-SEC-01/03/04/05.
+**Exit:** a customer signs in and keeps a basket from any client; another user's basket cannot be read (a test); the admin endpoints are closed; the tokens cannot be reached by JavaScript.
 
-## Фаза 3. Заказы и события
+## Phase 3. Orders and events
 
-**Цель:** первое асинхронное взаимодействие.
-**Содержание:** Order service, Kafka в compose, transactional outbox, идемпотентные потребители, Inventory service, batch-запрос цен в Catalog, схемы событий и AsyncAPI, contract-тесты, Testcontainers, E2E оформления заказа.
-**Сценарий фазы:** оформление заказа создаёт заказ (`Created`) и событие `order.created`; Inventory при получении уменьшает остаток (упрощённо, без резервов); повторная доставка события не уменьшает остаток второй раз.
-**Требования:** FR-ORD-01…04, FR-INV-01/04, FR-CAT-06, FR-BSK-03/04/05, NFR-ARC-03/04.
-**Выход:** заказ создаётся; дубликат события не меняет остаток; потеря брокера не теряет события (тест); контракты событий проверяются в CI.
+**Goal:** the first asynchronous communication.
+**Content:** the Order service, Kafka in compose, the transactional outbox, idempotent consumers, the Inventory service, the batch price request in Catalog, event schemas and AsyncAPI, contract tests, Testcontainers, a checkout E2E.
+**The phase scenario:** checkout creates an order (`Created`) and the event `order.created`; Inventory decreases the stock when it receives it (simplified, without reservations); a repeated delivery of the event does not decrease the stock a second time.
+**Requirements:** FR-ORD-01…04, FR-INV-01/04, FR-CAT-06, FR-BSK-03/04/05, NFR-ARC-03/04.
+**Exit:** an order is created; a duplicate event does not change the stock; losing the broker does not lose events (a test); the event contracts are checked in CI.
 
-## Фаза 4. Наблюдаемость и устойчивость
+## Phase 4. Observability and resilience
 
-**Цель:** видеть систему изнутри и пережить сбои.
-**Содержание:** OpenTelemetry (трейсы, метрики, логи), локальный бэкенд (Aspire Dashboard как контейнер, ADR), Polly (timeout, retry, circuit breaker), health checks, ограничение числа попыток и DLQ для Kafka-потребителей + мониторинг DLQ (до этой фазы потребители повторяют сообщение без ограничения попыток и без DLQ, см. [docs/06](06-api-and-event-conventions.md#доставка-и-потребители)), chaos-упражнения (остановка сервиса).
-**Требования:** NFR-OBS-01/02, NFR-REL-01/02, NFR-SEC-06.
-**Выход:** трейсы OpenTelemetry проходят сквозь HTTP и Kafka без разрывов — NFR-OBS-02 дословно, а не «единый трейс от браузера... до потребителя» (более сильная ранняя формулировка цели: outbox relay работает на отдельном фоновом таймере вне контекста исходного HTTP-запроса, поэтому трейс `<topic> publish`→`<topic> process` — не продолжение браузерного запроса оформления заказа, а собственный трейс с момента публикации; уточнено при закрытии фазы, живая проверка PR-0062); остановка Catalog не роняет Basket (живая проверка PR-0063, включая путь записи — Order отвечает `503`, а не создаёт заказ на неполных данных).
+**Goal:** see the system from the inside and survive failures.
+**Content:** OpenTelemetry (traces, metrics, logs), a local backend (Aspire Dashboard as a container, ADR), Polly (timeout, retry, circuit breaker), health checks, a limit on the number of attempts and a DLQ for Kafka consumers + DLQ monitoring (before this phase the consumers retry a message with no limit on attempts and without a DLQ, see [docs/06](06-api-and-event-conventions.md#delivery-and-consumers)), chaos exercises (stopping a service).
+**Requirements:** NFR-OBS-01/02, NFR-REL-01/02, NFR-SEC-06.
+**Exit:** OpenTelemetry traces go through HTTP and Kafka without breaks — NFR-OBS-02 literally, not "one trace from the browser... to the consumer" (a stronger early wording of the goal: the outbox relay runs on a separate background timer outside the context of the original HTTP request, so the trace `<topic> publish`→`<topic> process` is not a continuation of the browser checkout request but its own trace from the moment of publishing; clarified at the phase close, live check PR-0062); stopping Catalog does not bring Basket down (live check PR-0063, including the write path — Order answers `503` instead of creating an order on incomplete data).
 
-## Фаза 5. Kubernetes локально
+## Phase 5. Kubernetes locally
 
-**Цель:** оркестрация без затрат и **измерение ресурсов** для будущей фазы 7.
-**Содержание:** манифесты (Helm или Kustomize — ADR), ingress-controller как балансировщик (Gateway API + Envoy Gateway, ADR-0021), ConfigMap/Secret, probes, HPA, rolling update, нагрузочный тест (k6), **замер фактических requests/limits и потребления памяти каждого компонента** (результат в `docs/runbooks/resource-footprint.md`).
-**Требования:** NFR-PERF-01.
-**Выход:** система работает в локальном кластере; rolling update без простоя; HPA масштабирует под нагрузкой; таблица ресурсов готова. Выполнено (сверка при закрытии фазы, PR-0077): все компоненты в Docker Desktop Kubernetes, полный E2E-набор (9/9, включая оформление заказа через Kafka и уменьшение остатка) зелёный против `micromart.local` (PR-0071, PR-0077); `web`/`gateway`/4 API — 3372 запроса во время rolling update без единого не-`200` (PR-0074); HPA `catalog-api` 1→2→3 под k6 100 RPS при p95 4.6 мс (PR-0075/PR-0076); таблица — [resource-footprint.md](runbooks/resource-footprint.md). Оговорки: `order-api` и `gateway` без HPA (backlog), распределение трафика по репликам — только в среднем за время (PR-0076).
+**Goal:** orchestration without costs and **measuring resources** for the future phase 7.
+**Content:** manifests (Helm or Kustomize — an ADR), an ingress controller as the load balancer (Gateway API + Envoy Gateway, ADR-0021), ConfigMap/Secret, probes, HPA, rolling update, a load test (k6), **measuring the actual requests/limits and the memory use of each component** (the result in `docs/runbooks/resource-footprint.md`).
+**Requirements:** NFR-PERF-01.
+**Exit:** the system works in the local cluster; rolling update without downtime; HPA scales under load; the resource table is ready. Done (checked at the phase close, PR-0077): all components in Docker Desktop Kubernetes, the full E2E suite (9/9, including checkout through Kafka and the stock decrease) green against `micromart.local` (PR-0071, PR-0077); `web`/`gateway`/4 APIs — 3372 requests during a rolling update without a single non-`200` (PR-0074); HPA `catalog-api` 1→2→3 under k6 100 RPS with p95 4.6 ms (PR-0075/PR-0076); the table is [resource-footprint.md](runbooks/resource-footprint.md). Caveats: `order-api` and `gateway` without HPA (backlog), the traffic is spread across replicas only on average over time (PR-0076).
 
-## Фаза 6. Сага
+## Phase 6. Saga
 
-**Цель:** согласованность заказа между Order, Inventory и Payment.
-**Содержание:** Payment (fake-провайдер со сбоями), резервы склада, статусы `Confirmed`/`Paid`/`Completed`, сага **хореографией** (события + компенсации), затем переписывание на **оркестрацию** (подход — [ADR-0022](adr/0022-saga-orchestration-approach.md)) и письменное сравнение.
-**Проект саги:** [07-order-saga.md](07-order-saga.md) — поток событий, машины состояний, компенсации, таймауты, гонки.
-**Требования:** FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02.
-**Выход:** сценарии успеха, отказа оплаты, нехватки остатков и таймаута заканчиваются согласованным состоянием; документ сравнения хореографии и оркестрации. Выполнено (сверка при закрытии фазы, PR-0089): обе реализации прошли один и тот же E2E `saga.spec.ts` на кластере — хореография (тег `saga-choreography`, PR-0084) и оркестрация (PR-0088, 14/14, итог саги проверяется через `GET /orders/{id}/saga`); таймаут провайдера — в E2E, дедлайн саги — интеграционными тестами Order и вживую (PR-0082/0083, а в PR-0088 он сам отменил два заказа, застрявших до исправления, и их компенсации остались видимыми как зависшие); сравнение — [07-order-saga.md](07-order-saga.md#сравнение-хореографии-и-оркестрации). Оговорки — в backlog и предпосылках фазы 7 (аутентификация Kafka и привязка ответа к id команды, создание топиков при развёртывании).
+**Goal:** consistency of an order between Order, Inventory and Payment.
+**Content:** Payment (a fake provider with failures), warehouse reservations, the `Confirmed`/`Paid`/`Completed` statuses, the saga as **choreography** (events + compensations), then rewriting it as **orchestration** (the approach is [ADR-0022](adr/0022-saga-orchestration-approach.md)) and a written comparison.
+**The saga design:** [07-order-saga.md](07-order-saga.md) — the event flow, the state machines, compensations, timeouts, races.
+**Requirements:** FR-ORD-02/05/06/07, FR-INV-02/03, FR-PAY-01/02.
+**Exit:** the success, payment decline, not-enough-stock and timeout scenarios end in a consistent state; a document comparing choreography and orchestration. Done (checked at the phase close, PR-0089): both implementations passed the same E2E `saga.spec.ts` on the cluster — the choreography (the `saga-choreography` tag, PR-0084) and the orchestration (PR-0088, 14/14, the saga outcome is checked through `GET /orders/{id}/saga`); the provider timeout is in the E2E, the saga deadline is checked by the Order integration tests and live (PR-0082/0083, and in PR-0088 it cancelled by itself two orders stuck before the fix, and their compensations stayed visible as stuck); the comparison is [07-order-saga.md](07-order-saga.md#comparing-choreography-and-orchestration). Caveats are in the backlog and in the phase 7 prerequisites (Kafka authentication and tying a reply to the command id, creating topics at deployment).
 
-## Фаза 6.1. UI для ручной проверки
+## Phase 6.1. UI for manual checking
 
-**Цель:** вручную пройти через браузер все сценарии саги и посмотреть по ним телеметрию — для обучения. Закрывает долг FR-WEB-01 (корзина, оформление и заказы в фазах 2–3 проверялись только через API).
-**Проект:** [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md) — страницы, правила DDD для UI, опрос статусов, изменение контракта, сценарии ручной проверки.
-**Содержание:** в SPA — «В корзину», корзина, оформление с `Idempotency-Key`, мои заказы и страница заказа с отменой; админка заказов (список всех заказов, страница с сагой, резервом и платежом, завершение); остатки в админке товаров; страница «Dev tools» с переключателем fake-провайдера. В Order — админский список заказов с фильтром по статусу; в Inventory — пакетное чтение остатков `listStock` (добавлено при ревью фазы, PR-0098: одно чтение на строку админки товаров исчерпывало лимит Gateway). Домен и сага не меняются: оплата остаётся автоматическим шагом саги, кнопки «Оплатить» нет (решение владельца, 2026-10-03).
-**Требования:** FR-WEB-01 (завершение), FR-WEB-04/05/06, FR-ORD-08, NFR-TST-02.
+**Goal:** walk through all saga scenarios by hand in the browser and look at their telemetry — for learning. Closes the FR-WEB-01 debt (the basket, checkout and orders in phases 2–3 were checked only through the API).
+**Design:** [08-ui-for-manual-testing.md](08-ui-for-manual-testing.md) — the pages, the DDD rules for the UI, status polling, the contract change, the manual check scenarios.
+**Content:** in the SPA — "Add to basket", the basket, checkout with `Idempotency-Key`, my orders and the order page with cancellation; the order admin (the list of all orders, a page with the saga, the reservation and the payment, completion); the stock in the product admin; a "Dev tools" page with the fake provider switch. In Order — the admin order list with a filter by status; in Inventory — the batch stock read `listStock` (added during the phase review, PR-0098: one read per row of the product admin used up the Gateway limit). The domain and the saga do not change: payment stays an automatic saga step, there is no "Pay" button (the owner's decision, 2026-10-03).
+**Requirements:** FR-WEB-01 (completion), FR-WEB-04/05/06, FR-ORD-08, NFR-TST-02.
 
-| Шаг | Что | Результат |
-|-----|-----|-----------|
-| 1 | Документы фазы: требования, проект, roadmap, журнал | `08-ui-for-manual-testing.md`, FR-WEB-04/05/06, FR-ORD-08 |
-| 2 | Контракт и Order: `GET /orders?scope=all&status=` | `order.openapi.yaml`, тесты Order (в т.ч. `403` для покупателя) |
-| 3 | SPA: типы клиента из контрактов, «В корзину», страница корзины, счётчик в шапке | FR-BSK-01/05 в UI |
-| 4 | SPA: оформление, мои заказы, страница заказа с опросом и отменой | FR-WEB-01 закрыт |
-| 5 | SPA: админка заказов — список, страница с сагой/резервом/платежом, завершение | FR-WEB-04 |
-| 6 | SPA: остатки в админке товаров, Dev tools | FR-WEB-05/06 |
-| 7 | E2E через браузер: корзина → `Completed`, отмена после оплаты | NFR-TST-02 |
-| 8 | Runbook ручной проверки + живой прогон всех сценариев с телеметрией, закрытие фазы | `docs/runbooks/manual-walkthrough.md` |
-| 8a | Ревью фазы: пакетное чтение остатков (`listStock`), находки живого прогона в документах | `inventory.openapi.yaml`, тесты Inventory, docs/06/07/08 |
+| Step | What | Result |
+|------|------|--------|
+| 1 | The phase documents: requirements, design, roadmap, journal | `08-ui-for-manual-testing.md`, FR-WEB-04/05/06, FR-ORD-08 |
+| 2 | Contract and Order: `GET /orders?scope=all&status=` | `order.openapi.yaml`, Order tests (including `403` for a customer) |
+| 3 | SPA: client types from the contracts, "Add to basket", the basket page, the counter in the header | FR-BSK-01/05 in the UI |
+| 4 | SPA: checkout, my orders, the order page with polling and cancellation | FR-WEB-01 closed |
+| 5 | SPA: the order admin — the list, a page with the saga/reservation/payment, completion | FR-WEB-04 |
+| 6 | SPA: stock in the product admin, Dev tools | FR-WEB-05/06 |
+| 7 | E2E through the browser: basket → `Completed`, cancellation after payment | NFR-TST-02 |
+| 8 | The manual check runbook + a live run of all scenarios with telemetry, the phase close | `docs/runbooks/manual-walkthrough.md` |
+| 8a | The phase review: the batch stock read (`listStock`), the live run findings in the documents | `inventory.openapi.yaml`, Inventory tests, docs/06/07/08 |
 
-**Выход:** все сценарии из [таблицы ручной проверки](08-ui-for-manual-testing.md#сценарии-ручной-проверки) пройдены через браузер на локальном стенде и заканчиваются ожидаемым состоянием в UI; для каждого найден трейс в Aspire Dashboard; UI-E2E зелёные вместе с существующими API-E2E; покрытие web ≥ 80%. Выполнено (сверка при закрытии фазы, PR-0098): семь сценариев пройдены через браузер на локальном кластере (успех и отмена после оплаты — UI-E2E, остальные пять — вручную, дедлайн саги — с `Order__Saga__Timeout=00:01:00` и выключенным payment-api), для каждого найдена цепочка трейсов в Aspire Dashboard, дедлайн — и по логам; полный набор E2E 16/16 (два прогона подряд); web — 148 тестов, покрытие 96.5%. Ревью фазы нашло регрессию: одно чтение остатка на строку админки товаров вместе с запросами шапки выводило набор E2E за лимит Gateway (`429`) — исправлено пакетным чтением. Живой прогон поправил документы: устройство трейсов саги (дочерний span, а не span link), исход отмены до оплаты в режиме `Timeout` (платёж `Failed`, а не «нет», [07](07-order-saga.md#сценарии-и-итоговое-состояние)).
+**Exit:** all scenarios from the [manual check table](08-ui-for-manual-testing.md#manual-check-scenarios) are walked through in the browser on the local environment and end in the expected state in the UI; a trace is found in Aspire Dashboard for each; the UI E2E are green together with the existing API E2E; web coverage ≥ 80%. Done (checked at the phase close, PR-0098): seven scenarios walked through in the browser on the local cluster (success and cancellation after payment by the UI E2E, the other five by hand, the saga deadline with `Order__Saga__Timeout=00:01:00` and payment-api switched off), a chain of traces found in Aspire Dashboard for each, the deadline also by the logs; the full E2E suite 16/16 (two runs in a row); web — 148 tests, coverage 96.5%. The phase review found a regression: one stock read per row of the product admin, together with the header requests, pushed the E2E suite over the Gateway limit (`429`) — fixed by the batch read. The live run corrected the documents: how the saga traces work (a child span, not a span link), the outcome of a cancellation before payment in the `Timeout` mode (the payment is `Failed`, not "none", [07](07-order-saga.md#scenarios-and-final-state)).
 
-## Фаза 7. Azure
+## Phase 7. Azure
 
-**Цель:** увидеть систему в облаке и поработать с OpenTelemetry на реальном бэкенде — **при минимальных затратах**.
-**Перед началом (все пункты обязательны):**
-- утверждён **числовой бюджет** (NFR-CST-01), настроен budget alert;
-- по таблице ресурсов из фазы 5 выбран размер ноды или сокращён набор компонентов (одна маленькая нода почти наверняка не вместит всю систему);
-- выполнен cost pre-flight по [05-cost-policy.md](05-cost-policy.md) и получено явное подтверждение владельца.
-- `base` пригоден для облака (находки ревью при закрытии фазы 5, PR-0077): realm Keycloak с dev-only client secrets и пользователями перенесён из `base` в `overlays/local`; `NetworkPolicy` (default-deny + разрешения по сервисам) и `securityContext` (non-root, без эскалации, `drop: [ALL]`); образы закреплены по digest; `Gateway__TrustedProxy` (CIDR pod-сети Docker Desktop) переопределён в overlay; `overlays/azure` **не** включает патч `payment-fake-provider.yaml` — переключатель fake-провайдера защищён только конфигурацией (security review фазы 6, шаг 6); у Kafka аутентификация (SASL/TLS) и ACL на запись по сервису — сейчас любой, кто может писать в `payments.payment.v1`, переведёт подтверждённый заказ в `Paid` без списания (security review фазы 6, шаг 7).
+**Goal:** see the system in the cloud and work with OpenTelemetry on a real backend — **at minimal cost**.
+**Before the start (all items are mandatory):**
+- a **numeric budget** is approved (NFR-CST-01), a budget alert is set up;
+- based on the phase 5 resource table, a node size is chosen or the set of components is reduced (one small node will almost certainly not hold the whole system);
+- the cost pre-flight per [05-cost-policy.md](05-cost-policy.md) is done and the owner's explicit confirmation is received.
+- `base` is fit for the cloud (the review findings at the phase 5 close, PR-0077): the Keycloak realm with dev-only client secrets and users is moved from `base` to `overlays/local`; `NetworkPolicy` (default-deny + permissions per service) and `securityContext` (non-root, no escalation, `drop: [ALL]`); images pinned by digest; `Gateway__TrustedProxy` (the CIDR of the Docker Desktop pod network) overridden in the overlay; `overlays/azure` does **not** include the patch `payment-fake-provider.yaml` — the fake provider switch is protected only by configuration (security review of phase 6, step 6); Kafka has authentication (SASL/TLS) and write ACLs per service — right now anyone who can write to `payments.payment.v1` can move a confirmed order to `Paid` without a charge (security review of phase 6, step 7).
 
-**Содержание:** Bicep, AKS (размер по замеру), выбор бэкенда телеметрии, деплой из CI, обязательный teardown.
-- Фоновый шум телеметрии по флагу окружения: `Observability__Tracing__DropNoise` (по умолчанию `false` — локально пишется всё; включает только `overlays/azure`). При включённом флаге не пишутся спаны проб `/health/*` (`Filter` в `AddAspNetCoreInstrumentation`) и `SELECT` опроса outbox (`SuppressInstrumentationScope` только вокруг выборки в `OutboxRelayService` — спаны `<topic> publish` и `UPDATE` непустого прохода остаются, NFR-OBS-02 не ломается). Зачем: в простое каждый API даёт ~18 HTTP-спанов проб в минуту, а order/inventory/payment ещё ~30 спанов опроса outbox; в Azure Monitor приём данных платный. Saga sweeper не подавляется (мало шума, нужен при разборе отмен). До кода — NFR в разделе наблюдаемости и строка в [04](04-engineering-handbook.md); альтернатива — `filter`-процессор OTel Collector в AKS (код не меняется, но пустой опрос outbox от непустого не отличить).
-**Требования:** NFR-CST-01.
-**Выход:** система поднята в AKS из Bicep; ресурсная группа полностью удалена одной командой; фактические затраты записаны.
+**Content:** Bicep, AKS (sized by the measurement), choosing the telemetry backend, deployment from CI, mandatory teardown.
+- Background telemetry noise behind an environment flag: `Observability__Tracing__DropNoise` (default `false` — locally everything is written; only `overlays/azure` switches it on). With the flag on, the spans of the `/health/*` probes are not written (a `Filter` in `AddAspNetCoreInstrumentation`), nor the `SELECT` of the outbox polling (`SuppressInstrumentationScope` only around the query in `OutboxRelayService` — the `<topic> publish` spans and the `UPDATE` of a non-empty pass stay, NFR-OBS-02 does not break). Why: when idle, each API produces ~18 HTTP probe spans per minute, and order/inventory/payment another ~30 outbox polling spans; in Azure Monitor data ingestion is paid. The saga sweeper is not suppressed (little noise, needed when investigating cancellations). Before the code — an NFR in the observability section and a line in [04](04-engineering-handbook.md); the alternative is the `filter` processor of the OTel Collector in AKS (no code change, but an empty outbox poll cannot be told from a non-empty one).
+**Requirements:** NFR-CST-01.
+**Exit:** the system is brought up in AKS from Bicep; the resource group is fully deleted with one command; the actual costs are recorded.
 
-## Фаза 8. Полиглотное хранение
+## Phase 8. Polyglot storage
 
-**Цель:** посмотреть MongoDB и Elasticsearch в деле.
-**Содержание:** поиск по каталогу на Elasticsearch (проекция из событий), MongoDB для подходящего кейса (например, история уведомлений или отзывы), Notification service.
-**Требования:** FR-CAT-04, FR-NTF-01.
-**Выход:** поиск работает и обновляется по событиям; выбор хранилищ зафиксирован в ADR.
+**Goal:** see MongoDB and Elasticsearch in action.
+**Content:** catalog search on Elasticsearch (a projection from events), MongoDB for a fitting case (for example, the notification history or reviews), the Notification service.
+**Requirements:** FR-CAT-04, FR-NTF-01.
+**Exit:** search works and is updated from events; the choice of stores is recorded in an ADR.
 
 ## Backlog
 
-Гостевая корзина с объединением при входе (FR-BSK-06); аналитика брошенных корзин; отзывы и рейтинги; скидки и промокоды; CQRS/event sourcing для заказов; service mesh; GitOps (Argo CD/Flux); feature flags; конкурентный outbox-relay в `BuildingBlocks.Messaging` (`FOR UPDATE SKIP LOCKED`) — снимает запрет HPA для `order-api` и `inventory-api` (фаза 6, PR-0081); BFF-сессии Gateway в Redis + общие ключи DataProtection — снимает запрет HPA для `gateway` и разлогин при rolling update (фаза 5, PR-0073). Поштучная балансировка Gateway → API (headless `Service` + DNS-destinations YARP или service mesh) — `PooledConnectionLifetime` распределяет нагрузку только в среднем за время (фаза 5, PR-0076); healthcheck Kafka в `docker-compose.yml` без запуска JVM на каждую проверку (фаза 5, PR-0076). Находки ревью шага 4 фазы 6 (PR-0081), LOW: верхняя граница числа строк в `order.created` (`maxItems` в схеме и проверка в Order/Inventory — сейчас сообщение в 1 МБ даёт ~10–20 тыс. блокируемых строк) и верхняя граница `PUT /stock`; потребитель без повторов для заведомо детерминированных ошибок (битое событие сейчас проходит все попытки с backoff и только потом уходит в DLQ, задерживая партицию). Находки ревью шага 5 (PR-0082): `ValidateAudience=false` во всех сервисах — любой токен realm с ролью `admin` проходит (сейчас ни у одного service account её нет; лечится audience-маппером Keycloak, до фазы 7); очистка `processed_messages` по сроку (больше retention Kafka) в Order и Inventory; разбор `sub`/`realm_access` без исключений (`TryParse`, `context.Fail`) — сейчас искажённый, но подписанный токен даёт `500`, а не `401`. Находки ревью шага 7 (PR-0084): Order сверяет сумму и валюту `payment.succeeded` с суммой заказа (защита в глубину к ACL Kafka); обработчики саги отвергают событие, пришедшее не из своего топика (сейчас обработчик выбирается только по `eventType`); общие E2E-помощники `e2e/support/bff.ts` вместо копий в `checkout.spec.ts`/`basket.spec.ts`. Находки ревью шага 10 (PR-0087): дедлайн саги берёт 100 самых старых просроченных саг, и если все 100 падают на каждом проходе (испорченные данные), остальные не отменятся никогда — нужен курсор мимо упавших (тот же изъян был у дедлайна шага 5 при ≥100 упавших); ответ участника не привязан к команде (`reservation.released`/`payment.refunded` с нужным `orderId` закрывает ожидание, даже если это не ответ на отправленную команду) — вместе с аутентификацией Kafka (фаза 7) передавать и проверять id команды; `LogSweepFailed`/`KafkaConsumerService` пишут исключение целиком (сообщения Npgsql/EF могут содержать детали подключения) — решить один раз для всех сервисов, что достаточно типа и очищенного сообщения (NFR-SEC-06); индекс `(state, updated_at)` для поиска зависших компенсаций, если таблица вырастет. Находка ревью шага 11 (PR-0088), LOW: верхние границы `quantity` и числа позиций в `reserve-stock` (схема + парсер Inventory) — продолжение находки шага 4 про `order.created`. Живой прогон шага 11: топики команд создаются автоматически при первой записи, а потребитель при старте видит `Unknown topic or partition` — в фазе 7 (`auto.create.topics.enable=false`) создавать все топики и их `.dlq` при развёртывании. Находки ревью шага 2 фазы 6.1 (PR-0091), LOW: `403` в Order (и политика `AdminOnly`, и `Results.Forbid()`) отдаётся с пустым телом, а контракт обещает `application/problem+json` — нужен `UseStatusCodePages`/обработчик для всех сервисов сразу; аудит админского чтения чужих заказов (`sub` админа, `scope`, `status`, без содержимого заказов); индекс `orders (status, created_at)`, если админский список с фильтром станет медленным. Находки шага 4 фазы 6.1 (PR-0093): **ключ идемпотентности в Order не привязан к пользователю** (`order_idempotency_keys` — PK только по ключу, `CreateOrderHandler` при повторе отдаёт найденный заказ, не сверяя владельца; чужой ключ вернул бы чужой заказ — нарушение FR-IDN-03, практический риск низкий: ключ — случайный UUID v4) — предложен отдельным шагом-исправлением; живой прогон: после перезапуска подов потребители видят `Unknown topic or partition` и подхватывают топик только через `topic.metadata.refresh.interval.ms` (по умолчанию 5 мин) — заказ стоял в `Confirmed` несколько минут при уже прошедшем списании (то же, что пункт про создание топиков при развёртывании; там же — уменьшить интервал обновления метаданных); LOW: `AuthNav` строит `returnUrl` входа/выхода из `window.location` при рендере, а шапка не перерисовывается при смене маршрута — выход возвращает на страницу, открытую при загрузке шапки; кэш запросов SPA не привязан к пользователю (сейчас вход/выход — всегда полная навигация). Находки ревью шага 5 фазы 6.1 (PR-0094), LOW: `404` у резерва/платежа/саги считается «ещё нет» по одному статусу — `404` маршрутизации Gateway (не problem+json) показался бы так же; различать по `code` из ProblemDetails; фокус теряется после «Complete»/«Cancel» (кнопка размонтируется со сменой статуса) — переводить фокус на статус; список всех заказов не опрашивается и не имеет кнопки обновления; покупательская `OrderPage` по-прежнему заменяет показанный заказ ошибкой при неудачном повторном опросе (на админской странице исправлено). Находки ревью шага 6 (PR-0095): MEDIUM — переключатель fake-провайдера защищён только конфигурацией (`Payment__FakeProvider__AllowRuntimeOverride`; compose задаёт `true` жёстко) — payment-api должен отказываться стартовать с включённым переключателем в `Production`, плюс проверка в CI, что флаг включает только `overlays/local` (дополняет пункт фазы 7 про `overlays/azure`); LOW: `401`/`403` при истёкшей сессии обрабатывать один раз на уровне клиента запросов (пункты про 20 ячеек остатка и `404` остатка сняты пакетным чтением в PR-0098 — `404` у остатка больше не читается). Находки закрытия фазы 6.1 (PR-0098), LOW: разбор UUID во всех сервисах строгий — `Guid.TryParseExact(…, "D")` вместо `Guid.TryParse`, который принимает `{…}`, `(…)` и 32 цифры без дефисов, а контракты обещают `format: uuid` (вместе — верхняя граница числа повторов параметра, сейчас её держит только лимит строки запроса Kestrel 8 КБ); живой прогон подтвердил устаревание `returnUrl` в шапке (пункт PR-0093) — на странице корзины «Log out» вёл на открытую ранее карточку товара; каждая полная загрузка страницы стоит 3–5 запросов шапки (`/bff/user`, корзина, проба Dev tools у админа), а админская страница заказа опрашивает 4 чтения раз в 2 с — при росте UI считать бюджет лимита Gateway до, а не после; Payment сохраняет платёж только после ответа провайдера, поэтому пока идёт списание, `getPayment` отвечает `404` (UI и контракт это теперь объясняют) — статус `Processing` в Payment сделал бы идущее списание видимым. Находки ревью NFR-REL-03 (PR-0099): во время сбоя Redis каждое обращение к кэшу пишет предупреждение (до двух на запрос) — ограничить частоту или сделать circuit breaker для кэша (общее на процесс состояние, репозиторий scoped), он же снимет до ~2 с задержки на запрос при зависшем Redis (MEDIUM); счётчик ошибок кэша по типу исключения, чтобы постоянная ошибка (`NOAUTH`, `OOM`) не пряталась за «промахом»; битая запись кэша (`JsonException`) даёт `500` до истечения TTL — считать её промахом и удалять; Redis без пароля и TLS — пароль или NetworkPolicy в фазе 7 (только Basket может писать в кэш); таймауты клиента Redis (1 с) зашиты в код, менять их можно только новым деплоем.
+A guest basket merged on sign-in (FR-BSK-06); analytics of abandoned baskets; reviews and ratings; discounts and promo codes; CQRS/event sourcing for orders; a service mesh; GitOps (Argo CD/Flux); feature flags; a concurrent outbox relay in `BuildingBlocks.Messaging` (`FOR UPDATE SKIP LOCKED`) — removes the HPA ban for `order-api` and `inventory-api` (phase 6, PR-0081); Gateway BFF sessions in Redis + shared DataProtection keys — removes the HPA ban for `gateway` and the sign-out on a rolling update (phase 5, PR-0073). Per-request balancing Gateway → API (a headless `Service` + YARP DNS destinations or a service mesh) — `PooledConnectionLifetime` spreads the load only on average over time (phase 5, PR-0076); a Kafka healthcheck in `docker-compose.yml` without starting a JVM on every check (phase 5, PR-0076). Review findings of phase 6 step 4 (PR-0081), LOW: an upper limit on the number of lines in `order.created` (`maxItems` in the schema and a check in Order/Inventory — right now a 1 MB message gives ~10–20 thousand locked rows) and an upper limit for `PUT /stock`; a consumer without retries for errors that are known to be deterministic (a broken event now goes through all attempts with backoff and only then to the DLQ, delaying the partition). Review findings of step 5 (PR-0082): `ValidateAudience=false` in all services — any realm token with the `admin` role passes (right now no service account has it; fixed by a Keycloak audience mapper, before phase 7); cleaning `processed_messages` by age (longer than the Kafka retention) in Order and Inventory; parsing `sub`/`realm_access` without exceptions (`TryParse`, `context.Fail`) — right now a malformed but signed token gives `500`, not `401`. Review findings of step 7 (PR-0084): Order checks the amount and currency of `payment.succeeded` against the order amount (defense in depth next to the Kafka ACLs); the saga handlers reject an event that came from a topic other than their own (right now a handler is chosen only by `eventType`); shared E2E helpers `e2e/support/bff.ts` instead of copies in `checkout.spec.ts`/`basket.spec.ts`. Review findings of step 10 (PR-0087): the saga deadline takes the 100 oldest overdue sagas, and if all 100 fail on every pass (corrupted data), the others will never be cancelled — a cursor past the failed ones is needed (the step 5 deadline had the same flaw with ≥100 failed ones); a participant's reply is not tied to the command (`reservation.released`/`payment.refunded` with the right `orderId` closes the wait even if it is not a reply to the command that was sent) — together with Kafka authentication (phase 7), send and check the command id; `LogSweepFailed`/`KafkaConsumerService` write the whole exception (Npgsql/EF messages may contain connection details) — decide once for all services that the type and a cleaned message are enough (NFR-SEC-06); an index `(state, updated_at)` for finding stuck compensations, if the table grows. A review finding of step 11 (PR-0088), LOW: upper limits on `quantity` and on the number of items in `reserve-stock` (schema + the Inventory parser) — a continuation of the step 4 finding about `order.created`. The live run of step 11: the command topics are created automatically on the first write, and a consumer sees `Unknown topic or partition` at startup — in phase 7 (`auto.create.topics.enable=false`) create all topics and their `.dlq` at deployment. Review findings of phase 6.1 step 2 (PR-0091), LOW: `403` in Order (both the `AdminOnly` policy and `Results.Forbid()`) is returned with an empty body, while the contract promises `application/problem+json` — a `UseStatusCodePages`/handler is needed for all services at once; an audit of the admin reading other users' orders (the admin's `sub`, `scope`, `status`, without the order contents); an index `orders (status, created_at)`, if the admin list with a filter becomes slow. Findings of phase 6.1 step 4 (PR-0093): **the idempotency key in Order is not tied to the user** (`order_idempotency_keys` — the PK is only the key, `CreateOrderHandler` returns the found order on a repeat without checking the owner; another user's key would return another user's order — a violation of FR-IDN-03, the practical risk is low: the key is a random UUID v4) — proposed as a separate fix step; the live run: after pods restart, the consumers see `Unknown topic or partition` and pick the topic up only after `topic.metadata.refresh.interval.ms` (5 min by default) — an order stood in `Confirmed` for several minutes with the charge already done (the same as the item about creating topics at deployment; there too — reduce the metadata refresh interval); LOW: `AuthNav` builds the sign-in/sign-out `returnUrl` from `window.location` at render, and the header does not re-render on a route change — sign-out returns to the page that was open when the header loaded; the SPA query cache is not tied to the user (right now sign-in/sign-out is always a full navigation). Review findings of phase 6.1 step 5 (PR-0094), LOW: a `404` for the reservation/payment/saga is treated as "not yet" by the status alone — a Gateway routing `404` (not problem+json) would look the same; distinguish by the `code` from the ProblemDetails; the focus is lost after "Complete"/"Cancel" (the button unmounts when the status changes) — move the focus to the status; the list of all orders is not polled and has no refresh button; the customer `OrderPage` still replaces a shown order with an error on a failed repeated poll (fixed on the admin page). Review findings of step 6 (PR-0095): MEDIUM — the fake provider switch is protected only by configuration (`Payment__FakeProvider__AllowRuntimeOverride`; compose sets `true` hard) — payment-api should refuse to start with the switch on in `Production`, plus a CI check that only `overlays/local` turns the flag on (complements the phase 7 item about `overlays/azure`); LOW: handle `401`/`403` on an expired session once, at the level of the request client (the items about 20 stock cells and the stock `404` are removed by the batch read in PR-0098 — the stock `404` is no longer read). Findings of the phase 6.1 close (PR-0098), LOW: strict UUID parsing in all services — `Guid.TryParseExact(…, "D")` instead of `Guid.TryParse`, which accepts `{…}`, `(…)` and 32 digits without hyphens, while the contracts promise `format: uuid` (together with it — an upper limit on the number of parameter repeats; right now only the Kestrel query string limit of 8 KB holds it); the live run confirmed the stale `returnUrl` in the header (the PR-0093 item) — on the basket page "Log out" led to a product card opened earlier; each full page load costs 3–5 header requests (`/bff/user`, the basket, the Dev tools probe for an admin), and the admin order page polls 4 reads every 2 s — as the UI grows, count the Gateway limit budget before, not after; Payment saves the payment only after the provider answers, so while the charge is in progress `getPayment` answers `404` (the UI and the contract now explain this) — a `Processing` status in Payment would make a charge in progress visible. Review findings of NFR-REL-03 (PR-0099): during a Redis outage every cache call writes a warning (up to two per request) — limit the rate or add a circuit breaker for the cache (state shared by the process, the repository is scoped), which would also remove up to ~2 s of delay per request with a hung Redis (MEDIUM); a cache error counter by exception type, so that a permanent error (`NOAUTH`, `OOM`) does not hide behind a "miss"; a broken cache entry (`JsonException`) gives `500` until the TTL expires — treat it as a miss and delete it; Redis without a password and TLS — a password or a NetworkPolicy in phase 7 (only Basket may write to the cache); the Redis client timeouts (1 s) are hard-coded, and they can be changed only by a new deployment.

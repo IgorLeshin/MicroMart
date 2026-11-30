@@ -1,26 +1,27 @@
-# ADR-0020: Инструмент для манифестов Kubernetes — Kustomize
+# ADR-0020: Tooling for Kubernetes manifests — Kustomize
 
-- Статус: Accepted (2026-09-29)
-- Дата: 2026-09-29
-- Связано: NFR-PERF-01, фазы 5 и 7, roadmap («Решения, которые нужно принять до старта фазы», строка 5)
+- Status: Accepted (2026-09-29)
+- Date: 2026-09-29
+- Related: NFR-PERF-01, phases 5 and 7, roadmap ("Decisions to make before a phase starts", row 5)
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Фаза 5 переносит систему (5 приложений + Gateway, по Postgres на сервис, Redis, Kafka, Keycloak, Aspire Dashboard) в локальный Kubernetes-кластер (kind/Docker Desktop) и требует манифестов: Deployment/Service/ConfigMap/Secret/probes/HPA. Roadmap отдельно требует выбрать инструмент шаблонизации ADR до старта фазы 5, а фаза 7 (Azure/AKS) переиспользует те же манифесты для второй среды.
+Phase 5 moves the system (5 applications + the Gateway, one Postgres per service, Redis, Kafka, Keycloak, Aspire Dashboard) into a local Kubernetes cluster (kind/Docker Desktop) and needs manifests: Deployment/Service/ConfigMap/Secret/probes/HPA. The roadmap separately requires choosing the templating tool in an ADR before phase 5 starts, and phase 7 (Azure/AKS) reuses the same manifests for a second environment.
 
-Число целевых сред на весь roadmap — ровно две: локальный кластер (фаза 5) и AKS (фаза 7); мультиарендности, множества окружений на команду или переиспользования между проектами не предполагается.
+The number of target environments for the whole roadmap is exactly two: the local cluster (phase 5) and AKS (phase 7); no multi-tenancy, no many environments per team, no reuse across projects is expected.
 
-## Варианты
+## Options
 
-1. **Kustomize:** обычный YAML (Deployment/Service/...) в `base/`, различия между средами — `overlays/<env>` со strategic-merge/JSON-патчами поверх base. Без шаблонизирующего языка, `kubectl apply -k` работает из коробки (kubectl со встроенной поддержкой), diff между средами читается как обычный YAML.
-2. **Helm:** индустриальный стандарт, `values.yaml` на окружение, `{{ }}`-шаблонизация, install/upgrade/rollback как отдельная модель поверх `kubectl apply`, чарт как переиспользуемая единица (репозитории чартов, версионирование чарта отдельно от приложения).
+1. **Kustomize:** plain YAML (Deployment/Service/...) in `base/`, the differences between environments are `overlays/<env>` with strategic-merge/JSON patches on top of the base. No templating language, `kubectl apply -k` works out of the box (built into kubectl), the diff between environments reads as plain YAML.
+2. **Helm:** the industry standard, a `values.yaml` per environment, `{{ }}` templating, install/upgrade/rollback as a separate model on top of `kubectl apply`, the chart as a reusable unit (chart repositories, chart versioning separate from the application).
 
-## Решение
+## Decision
 
-**Kustomize.** Решающие факторы: (1) CLAUDE.md — «не вводи абстракции сверх того, что требует задача»: Helm-шаблонизация и модель релизов (repo/version/values) — абстракция, окупающаяся при многих окружениях или переиспользовании чартов между проектами; здесь ровно два окружения на весь roadmap, и они не совпадают по составу настолько, чтобы это было проблемой для прямых patch-файлов. (2) Правило «одна-две новые технологии на фазу» — фаза 5 уже вводит kind/Docker Desktop, ingress-controller, probes, HPA; Kustomize добавляет только организацию каталогов (`base`/`overlays`), а не второй язык шаблонов поверх YAML Kubernetes, который сам по себе новый в этом roadmap. (3) `kubectl` умеет `-k` без установки дополнительного инструмента — меньше рабочих частей в CI/локальной машине.
+**Kustomize.** The deciding factors: (1) CLAUDE.md — "do not introduce abstractions beyond what the task requires": Helm templating and the release model (repo/version/values) is an abstraction that pays off with many environments or with charts reused across projects; here there are exactly two environments for the whole roadmap, and they do not differ in composition so much that direct patch files would be a problem. (2) The rule "one or two new technologies per phase" — phase 5 already introduces kind/Docker Desktop, an ingress controller, probes, HPA; Kustomize adds only a directory layout (`base`/`overlays`), not a second templating language on top of Kubernetes YAML, which is itself new in this roadmap. (3) `kubectl` supports `-k` without installing an extra tool — fewer moving parts in CI and on the local machine.
 
-Helm не отвергнут навсегда: если в фазе 7 или позже понадобится параметризация, которую Kustomize делает неудобно (например, много мелких флагов, различающихся по каждому сервису), можно мигрировать точечно — базовые YAML из Kustomize `base/` переносятся в Helm-шаблоны почти без изменений состава ресурсов, только с добавлением `{{ }}`.
+Helm is not rejected forever: if in phase 7 or later we need parameterisation that Kustomize makes awkward (for example, many small flags that differ per service), we can migrate selectively — the base YAML from the Kustomize `base/` moves into Helm templates almost without changing the set of resources, only with `{{ }}` added.
 
-## Последствия
+## Consequences
 
-Различия конфигурации между `local` и `azure` overlays (образы/теги, ресурсы, секреты, реплики) выражаются patch-файлами, а не единым `values.yaml` — при росте числа варьируемых параметров в фазе 7 это может стать многословнее, чем эквивалентный Helm chart; явно принятый компромисс ради простоты сейчас. Формально снимает единственный блокер фазы 5 из таблицы roadmap «Решения, которые нужно принять до старта фазы».
+The configuration differences between the `local` and `azure` overlays (images/tags, resources, secrets, replicas) are expressed as patch files, not as one `values.yaml` — as the number of varying parameters grows in phase 7 this may become more verbose than an equivalent Helm chart; a trade-off accepted explicitly for simplicity now. Formally it removes the only phase 5 blocker from the roadmap table "Decisions to make before a phase starts".

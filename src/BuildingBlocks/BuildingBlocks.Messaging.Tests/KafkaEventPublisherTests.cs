@@ -47,8 +47,8 @@ public sealed class KafkaEventPublisherTests : IDisposable
 
     // NFR-OBS-02: the trace must survive the broker hop, so the current span's
     // W3C traceparent has to ride along in the message headers - this is the
-    // producer half of docs/06's "traceparent (...) передаётся в заголовках
-    // сообщения Kafka".
+    // producer half of docs/06's "traceparent (...) is passed in the Kafka
+    // message headers".
     [Fact]
     public async Task PublishAsync_WithAnActiveTrace_SetsTheTraceParentHeaderToTheSpanId()
     {

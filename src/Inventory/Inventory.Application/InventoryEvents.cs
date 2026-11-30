@@ -7,7 +7,7 @@ namespace Inventory.Application;
 // Envelopes for the events Inventory publishes (docs/06 envelope rules,
 // docs/api/events/schemas/reservation.*.v1.json). correlationId is the
 // orderId for every saga event; causationId is the command (reserve-stock,
-// release-reservation) this event answers (docs/07 "Оркестрация"). Built
+// release-reservation) this event answers (docs/07 "Orchestration"). Built
 // here, next to the decision.
 public static class InventoryEvents
 {

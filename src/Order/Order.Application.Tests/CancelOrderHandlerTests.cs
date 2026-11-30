@@ -72,7 +72,7 @@ public class CancelOrderHandlerTests
         _repository.Outbox.ShouldBeEmpty();
     }
 
-    // docs/07 "Переход": orders cancelled before orchestration have no saga;
+    // docs/07 "Transition from choreography": orders cancelled before orchestration have no saga;
     // repeating the cancellation still answers 200, it never needs one.
     [Fact]
     public async Task AnOrderCancelledBeforeOrchestration_StillAnswersAlreadyInState()

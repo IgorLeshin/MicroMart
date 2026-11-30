@@ -12,7 +12,7 @@ public static class ServiceCollectionExtensions
     // stays so a future scale-out splits partitions instead of duplicating.
     private const string ConsumerGroupId = "inventory-service";
 
-    // docs/06 "Команды (Kafka)": the saga orchestrator's commands to
+    // docs/06 "Commands (Kafka)": the saga orchestrator's commands to
     // Inventory; Inventory is their only consumer (ADR-0022).
     private const string CommandsTopic = "inventory.commands.v1";
 
@@ -31,7 +31,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ReleaseReservationHandler>();
 
         // A new topic: the group starts with no history to replay (docs/07
-        // "Переход"); orders.order.v1 is no longer read.
+        // "Transition from choreography"); orders.order.v1 is no longer read.
         services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [CommandsTopic]);
         services.AddMessageHandler<ReserveStockMessageHandler>(ReserveStockMessageHandler.EventType);
         services.AddMessageHandler<ReleaseReservationMessageHandler>(ReleaseReservationMessageHandler.EventType);

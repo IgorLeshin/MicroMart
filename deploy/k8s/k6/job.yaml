@@ -1,4 +1,4 @@
-# NFR-PERF-01 load generator (docs/04 "Нагрузочный тест (k6)"): PODS k6 pods,
+# NFR-PERF-01 load generator (docs/04 "Load test (k6)"): PODS k6 pods,
 # each its own pod IP and so its own Gateway rate-limit bucket (NFR-SEC-03:
 # 100 req/10s per client). Applied only by run-load-test.sh, which creates
 # the loadtest namespace and the k6-scenario/k6-params ConfigMaps first - not

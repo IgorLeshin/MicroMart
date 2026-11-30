@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - '.claude/hooks/**'
+      - '.claude/skills/**'
       - '.github/workflows/ci-hooks.yml'
   pull_request:
     paths:
       - '.claude/hooks/**'
+      - '.claude/skills/**'
       - '.github/workflows/ci-hooks.yml'
 
 jobs:
@@ -21,7 +23,7 @@ jobs:
         with:
           node-version: 22
 
-      # No package.json here - the hooks are plain Node scripts using only
-      # the built-in test runner (docs/prompts/README.md's documented
-      # command), no install step needed.
-      - run: node --test .claude/hooks/__tests__/*.test.js
+      # No package.json here - the hooks and the /ru skill are plain Node
+      # scripts using only the built-in test runner (docs/prompts/README.md's
+      # documented command), no install step needed.
+      - run: node --test .claude/hooks/__tests__/*.test.js .claude/skills/ru/__tests__/*.test.js

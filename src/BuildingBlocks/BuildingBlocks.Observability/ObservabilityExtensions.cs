@@ -8,7 +8,7 @@ using OpenTelemetry.Trace;
 namespace BuildingBlocks.Observability;
 
 /// <summary>
-/// docs/04 (Наблюдаемость и устойчивость, фаза 4): one shared OTel setup for
+/// docs/04 (Observability and resilience, phase 4): one shared OTel setup for
 /// every service and the Gateway, not copied per service like
 /// <c>HttpCatalogClient</c> was - this is pure infrastructure, not a domain
 /// decision. Database tracing is opt-in via <paramref name="configureTracing"/>

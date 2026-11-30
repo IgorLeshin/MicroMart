@@ -76,7 +76,7 @@ public class ReserveStockHandlerTests
         stock.Quantity.ShouldBe(5);
     }
 
-    // docs/07 "Гонки": Inventory is idempotent by orderId too - one
+    // docs/07 "Races": Inventory is idempotent by orderId too - one
     // reservation per order even if a second event for it arrives.
     [Fact]
     public async Task HandleAsync_ForAnOrderThatAlreadyHasAReservation_OnlyMarksTheEventProcessed()

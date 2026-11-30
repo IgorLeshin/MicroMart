@@ -35,7 +35,7 @@ public sealed class EventContractTests
     public void EveryReplyFixture_MatchesItsSchema(string schemaFile, string fixture) =>
         ShouldMatch(schemaFile, fixture);
 
-    // docs/06 "Команды (Kafka)": one command topic per recipient.
+    // docs/06 "Commands (Kafka)": one command topic per recipient.
     [Theory]
     [InlineData(OrderCommands.ReserveStockType, "inventory.commands.v1")]
     [InlineData(OrderCommands.ReleaseReservationType, "inventory.commands.v1")]

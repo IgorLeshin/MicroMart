@@ -1,6 +1,6 @@
 namespace BuildingBlocks.Messaging.Tests;
 
-// docs/06 "Доставка и потребители": 5 attempts, 1s/2s/4s/8s between them.
+// docs/06 "Delivery and consumers": 5 attempts, 1s/2s/4s/8s between them.
 public sealed class KafkaRetryPolicyTests
 {
     [Fact]

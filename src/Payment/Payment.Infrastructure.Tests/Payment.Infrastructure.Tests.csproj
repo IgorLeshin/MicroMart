@@ -29,8 +29,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- docs/06-api-and-event-conventions.md: "потребитель тестируется на
-         образцах схемы" - parser fixtures must themselves be contract-valid
+    <!-- docs/06-api-and-event-conventions.md: "the consumer is tested on
+         schema samples" - parser fixtures must themselves be contract-valid
          messages, and so must every event Payment publishes. -->
     <None Include="..\..\..\docs\api\events\schemas\charge-payment.v1.json"
           Link="Contracts\charge-payment.v1.json" CopyToOutputDirectory="PreserveNewest" />

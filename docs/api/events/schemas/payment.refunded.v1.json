@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://micromart.local/schemas/payment.refunded.v1.json",
   "title": "payment.refunded v1",
-  "description": "Reply to refund-payment (07-order-saga.md, Оркестрация). outcome Refunded: the successful charge was refunded (FR-PAY-02), paymentId is set; NothingToRefund: there was no successful charge (failed, never charged, or already refunded). Consumed by order-service: clears the pending payment compensation of the saga.",
+  "description": "Reply to refund-payment (07-order-saga.md, Orchestration). outcome Refunded: the successful charge was refunded (FR-PAY-02), paymentId is set; NothingToRefund: there was no successful charge (failed, never charged, or already refunded). Consumed by order-service: clears the pending payment compensation of the saga.",
   "type": "object",
   "additionalProperties": false,
   "required": [

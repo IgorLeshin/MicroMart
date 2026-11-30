@@ -36,7 +36,7 @@ public sealed class KafkaConsumerServiceTests
         consumer.CommittedOffsets.ShouldBe([0]);
     }
 
-    // docs/06 "Диспетчеризация по eventType": a type this service has no
+    // docs/06 "Dispatching by eventType": a type this service has no
     // handler for is normal (several types share a topic) - committed with
     // no action and no DLQ, never treated as a failure.
     [Fact]

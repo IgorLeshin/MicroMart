@@ -1,31 +1,32 @@
-# ADR-0009: Платформа CI/CD
+# ADR-0009: CI/CD platform
 
-- Статус: Accepted (2026-09-21)
-- Дата: 2026-09-21
-- Связано: ADR-0002, [05-cost-policy.md](../05-cost-policy.md)
+- Status: Accepted (2026-09-21)
+- Date: 2026-09-21
+- Related: ADR-0002, [05-cost-policy.md](../05-cost-policy.md)
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужен CI для монорепо. Требование: бесплатно. Владелец проекта предпочёл Azure DevOps, если он бесплатен.
+We need CI for the monorepo. Requirement: free. The project owner preferred Azure DevOps if it is free.
 
-## Варианты
+## Options
 
-1. Azure DevOps: бесплатно для 5 пользователей, неограниченные приватные репозитории. Для hosted-агентов у новых организаций бесплатный параллелизм может требовать заявки; альтернатива — self-hosted агент (бесплатно, но на вашей машине).
-2. GitHub + Actions: бесплатные минуты для приватных репозиториев (лимит в месяц), публичные без ограничений; интегрирован с GHCR (бесплатный реестр образов) и с open-source экосистемой.
+1. Azure DevOps: free for 5 users, unlimited private repositories. For hosted agents, free parallelism in new organisations may require a request; the alternative is a self-hosted agent (free, but on your machine).
+2. GitHub + Actions: free minutes for private repositories (a monthly limit), unlimited for public ones; integrated with GHCR (a free image registry) and with the open-source ecosystem.
 
-## Проверенные факты (сентябрь 2026)
+## Verified facts (September 2026)
 
-- Azure DevOps: новая организация **не получает бесплатный hosted-параллелизм автоматически**. Путь один из двух: заявка на форме (4–5 рабочих дней) или привязка платной Azure-подписки к организации; второе создаёт риск затрат, которого мы избегаем. Источник: [Microsoft Learn, parallel jobs](https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs?view=azure-devops).
-- GitHub Actions: бесплатные минуты для приватных репозиториев (лимит в месяц, уточнять по актуальному тарифу), для публичных без ограничений.
+- Azure DevOps: a new organisation **does not get free hosted parallelism automatically**. There are two ways: a request form (4–5 business days) or linking a paid Azure subscription to the organisation; the second creates a cost risk we avoid. Source: [Microsoft Learn, parallel jobs](https://learn.microsoft.com/en-us/azure/devops/pipelines/licensing/concurrent-jobs?view=azure-devops).
+- GitHub Actions: free minutes for private repositories (a monthly limit, check the current plan), unlimited for public ones.
 
-## Решение
+## Decision
 
-**GitHub Actions + GHCR.** Причины: нет заявок и привязки биллинга, нулевой риск затрат, GHCR бесплатен вместо платного ACR. Azure DevOps остаётся вариантом, если вы хотите изучать именно его пайплайны; тогда используем self-hosted агент без привязки биллинга.
+**GitHub Actions + GHCR.** Reasons: no requests and no billing link, zero cost risk, GHCR is free instead of the paid ACR. Azure DevOps remains an option if you want to learn its pipelines specifically; then we use a self-hosted agent without a billing link.
 
-Решение принимается до начала фазы 1 (нужен remote и первый workflow).
+The decision is made before phase 1 starts (we need a remote and the first workflow).
 
-## Последствия
+## Consequences
 
-Пайплайн должен запускаться по путям (монорепо). Для реестра образов в любом случае предпочитаем GHCR вместо платного ACR.
+The pipeline must run by paths (monorepo). For the image registry we prefer GHCR over the paid ACR in any case.
 
-**Вопрос владельцу:** есть ли предпочтение изучать именно Azure DevOps Pipelines как навык?
+**Question to the owner:** is there a wish to learn Azure DevOps Pipelines specifically, as a skill?

@@ -1,6 +1,6 @@
 import type { Order, OrderStatus } from './orderTypes';
 
-// UI hints only (docs/08, "Правила с точки зрения DDD"): Order decides every
+// UI hints only (docs/08, "Rules from a DDD point of view"): Order decides every
 // transition and answers 409 when one is not allowed; these just decide
 // what to offer and when to keep asking.
 

@@ -1,16 +1,17 @@
-# ADR-0008: Bicep для инфраструктуры Azure
+# ADR-0008: Bicep for Azure infrastructure
 
-- Статус: Accepted
-- Дата: 2026-09-21
+- Status: Accepted
+- Date: 2026-09-21
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Инфраструктура должна создаваться и удаляться воспроизводимо, особенно из-за требования нулевых остаточных затрат.
+Infrastructure must be created and deleted reproducibly, especially because of the requirement of zero leftover costs.
 
-## Решение
+## Decision
 
-Bicep (нативный язык Azure). Один шаблон на «сессию»: ресурсная группа создаётся и удаляется целиком. Никакого ручного создания ресурсов через портал.
+Bicep (the native Azure language). One template per "session": the resource group is created and deleted as a whole. No resources are created by hand in the portal.
 
-## Последствия
+## Consequences
 
-Привязка к Azure (сознательно, цель — изучить Azure). Bicep-файлы пишутся и применяются только после cost pre-flight ([05-cost-policy.md](../05-cost-policy.md)). Локальная проверка шаблонов (`az bicep build`, `what-if`) бесплатна и делается до деплоя.
+Lock-in to Azure (deliberate, the goal is to learn Azure). Bicep files are written and applied only after the cost pre-flight ([05-cost-policy.md](../05-cost-policy.md)). Checking templates locally (`az bicep build`, `what-if`) is free and is done before deployment.

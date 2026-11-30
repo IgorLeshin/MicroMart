@@ -1,23 +1,24 @@
-# ADR-0006: PostgreSQL по умолчанию (БД на сервис) и Redis как кэш
+# ADR-0006: PostgreSQL by default (a database per service) and Redis as a cache
 
-- Статус: Accepted
-- Дата: 2026-09-21 (уточнено: роль Redis)
-- Связано: NFR-ARC-01, FR-BSK-01, FR-BSK-02
+- Status: Accepted
+- Date: 2026-09-21 (clarified: the role of Redis)
+- Related: NFR-ARC-01, FR-BSK-01, FR-BSK-02
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужна реалистичная модель владения данными и второй тип хранилища. Затраты на Azure должны быть минимальными.
+We need a realistic data ownership model and a second type of storage. Azure costs must be minimal.
 
-## Решение
+## Decision
 
-- PostgreSQL — реляционное хранилище по умолчанию. **Каждому сервису своя логическая БД** (в локальной среде допускается один инстанс PostgreSQL с отдельными БД и пользователями, в Kubernetes — по мере необходимости).
-- Redis — **кэш чтения** (cache-aside) и хранилище коротких временных данных. Корзина хранится в PostgreSQL как источник истины, потому что должна жить долго и быть доступной с разных устройств (FR-BSK-01/02); Redis ускоряет её чтение и может быть потерян без потери данных. Первоначальный план «корзина только в Redis» отклонён: несовместим с долгим хранением.
-- Доступ к данным: EF Core с миграциями.
-- MongoDB и Elasticsearch рассматриваются в фазе 8 отдельным ADR.
-- **Azure:** управляемые PostgreSQL и Redis не используем (дорого и есть скрытые затраты, см. [05-cost-policy.md](../05-cost-policy.md)); в фазе 7 запускаем их подами в AKS.
+- PostgreSQL is the default relational store. **Each service has its own logical database** (locally one PostgreSQL instance with separate databases and users is allowed; in Kubernetes, as needed).
+- Redis is a **read cache** (cache-aside) and a store for short-lived temporary data. The basket is stored in PostgreSQL as the source of truth, because it must live for a long time and be available from different devices (FR-BSK-01/02); Redis speeds up reading it and can be lost without losing data. The original plan "basket only in Redis" is rejected: it does not fit long-term storage.
+- Data access: EF Core with migrations.
+- MongoDB and Elasticsearch are considered in phase 8 in a separate ADR.
+- **Azure:** we do not use managed PostgreSQL and Redis (expensive, with hidden costs, see [05-cost-policy.md](../05-cost-policy.md)); in phase 7 we run them as pods in AKS.
 
-## Последствия
+## Consequences
 
-Нет join-ов между сервисами, консистентность через события. Запуск БД в подах означает, что бэкапы и отказоустойчивость не production-уровня; для учебной цели это приемлемо.
+No joins between services; consistency through events. Running databases in pods means that backups and fault tolerance are not production-grade; for a learning goal this is acceptable.
 
-**Пояснение (2026-11-23, доступность при отказе Redis):** «может быть потерян без потери данных» гарантировало только сохранность данных, но не работу сервиса. Тест с остановленным контейнером Redis показал, что корзина при этом не работала совсем: любое обращение к кэшу бросало `RedisConnectionException` через 5 с. Теперь требование явное (NFR-REL-03): ошибка кэша — это промах, а клиент Redis настроен отказывать быстро (`BacklogPolicy.FailFast`, `AbortOnConnectFail=false`, таймауты 1 с). Цена: запись в кэш, не прошедшая во время сбоя, оставляет в Redis прежний снимок корзины до истечения TTL. Это касается только показа корзины, а не её изменений.
+**Clarification (2026-11-23, availability when Redis fails):** "can be lost without losing data" guaranteed only that the data is safe, not that the service keeps working. A test with the Redis container stopped showed that the basket did not work at all: every cache call threw `RedisConnectionException` after 5 s. Now the requirement is explicit (NFR-REL-03): a cache error is a miss, and the Redis client is set up to fail fast (`BacklogPolicy.FailFast`, `AbortOnConnectFail=false`, 1 s timeouts). The price: a cache write that failed during the outage leaves the old basket snapshot in Redis until the TTL expires. This affects only how the basket is shown, not how it is changed.

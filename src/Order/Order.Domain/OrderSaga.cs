@@ -1,6 +1,6 @@
 namespace Order.Domain;
 
-// The orchestrator's record of one order's saga (docs/07 "Оркестрация",
+// The orchestrator's record of one order's saga (docs/07 "Orchestration",
 // ADR-0022). Separate from CustomerOrder: the order answers "what did the
 // customer get", the saga answers "what is the process waiting for".
 // Application changes both in one transaction. Knows nothing about Kafka:

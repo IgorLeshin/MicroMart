@@ -4,7 +4,7 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// Envelopes for the commands the saga orchestrator sends (docs/06 "Команды
+// Envelopes for the commands the saga orchestrator sends (docs/06 "Commands
 // (Kafka)", docs/api/events/schemas/<command>.v1.json). Same envelope as
 // events: correlationId is the orderId; causationId is the eventId of the
 // reply that advanced the saga, or null when an HTTP call or the deadline

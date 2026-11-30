@@ -1,7 +1,7 @@
 namespace Payment.Application;
 
 // FR-PAY-02 compensation: refund-payment -> refund a Succeeded payment and
-// answer payment.refunded either way (docs/07 "Оркестрация": "nothing to
+// answer payment.refunded either way (docs/07 "Orchestration": "nothing to
 // refund" is an answer too). A redelivered command answers nothing - the
 // first answer is already in the outbox.
 // Same shape as the charge: provider call first, then one save. A crash in

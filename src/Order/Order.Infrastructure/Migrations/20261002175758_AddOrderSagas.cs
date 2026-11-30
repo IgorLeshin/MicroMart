@@ -46,7 +46,7 @@ namespace Order.Infrastructure.Migrations
                 table: "order_sagas",
                 columns: new[] { "state", "created_at" });
 
-            // docs/07 "Переход": orders still in flight get the saga the
+            // docs/07 "Transition from choreography": orders still in flight get the saga the
             // orchestrator would have given them. The deadline counts from
             // the order's own created_at. Cancelled/Completed orders get no
             // row - no transition leaves those statuses.

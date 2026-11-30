@@ -28,8 +28,8 @@ export function useOrders(params: OrderListParams, enabled = true) {
   });
 }
 
-// The saga moves the status without the browser (docs/08, "Асинхронные
-// статусы"): ask again while the order is still in flight, stop after.
+// The saga moves the status without the browser (docs/08, "Asynchronous
+// statuses"): ask again while the order is still in flight, stop after.
 // `poll` replaces that rule for a page that knows better - the admin page
 // follows the saga, which keeps moving after the order is Cancelled.
 export function useOrder(id: string | undefined, { poll }: { poll?: () => boolean } = {}) {

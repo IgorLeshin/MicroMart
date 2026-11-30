@@ -1,29 +1,30 @@
-# ADR-0016: Клиентская библиотека для Kafka и саги
+# ADR-0016: The client library for Kafka and the saga
 
-- Статус: Accepted (2026-09-26)
-- Дата: 2026-09-21
-- Связано: ADR-0007, ADR-0010, Q6
+- Status: Accepted (2026-09-26)
+- Date: 2026-09-21
+- Related: ADR-0007, ADR-0010, Q6
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужна .NET-библиотека для публикации и потребления событий, outbox, повторов, и позже для саги. MassTransit v9 стал коммерческим (v8 открыт, но патчи безопасности обещаны лишь «до 2026 года»); бесплатный уровень v9 условный (по выручке организации), условия нужно читать по актуальной лицензии.
+We need a .NET library for publishing and consuming events, the outbox, retries, and later for the saga. MassTransit v9 became commercial (v8 is open, but security patches are promised only "until 2026"); the free tier of v9 is conditional (on the organisation's revenue), and the terms must be read in the current licence.
 
-## Варианты
+## Options
 
-1. **Confluent.Kafka напрямую** плюс небольшая собственная обвязка (outbox relay, consumer с идемпотентностью, retry/DLQ). Максимум понимания Kafka, минимум магии.
-2. **Wolverine** (открытая, есть Kafka-транспорт, outbox и саги): много готового; нужно проверить зрелость Kafka-интеграции и совместимость с нашими соглашениями.
-3. **Rebus** или **CAP**: облегчённые альтернативы, разная поддержка Kafka.
-4. **MassTransit v9:** зависит от лицензии; v8 приемлем только как временный вариант.
+1. **Confluent.Kafka directly** plus a small wrapper of our own (outbox relay, a consumer with idempotency, retry/DLQ). The most understanding of Kafka, the least magic.
+2. **Wolverine** (open source, has a Kafka transport, an outbox and sagas): a lot is ready-made; we need to check how mature the Kafka integration is and whether it fits our conventions.
+3. **Rebus** or **CAP**: lighter alternatives, with different Kafka support.
+4. **MassTransit v9:** depends on the licence; v8 is acceptable only as a temporary option.
 
-## Решение
+## Decision
 
-- Фазы 3–5: **Confluent.Kafka + собственная тонкая обвязка**, спрятанная за портом (интерфейс издателя и обработчика). Это лучший путь, чтобы понять outbox, идемпотентность, повторы и DLQ, а не «подключить пакет».
-- Фаза 6 (оркестрация саги): вернуться к решению с опытом за плечами; кандидаты: собственная state machine поверх Kafka, Wolverine. MassTransit не выбираем.
+- Phases 3–5: **Confluent.Kafka + a thin wrapper of our own**, hidden behind a port (a publisher and handler interface). This is the best way to understand the outbox, idempotency, retries and DLQ, rather than "plug in a package".
+- Phase 6 (saga orchestration): come back to the decision with experience behind us; candidates: our own state machine on top of Kafka, Wolverine. We do not choose MassTransit.
 
-## Последствия
+## Consequences
 
-В фазе 3 придётся написать больше инфраструктурного кода самим (и покрыть тестами), взамен мы понимаем каждый шаг. Порт изолирует домен от библиотеки, поэтому замена возможна без переписывания сервисов.
+In phase 3 we will have to write more infrastructure code ourselves (and cover it with tests); in return we understand every step. The port isolates the domain from the library, so replacing it is possible without rewriting the services.
 
-## Уточнение (2026-09-26)
+## Clarification (2026-09-26)
 
-Проверена актуальная лицензия MassTransit v9 перед принятием решения: с v9 (GA Q1 2026) библиотека стала source-available/коммерческой (лицензионный ключ, $400–1200/мес в зависимости от размера организации; условия для организаций с выручкой <$1M сформулированы расплывчато — полагаться на них нельзя). v8 остаётся Apache 2.0 с патчами безопасности минимум до конца 2026, но брать в новый учебный проект библиотеку, чья свежая мажорная версия только что стала платной, не оправдано. Это подтверждает выбор Confluent.Kafka, сделанный выше, и снимает последнюю причину держать эту ADR в статусе Proposed.
+The current MassTransit v9 licence was checked before the decision: since v9 (GA Q1 2026) the library is source-available/commercial (a licence key, $400–1200/month depending on the size of the organisation; the terms for organisations with revenue under $1M are vague — we cannot rely on them). v8 stays Apache 2.0 with security patches at least until the end of 2026, but taking into a new learning project a library whose latest major version has just become paid is not justified. This confirms the choice of Confluent.Kafka made above and removes the last reason to keep this ADR in the Proposed status.

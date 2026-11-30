@@ -14,7 +14,7 @@ public static class ServiceCollectionExtensions
     // replica (outbox relay without locking, docs/04 HPA).
     private const string ConsumerGroupId = "payment-service";
 
-    // docs/06 "Команды (Kafka)": the saga orchestrator's commands to
+    // docs/06 "Commands (Kafka)": the saga orchestrator's commands to
     // Payment; Payment is their only consumer (ADR-0022).
     private const string CommandsTopic = "payments.commands.v1";
 
@@ -49,7 +49,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline(PaymentProviderResilience.PipelineName)));
 
         // A new topic: the group starts with no history to replay (docs/07
-        // "Переход"); orders.order.v1 is no longer read.
+        // "Transition from choreography"); orders.order.v1 is no longer read.
         services.AddKafkaConsumer(kafkaBootstrapServers, ConsumerGroupId, [CommandsTopic]);
         services.AddMessageHandler<ChargePaymentMessageHandler>(ChargePaymentMessageHandler.EventType);
         services.AddMessageHandler<RefundPaymentMessageHandler>(RefundPaymentMessageHandler.EventType);

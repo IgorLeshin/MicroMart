@@ -1,33 +1,34 @@
-# ADR-0017: Структура сервиса и .NET-стек
+# ADR-0017: Service structure and the .NET stack
 
-- Статус: Accepted (2026-09-22)
-- Дата: 2026-09-21
-- Связано: ADR-0003, ADR-0006, ADR-0012, NFR-TST-01, NFR-OPS-02
+- Status: Accepted (2026-09-22)
+- Date: 2026-09-21
+- Related: ADR-0003, ADR-0006, ADR-0012, NFR-TST-01, NFR-OPS-02
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужны единые технические решения для всех .NET-сервисов, чтобы каждый следующий сервис не изобретал их заново. Часть популярных библиотек за последние годы сменила лицензию на коммерческую (MediatR, AutoMapper, MassTransit v9, FluentAssertions 8+), поэтому лицензия проверяется как критерий выбора.
+We need shared technical decisions for all .NET services, so that each next service does not reinvent them. Several popular libraries have switched to commercial licences in recent years (MediatR, AutoMapper, MassTransit v9, FluentAssertions 8+), so the licence is checked as a selection criterion.
 
-## Решение (предложение)
+## Decision (proposal)
 
-| Область | Выбор | Замечания |
-|---------|-------|-----------|
-| Платформа | Актуальная LTS (**.NET 10**), версия закреплена в `global.json` | .NET 9 не LTS |
-| HTTP API | **Minimal API** с группами эндпоинтов | Контракт берётся из `docs/api/` (ADR-0012), генерация OpenAPI из кода не источник истины |
-| Слои сервиса | `X.Domain` ← `X.Application` ← `X.Infrastructure`, `X.Api` (composition root) | Правило зависимостей проверяется архитектурными тестами (NetArchTest). Совсем простые сервисы (Payment-заглушка, Notification) могут схлопнуть слои в один проект с папками |
-| Use cases | Обычные классы-обработчики (`CreateProductHandler`) | **Без MediatR** (коммерческая лицензия). Вызов явный, проще отлаживать и объяснять |
-| Маппинг | Вручную (методы расширения, конструкторы) | **Без AutoMapper** (коммерческая лицензия) |
-| Данные | **EF Core + Npgsql**, code-first миграции, имена таблиц и колонок в `snake_case` | Миграции применяются отдельным шагом (job), не в `Program.cs` на боевых средах (NFR-OPS-04) |
-| Валидация | **FluentValidation** (Apache 2.0) на границе Application/Api | Схемы соответствуют OpenAPI |
-| Ошибки | `ProblemDetails` (RFC 9457) через глобальный обработчик; ожидаемые бизнес-ошибки возвращаются типом `Result`, а не исключением | Исключения только для непредвиденного |
-| Health | `/health/live` и `/health/ready` | NFR-OPS-02 |
-| Конфигурация | Options-паттерн, значения из переменных окружения | Без секретов в `appsettings.json` |
-| Контейнер | Собственный multi-stage `Dockerfile` на сервис | Ради обучения, а не SDK-контейнеры |
-| Тесты | **xUnit**, **Shouldly** (утверждения), **NSubstitute** (моки), **Testcontainers**, **coverlet** (покрытие) | **Не FluentAssertions 8+** (платная для коммерческого использования). Moq не берём: спорная история с телеметрией |
-| Качество | Analyzers, `TreatWarningsAsErrors`, `Directory.Packages.props` (версии пакетов в одном месте) | |
+| Area | Choice | Notes |
+|------|--------|-------|
+| Platform | The current LTS (**.NET 10**), the version is pinned in `global.json` | .NET 9 is not LTS |
+| HTTP API | **Minimal API** with endpoint groups | The contract comes from `docs/api/` (ADR-0012); OpenAPI generated from code is not the source of truth |
+| Service layers | `X.Domain` ← `X.Application` ← `X.Infrastructure`, `X.Api` (composition root) | The dependency rule is checked by architecture tests (NetArchTest). Very simple services (the Payment stub, Notification) may collapse the layers into one project with folders |
+| Use cases | Plain handler classes (`CreateProductHandler`) | **No MediatR** (commercial licence). The call is explicit, easier to debug and to explain |
+| Mapping | By hand (extension methods, constructors) | **No AutoMapper** (commercial licence) |
+| Data | **EF Core + Npgsql**, code-first migrations, table and column names in `snake_case` | Migrations are applied as a separate step (a job), not in `Program.cs` in real environments (NFR-OPS-04) |
+| Validation | **FluentValidation** (Apache 2.0) at the Application/Api boundary | The schemas match the OpenAPI |
+| Errors | `ProblemDetails` (RFC 9457) through a global handler; expected business errors are returned as a `Result` type, not as an exception | Exceptions only for the unexpected |
+| Health | `/health/live` and `/health/ready` | NFR-OPS-02 |
+| Configuration | The Options pattern, values from environment variables | No secrets in `appsettings.json` |
+| Container | Our own multi-stage `Dockerfile` per service | For learning, instead of SDK containers |
+| Tests | **xUnit**, **Shouldly** (assertions), **NSubstitute** (mocks), **Testcontainers**, **coverlet** (coverage) | **Not FluentAssertions 8+** (paid for commercial use). We do not take Moq: a controversial history with telemetry |
+| Quality | Analyzers, `TreatWarningsAsErrors`, `Directory.Packages.props` (package versions in one place) | |
 
-**Правило для пакетов:** перед добавлением нового NuGet-пакета проверяем лицензию и статус поддержки; результат в PR или ADR, если пакет заметный.
+**Rule for packages:** before adding a new NuGet package we check its licence and support status; the result goes into the PR, or into an ADR if the package is significant.
 
-## Последствия
+## Consequences
 
-Немного больше «ручного» кода (маппинг, обработчики), но меньше скрытой магии и нет риска внезапных лицензионных платежей. Четыре проекта на первый сервис кажутся избыточными, зато на них видно правило зависимостей, и его можно проверять тестами; для простых сервисов слои сворачиваем.
+A little more "manual" code (mapping, handlers), but less hidden magic and no risk of sudden licence payments. Four projects for the first service look excessive, but they make the dependency rule visible, and it can be checked by tests; for simple services we collapse the layers.

@@ -243,7 +243,7 @@ services:
     ports:
       # Host-reachable for local inspection tools (kcat, Offset Explorer) -
       # educational value of seeing the topic directly (see 02-roadmap.md's
-      # "Цель — обучение"). order-api/inventory-api never use this port, only
+      # "The goal is learning"). order-api/inventory-api never use this port, only
       # the internal "kafka:9092" listener (NFR-ARC-02 is about MicroMart's
       # own services, not this kind of dev tooling port).
       - "29092:29092"
@@ -524,8 +524,8 @@ services:
   # dev tool instead of a MicroMart service). Anonymous mode (no login token,
   # no OTLP API key) is a deliberate dev-only simplification (NFR-SEC-05
   # spirit, not a secret) - this dashboard never leaves localhost and holds
-  # no data worth protecting (ADR-0019: "dev/debug-инструмент... не хранит
-  # данные долго").
+  # no data worth protecting (ADR-0019: "dev/debug tool... does not keep
+  # data for long").
   aspire-dashboard:
     image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
     environment:

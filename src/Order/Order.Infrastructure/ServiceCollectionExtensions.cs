@@ -59,7 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddKafkaProducer(kafkaBootstrapServers);
         services.AddOutboxRelay<OrderDbContext>(new OutboxRelayOptions(OutboxPollInterval, OrderMessageTopics.ByType));
 
-        // Saga orchestrator (docs/07 "Оркестрация", ADR-0022): every step
+        // Saga orchestrator (docs/07 "Orchestration", ADR-0022): every step
         // goes through OrderTransitionRunner.
         services.AddScoped<OrderTransitionRunner>();
         services.AddScoped<ReservationOutcomeHandler>();

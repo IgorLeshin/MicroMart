@@ -2,7 +2,7 @@ using Order.Domain;
 
 namespace Order.Application;
 
-// The one place every saga transition goes through (docs/07 "Оркестрация"):
+// The one place every saga transition goes through (docs/07 "Orchestration"):
 // dedupe by the triggering eventId, load the order and its saga for update,
 // apply the step, and save both, the commands it asks for (only when it was
 // Applied) and the processed eventId in one transaction. On a concurrency
@@ -14,7 +14,7 @@ public sealed class OrderTransitionRunner(IOrderRepository repository, TimeProvi
 
     // sourceEventId is the reply that triggered the step, or null for HTTP
     // and the deadline timer - it also becomes the causationId of the
-    // commands (docs/07 "Команды и ответы").
+    // commands (docs/07 "Commands and replies").
     public async Task<TransitionResult> RunAsync(
         Guid orderId,
         Guid? sourceEventId,

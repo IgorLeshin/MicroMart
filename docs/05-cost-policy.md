@@ -1,76 +1,76 @@
 # 05. Cost Policy (Azure)
 
-Статус: Draft · Обновлено: 2026-09-21
+Status: Draft · Updated: 2026-09-21
 
-**Цель:** не получить неожиданный счёт. Бесплатный триал закончился, поэтому любой платный ресурс Azure считается риском, пока не доказано обратное.
+**Goal:** not to get an unexpected bill. The free trial has ended, so any paid Azure resource is a risk until proven otherwise.
 
-> Все цены ниже ориентировочные и меняются. Перед фазой 7 и перед созданием каждого ресурса сверяем актуальные цены с Azure Pricing Calculator и страницей free services. Числа в этом документе — порядок величин, а не котировки.
+> All prices below are approximate and change. Before phase 7 and before creating each resource we check the current prices in the Azure Pricing Calculator and on the free services page. The numbers in this document are orders of magnitude, not quotes.
 
-## Базовые правила
+## Basic rules
 
-1. **Локально по умолчанию.** Всё, что можно изучить локально (Kubernetes, Kafka, Redis, PostgreSQL, OpenTelemetry), изучаем локально.
-2. **Без подтверждения ничего не создаём.** Claude не выполняет `az ...` с созданием ресурсов и не деплоит в Azure без явного «да» после cost pre-flight.
-3. **Сессионная модель.** Azure используем короткими сессиями: поднять из Bicep → поработать → удалить ресурсную группу целиком.
-4. **Одна ресурсная группа на сессию,** с тегами `project=micromart` и `expires=<дата>`. Удаление группы — единственный способ выключения.
-5. **Budget alert до первого ресурса:** Cost Management → Budgets, пороги 50/80/100% на почту. Оповещение не останавливает расходы, поэтому оно не заменяет teardown.
-6. **После каждой сессии** — проверка в Cost Analysis и в списке ресурсов подписки: убеждаемся, что не осталось ничего лишнего.
-7. **Фактические затраты** каждой сессии записываются в roadmap (фаза 7).
+1. **Local by default.** Everything that can be learned locally (Kubernetes, Kafka, Redis, PostgreSQL, OpenTelemetry) is learned locally.
+2. **Nothing is created without confirmation.** Claude does not run `az ...` that creates resources and does not deploy to Azure without an explicit "yes" after the cost pre-flight.
+3. **The session model.** We use Azure in short sessions: create from Bicep → work → delete the whole resource group.
+4. **One resource group per session,** with the tags `project=micromart` and `expires=<date>`. Deleting the group is the only way to switch things off.
+5. **A budget alert before the first resource:** Cost Management → Budgets, thresholds 50/80/100% by email. An alert does not stop spending, so it does not replace teardown.
+6. **After each session** — a check in Cost Analysis and in the list of the subscription's resources: we make sure nothing extra is left.
+7. **The actual costs** of each session are recorded in the roadmap (phase 7).
 
-## Cost pre-flight (обязательный шаблон)
+## Cost pre-flight (mandatory template)
 
-Перед любым Azure-действием Claude заполняет и показывает:
+Before any Azure action Claude fills in and shows:
 
 ```
-Действие: <что собираемся сделать>
-Ресурсы: <список с SKU и регионом>
-Явные затраты: <по каждому ресурсу: цена/час и оценка на сессию N часов>
-Скрытые затраты: <диски, IP, трафик, логи, автозапуск, retention...>
-Бесплатный уровень: <что покрывается и какие лимиты>
-Как остановить: <точная команда teardown>
-Риск неожиданного счёта: низкий / средний / высокий и почему
-Предложение бесплатной альтернативы: <локально / GHCR / ...>
+Action: <what we are going to do>
+Resources: <list with SKU and region>
+Explicit costs: <for each resource: price/hour and the estimate for an N-hour session>
+Hidden costs: <disks, IPs, traffic, logs, auto-start, retention...>
+Free tier: <what is covered and which limits apply>
+How to stop: <the exact teardown command>
+Risk of an unexpected bill: low / medium / high and why
+Free alternative proposed: <local / GHCR / ...>
 ```
 
-## Каталог явных и скрытых затрат
+## Catalog of explicit and hidden costs
 
-| Ресурс | Явная стоимость | Скрытые затраты и ловушки |
-|--------|-----------------|---------------------------|
-| **AKS** | Control plane на Free tier бесплатен; платим за ноды (VM) | Остановленный кластер (`az aks stop`) не платит за VM, но продолжает платить за диски и публичные IP. Standard Load Balancer и его публичный IP платные. Исходящий трафик (egress) платный после бесплатного лимита. Не выбирать Standard/Premium tier control plane. Автомасштабирование нод может увеличить счёт |
-| **VM-ноды** | Почасовая оплата (B-series дешёвые) | Минимум 1 нода; системный пул и нагрузка делят её. Диск ОС платный всегда |
-| **Container Registry (ACR)** | Basic — фиксированная плата в месяц независимо от использования | Платит даже пустой. **Альтернатива: GHCR (GitHub Container Registry), бесплатно для публичных образов**, либо локальный kind-registry |
-| **Log Analytics / Container Insights / Azure Monitor** | Оплата за ингест ГБ; есть бесплатный объём в месяц | Container Insights на AKS легко генерирует много логов; retention свыше бесплатного срока платный. На AKS отключать по умолчанию, включать осознанно |
-| **Application Insights** | Бесплатный ежемесячный объём ингеста | Сверх лимита оплата за ГБ. Семплирование и дневной cap обязательны |
-| **Azure Database for PostgreSQL Flexible** | Плата за compute + storage | Остановленный сервер **автоматически запускается через 7 дней** и снова платит. Бэкапы и storage платные. 12-месячный free-offer только для новых аккаунтов. **Альтернатива: PostgreSQL в поде** (расходует ресурсы ноды, но без отдельной платы) |
-| **Azure Cache for Redis** | Нет бесплатного тарифа, платная почасовая | Платит, пока существует. **Альтернатива: Redis в поде** |
-| **Брокер:** Service Bus / Event Hubs | Service Bus Basic очень дёшев; Standard — фиксированная месячная плата; Event Hubs (Kafka-endpoint) — плата за throughput unit | Зависит от SKU и часов. **Альтернатива: Kafka/RabbitMQ в поде** |
-| **Public IP, Load Balancer, NAT Gateway, Application Gateway** | Часовая оплата | Публичные IP платят, даже если не привязаны. NAT Gateway и App Gateway дорогие: не использовать |
-| **Managed Disks / Storage** | Плата за ГБ в месяц | Диски остаются после удаления кластера или ВМ, если созданы вне ресурсной группы (например, node resource group `MC_*` удаляется вместе с кластером, но самостоятельные диски и снапшоты — нет) |
-| **Defender for Cloud** | Некоторые планы платные | Проверять, что платные планы не включились автоматически |
-| **Key Vault** | Почти бесплатен (за операции) | Soft-delete держит имя; не критично по деньгам |
-| **Azure DevOps** | Бесплатно для до 5 пользователей; 1 бесплатный hosted-параллельный job (до 1800 мин/мес) для приватных проектов | Новые организации **не получают** бесплатный параллелизм автоматически: нужна заявка на форме (обычно 4–5 рабочих дней) **или привязка Azure-подписки с биллингом** к организации. Второй путь даёт возможность случайно докупить платные параллельные jobs: не использовать. Альтернатива — self-hosted агент без привязки биллинга. Платные Test Plans/Artifacts не использовать |
-| **Трафик (egress)** | Первые ГБ бесплатны, далее платно | Тянуть образы или данные из другого региона; выгрузка логов |
+| Resource | Explicit cost | Hidden costs and traps |
+|----------|---------------|------------------------|
+| **AKS** | The control plane on the Free tier is free; we pay for the nodes (VMs) | A stopped cluster (`az aks stop`) does not pay for VMs, but keeps paying for disks and public IPs. The Standard Load Balancer and its public IP are paid. Outbound traffic (egress) is paid after the free limit. Do not choose the Standard/Premium control plane tier. Node autoscaling can increase the bill |
+| **VM nodes** | Hourly charge (B-series are cheap) | At least 1 node; the system pool and the workload share it. The OS disk is always paid |
+| **Container Registry (ACR)** | Basic — a fixed monthly fee regardless of use | It pays even when empty. **Alternative: GHCR (GitHub Container Registry), free for public images**, or a local kind registry |
+| **Log Analytics / Container Insights / Azure Monitor** | A charge per GB ingested; there is a free monthly volume | Container Insights on AKS easily generates a lot of logs; retention beyond the free period is paid. Off by default on AKS, switched on deliberately |
+| **Application Insights** | A free monthly ingestion volume | Beyond the limit, a charge per GB. Sampling and a daily cap are mandatory |
+| **Azure Database for PostgreSQL Flexible** | A charge for compute + storage | A stopped server **starts automatically after 7 days** and pays again. Backups and storage are paid. The 12-month free offer is only for new accounts. **Alternative: PostgreSQL in a pod** (uses node resources, but without a separate charge) |
+| **Azure Cache for Redis** | No free tier, paid hourly | It pays while it exists. **Alternative: Redis in a pod** |
+| **Broker:** Service Bus / Event Hubs | Service Bus Basic is very cheap; Standard has a fixed monthly fee; Event Hubs (Kafka endpoint) charges per throughput unit | Depends on the SKU and the hours. **Alternative: Kafka/RabbitMQ in a pod** |
+| **Public IP, Load Balancer, NAT Gateway, Application Gateway** | Hourly charge | Public IPs pay even when not attached. NAT Gateway and App Gateway are expensive: do not use them |
+| **Managed Disks / Storage** | A charge per GB per month | Disks stay after a cluster or VM is deleted if they were created outside the resource group (for example, the node resource group `MC_*` is deleted together with the cluster, but standalone disks and snapshots are not) |
+| **Defender for Cloud** | Some plans are paid | Check that paid plans did not switch on automatically |
+| **Key Vault** | Almost free (per operation) | Soft-delete keeps the name; not critical money-wise |
+| **Azure DevOps** | Free for up to 5 users; 1 free hosted parallel job (up to 1800 min/month) for private projects | New organisations **do not get** free parallelism automatically: you need a request form (usually 4–5 business days) **or linking an Azure subscription with billing** to the organisation. The second way makes it possible to buy paid parallel jobs by accident: do not use it. The alternative is a self-hosted agent without a billing link. Do not use the paid Test Plans/Artifacts |
+| **Traffic (egress)** | The first GBs are free, then paid | Pulling images or data from another region; exporting logs |
 
-## Уровни риска по фазам
+## Risk levels by phase
 
-| Фаза | Затраты Azure | Комментарий |
-|------|---------------|-------------|
-| 0–6 | Нулевые | Только локальная работа. Azure DevOps/GitHub — бесплатные уровни |
-| 7 | Платные, управляемые | Один AKS-кластер на 1 ноде, сессии по несколько часов, teardown |
-| 8 | Нулевые | Mongo/Elasticsearch локально |
+| Phase | Azure costs | Comment |
+|-------|-------------|---------|
+| 0–6 | Zero | Local work only. Azure DevOps/GitHub — free tiers |
+| 7 | Paid, controlled | One AKS cluster on 1 node, sessions of a few hours, teardown |
+| 8 | Zero | Mongo/Elasticsearch locally |
 
-## Рекомендуемая схема для фазы 7 (предварительная, уточнится pre-flight'ом)
+## Recommended setup for phase 7 (preliminary, to be refined by the pre-flight)
 
-- AKS Free tier, без автоскейла. **Размер и число нод определяются замерами фазы 5** (`docs/runbooks/resource-footprint.md`), а не предположением. Keycloak, Kafka, PostgreSQL, Redis и все сервисы вместе почти наверняка не поместятся на одну маленькую ноду с 4 ГБ (это оценка, не измерение). Варианты: одна нода большего размера (дороже за час), урезанный набор компонентов в Azure (например, без Notification и Elasticsearch) или две ноды. AKS также резервирует часть ресурсов ноды под системные компоненты.
-- Образы в **GHCR**, а не ACR.
-- PostgreSQL, Redis и Kafka (или RabbitMQ) **внутри кластера** как поды, без управляемых сервисов.
-- Телеметрия: OTLP → бесплатные варианты (Application Insights в пределах бесплатного ингеста с дневным cap; либо Grafana Cloud free tier). Container Insights выключен.
-- Публичный ingress: один Standard LB + один IP (неизбежно), либо доступ через `kubectl port-forward` без публичного IP.
-- Teardown: `az group delete -n <rg> --yes` и проверка Cost Analysis.
+- AKS Free tier, no autoscaling. **The size and number of nodes are defined by the phase 5 measurements** (`docs/runbooks/resource-footprint.md`), not by a guess. Keycloak, Kafka, PostgreSQL, Redis and all the services together will almost certainly not fit on one small 4 GB node (this is an estimate, not a measurement). Options: one bigger node (more expensive per hour), a reduced set of components in Azure (for example, without Notification and Elasticsearch), or two nodes. AKS also reserves part of the node's resources for system components.
+- Images in **GHCR**, not ACR.
+- PostgreSQL, Redis and Kafka (or RabbitMQ) **inside the cluster** as pods, without managed services.
+- Telemetry: OTLP → free options (Application Insights within the free ingestion with a daily cap; or the Grafana Cloud free tier). Container Insights is off.
+- Public ingress: one Standard LB + one IP (unavoidable), or access through `kubectl port-forward` without a public IP.
+- Teardown: `az group delete -n <rg> --yes` and a Cost Analysis check.
 
-## Открытые вопросы (закрываем до фазы 7)
+## Open questions (to close before phase 7)
 
-**Бюджет: не задан. Это блокер фазы 7 (NFR-CST-01).** Пока здесь нет числа, никаких Azure-действий не выполняем.
+**Budget: not set. This blocks phase 7 (NFR-CST-01).** Until there is a number here, no Azure actions are taken.
 
-- Есть ли Visual Studio / MSDN subscription (даёт ежемесячный кредит с **жёстким лимитом расходов** — самый надёжный защитный механизм)? Обычная pay-as-you-go подписка жёсткого лимита не имеет.
-- Какой месячный бюджет допустим (например, ≤ $10)?
-- В каком состоянии подписка после окончания триала (не переведена ли в pay-as-you-go автоматически, какие ресурсы остались)?
+- Is there a Visual Studio / MSDN subscription (it gives a monthly credit with a **hard spending limit** — the most reliable protection)? A normal pay-as-you-go subscription has no hard limit.
+- What monthly budget is acceptable (for example, ≤ $10)?
+- What state is the subscription in after the trial ended (was it switched to pay-as-you-go automatically, which resources are left)?

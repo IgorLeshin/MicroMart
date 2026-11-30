@@ -15,7 +15,7 @@ public sealed record KafkaConsumerOptions(IReadOnlyList<string> Topics, KafkaRet
 // phase 6 with the same retry/seek/DLQ/commit behavior; what changed is
 // that it dispatches by the envelope's eventType to an IMessageHandler
 // registered for that type, and commits any type without a handler with no
-// action (docs/06 "Диспетчеризация по eventType").
+// action (docs/06 "Dispatching by eventType").
 //
 // Confluent.Kafka's IConsumer.Consume is blocking (no async API), so the
 // loop runs on a dedicated thread via Task.Run. Auto-commit is disabled: the
@@ -23,7 +23,7 @@ public sealed record KafkaConsumerOptions(IReadOnlyList<string> Topics, KafkaRet
 // or after the message has been dead-lettered. A crash in between means
 // redelivery, which the handler's eventId dedupe makes a no-op.
 //
-// docs/06 "Доставка и потребители": up to RetryPolicy.MaxAttempts attempts
+// docs/06 "Delivery and consumers": up to RetryPolicy.MaxAttempts attempts
 // with backoff, then the payload is forwarded as-is to "<topic>.dlq" and the
 // offset is committed so consumption moves on.
 public sealed partial class KafkaConsumerService(

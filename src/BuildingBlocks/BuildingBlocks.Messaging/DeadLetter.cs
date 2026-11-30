@@ -5,7 +5,7 @@ using Confluent.Kafka;
 namespace BuildingBlocks.Messaging;
 
 // Headers KafkaConsumerService attaches when it gives up on a message
-// (docs/06: "<топик>.dlq"). Only the exception's type name is recorded, not
+// (docs/06: "<topic>.dlq"). Only the exception's type name is recorded, not
 // its Message - the failure could wrap DB values (NFR-SEC-06); the
 // structured log line next to it has the full exception.
 public static class DeadLetterHeaders

@@ -1,21 +1,22 @@
-# ADR-0002: Монорепозиторий
+# ADR-0002: Monorepo
 
-- Статус: Accepted
-- Дата: 2026-09-21
+- Status: Accepted
+- Date: 2026-09-21
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Один разработчик, учебный проект, много кросс-сервисных изменений (контракты, документация, инфраструктура).
+One developer, a learning project, many cross-service changes (contracts, documentation, infrastructure).
 
-## Варианты
+## Options
 
-1. Монорепо: атомарные изменения кода и документов, единый CI, простой обзор.
-2. Репозиторий на сервис: ближе к «независимым командам», но накладные расходы на синхронизацию для одного человека.
+1. Monorepo: atomic changes to code and documents, one CI, an easy overview.
+2. One repository per service: closer to "independent teams", but the synchronisation overhead is high for one person.
 
-## Решение
+## Decision
 
-Монорепо. Сервисы независимы на уровне кода и деплоя (отдельные проекты, образы, пайплайны по путям), общий код минимален.
+Monorepo. Services are independent at the level of code and deployment (separate projects, images, path-based pipelines); shared code is kept to a minimum.
 
-## Последствия
+## Consequences
 
-CI должен запускаться по изменённым путям, чтобы не собирать всё каждый раз. Изоляцию сервисов обеспечивает дисциплина (нет ссылок между проектами сервисов), проверяется архитектурными тестами.
+CI must run by changed paths so that it does not build everything every time. Service isolation is kept by discipline (no references between service projects) and checked by architecture tests.

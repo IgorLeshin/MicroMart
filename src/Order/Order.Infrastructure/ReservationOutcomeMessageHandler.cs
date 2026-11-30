@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Order.Infrastructure;
 
-// Inventory's replies from inventory.reservation.v1 (docs/07 "Оркестрация"):
+// Inventory's replies from inventory.reservation.v1 (docs/07 "Orchestration"):
 // reservation.created / rejected answer reserve-stock, reservation.released
 // answers release-reservation. Registered under each type; KafkaConsumerService
 // has already picked it by eventType, so the type on the message says which.

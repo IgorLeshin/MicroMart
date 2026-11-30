@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace BuildingBlocks.Messaging;
 
-// Reads only the routing fields of the envelope (docs/06 "Конверт"): eventType
+// Reads only the routing fields of the envelope (docs/06 "Envelope"): eventType
 // to pick a handler, eventId for that handler to dedupe on. `data` is left to
 // the handler. Anything that is not an envelope throws (JsonException,
 // KeyNotFoundException, InvalidOperationException, FormatException) - the

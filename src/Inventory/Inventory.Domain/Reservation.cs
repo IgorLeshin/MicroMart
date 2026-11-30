@@ -27,7 +27,7 @@ public sealed class Reservation
     {
     }
 
-    // FR-INV-02/03 "всё или ничего": every item is checked against the stocks
+    // FR-INV-02/03 "all or nothing": every item is checked against the stocks
     // the caller loaded (and locked) before any of them is changed. Lines for
     // the same product are summed first - checked separately, two lines of 2
     // against 3 available would both pass. stocks holds only the products that

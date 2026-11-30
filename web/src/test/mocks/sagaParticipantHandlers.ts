@@ -6,8 +6,8 @@ type Reservation = InventoryComponents['schemas']['Reservation'];
 type Payment = PaymentComponents['schemas']['Payment'];
 
 // In-memory stand-ins for what the saga leaves in Inventory and Payment.
-// Nothing stored means 404, as in the real services (docs/08, "Отсутствие
-// данных — не ошибка").
+// Nothing stored means 404, as in the real services (docs/08, "Missing data
+// is not an error").
 let reservations: readonly Reservation[] = [];
 let payments: readonly Payment[] = [];
 

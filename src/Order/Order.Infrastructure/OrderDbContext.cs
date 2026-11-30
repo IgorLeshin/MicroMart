@@ -8,7 +8,7 @@ public sealed class OrderDbContext(DbContextOptions<OrderDbContext> options) : D
 {
     public DbSet<CustomerOrder> Orders => Set<CustomerOrder>();
 
-    // Saga orchestrator state (docs/07 "Оркестрация", ADR-0022).
+    // Saga orchestrator state (docs/07 "Orchestration", ADR-0022).
     public DbSet<OrderSaga> Sagas => Set<OrderSaga>();
     internal DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     internal DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();

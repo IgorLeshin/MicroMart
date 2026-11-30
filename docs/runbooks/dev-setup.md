@@ -1,53 +1,56 @@
-# Runbook: настройка рабочей машины
+# Runbook: setting up a work machine
 
-Статус: Draft · Обновлено: 2026-09-21
+Status: Draft · Updated: 2026-11-29
 
-Как развернуть разработку на новой машине (например, на рабочем ноутбуке) и как безопасно переключаться между машинами.
+How to set up development on a new machine (for example, on a work laptop) and how to switch between machines safely.
 
-## Что нужно на машине
+## What the machine needs
 
-| Инструмент | Зачем | Проверка |
-|------------|-------|----------|
-| Git | Репозиторий | `git --version` |
-| GitHub CLI (`gh`) | Клонирование, создание PR | `gh --version`, затем `gh auth login` |
-| Docker Desktop (запущен) | Compose, PostgreSQL, Testcontainers | `docker info` |
-| .NET SDK 10 (LTS) | Сервисы (ADR-0003, ADR-0017) | `dotnet --list-sdks` |
-| Node.js 24 LTS + npm | React и **хуки Claude Code проекта** | `node --version` |
-| Claude Code (CLI или расширение VS Code) | Разработка с Claude | |
+| Tool | What for | Check |
+|------|----------|-------|
+| Git | The repository | `git --version` |
+| GitHub CLI (`gh`) | Cloning, creating PRs | `gh --version`, then `gh auth login` |
+| Docker Desktop (running) | Compose, PostgreSQL, Testcontainers | `docker info` |
+| .NET SDK 10 (LTS) | The services (ADR-0003, ADR-0017) | `dotnet --list-sdks` |
+| Node.js 24 LTS + npm | React and the project's **Claude Code hooks and skills** | `node --version` |
+| Claude Code (CLI or the VS Code extension) | Development with Claude | |
 
-Хуки проекта (`.claude/hooks/`) требуют Node.js: без него журнал промптов и проверка коммита не сработают (по дизайну хуки при ошибке не блокируют работу, но и не выполняют своё дело).
+The project hooks (`.claude/hooks/`) and the `/ru` skill (`.claude/skills/ru/`) need Node.js: without it the prompt journal, the commit check and the Russian mirror do not work (by design the hooks do not block work on an error, but they do not do their job either).
 
-## Первый запуск на машине
+## First start on a machine
 
 ```
 gh auth login
 gh repo clone IgorLeshin/MicroMart
 cd MicroMart
-node --test ".claude/hooks/__tests__/*.test.js"   # 17 тестов должны пройти
+node --test ".claude/hooks/__tests__/*.test.js" ".claude/skills/ru/__tests__/*.test.js"   # 30 tests must pass
 ```
 
-Затем открыть папку в VS Code или запустить Claude Code в корне репозитория. Claude Code может спросить доверие к проекту и хукам: подтвердить.
+Then open the folder in VS Code or start Claude Code in the repository root. Claude Code may ask you to trust the project and its hooks: confirm.
 
-Первый промпт в новой сессии, чтобы Claude восстановил контекст:
+The Russian reading mirror `docs/.ru/` is not in git (ADR-0023). On a new machine, ask Claude to build it with `/ru` (all files or only the ones you need); `node .claude/skills/ru/ru-mirror.js status` shows what is missing or stale.
 
-> Прочитай CLAUDE.md, docs/README.md и docs/02-roadmap.md, проверь окружение по docs/runbooks/dev-setup.md и скажи, на каком шаге мы остановились.
+The first prompt in a new session, so that Claude restores the context:
 
-## Что переносится через git, а что нет
+> Read CLAUDE.md, docs/README.md and docs/02-roadmap.md, check the environment against docs/runbooks/dev-setup.md and tell me which step we stopped at.
 
-| Переносится (в репозитории) | Не переносится |
-|-----------------------------|----------------|
-| Вся документация, ADR, roadmap | Память Claude (`~/.claude/projects/...`): основные правила уже продублированы в `CLAUDE.md` |
-| `CLAUDE.md`, `.claude/settings.json`, хуки | Личные глобальные правила (`~/.claude/rules/`): на каждой машине свои |
-| Журнал промптов по фазам (`docs/prompts/phase-*.md`) | Сырой лог `docs/prompts/.raw/` (локальный, в `.gitignore`) |
-| Файл текущей фазы `docs/prompts/CURRENT_PHASE` | Артефакт со схемой архитектуры (он в вашем аккаунте claude.ai, доступен по ссылке в `03-architecture-overview.md`) |
+## What moves through git and what does not
 
-## Правила переключения между машинами
+| Moves (in the repository) | Does not move |
+|---------------------------|---------------|
+| All documentation, ADRs, the roadmap | Claude's memory (`~/.claude/projects/...`): the main rules are already duplicated in `CLAUDE.md` |
+| `CLAUDE.md`, `.claude/settings.json`, hooks, skills | Personal settings: global ones (`~/.claude/rules/`, `~/.claude/settings.json`) and the project-local `.claude/settings.local.json` (the chat language, `"language": "russian"`): each machine has its own |
+| The prompt journal by phase (`docs/prompts/phase-*.md`) | The raw log `docs/prompts/.raw/` (local, in `.gitignore`) |
+| The current phase file `docs/prompts/CURRENT_PHASE` | The Russian mirror `docs/.ru/` (local, in `.gitignore`, rebuilt with `/ru`) |
+| | The artifact with the architecture diagram (it is in your claude.ai account, reachable by the link in `03-architecture-overview.md`) |
 
-1. **Уходя с машины:** закоммитить и запушить всё, включая незавершённое (в отдельной ветке `wip/...`, если не готово).
-2. **Приходя на машину:** `git pull` до начала работы.
-3. Одновременно на двух машинах не работаем, иначе счётчик `PR-NNNN` в журнале промптов может разойтись.
-4. Секреты и `.env` через git не переносятся; на каждой машине создаются из `.env.example`.
+## Rules for switching between machines
 
-## Проверка окружения (для Claude)
+1. **Leaving a machine:** commit and push everything, including unfinished work (in a separate `wip/...` branch if it is not ready).
+2. **Arriving at a machine:** `git pull` before starting work.
+3. We do not work on two machines at once, otherwise the `PR-NNNN` counter in the prompt journal may diverge.
+4. Secrets and `.env` do not move through git; on each machine they are created from `.env.example`.
 
-Перед началом фазы 1 Claude проверяет: `docker info`, `dotnet --list-sdks` (есть 10.x), `node --version`, `gh auth status`; при отсутствии чего-то сообщает и не продолжает установку самостоятельно.
+## Environment check (for Claude)
+
+Before phase 1 starts, Claude checks: `docker info`, `dotnet --list-sdks` (10.x is present), `node --version`, `gh auth status`; if something is missing, Claude reports it and does not continue the installation on its own.

@@ -1,89 +1,106 @@
 # Glossary
 
-Статус: Draft · Обновлено: 2026-09-21
+Status: Draft · Updated: 2026-11-29
 
-## Архитектура и данные
+The "Russian" column gives the Russian word used for the term, to help read the English documents (ADR-0023); "—" means the English term is used as is.
 
-| Термин | Значение |
-|--------|----------|
-| ADR | Architecture Decision Record — запись об архитектурном решении |
-| Aggregate | Кластер доменных объектов с единой границей согласованности |
-| Bounded context | Граница, внутри которой модель и термины однозначны; основа границ сервисов |
-| API Gateway | Единая точка входа для клиентов: маршрутизация, аутентификация, лимиты |
-| BFF | Backend for Frontend — серверная прослойка под конкретный клиент; здесь Gateway выполняет вход и хранит токены на сервере ([ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md)) |
-| Database per service | Каждый сервис владеет своей БД, чужая недоступна |
-| Cache-aside | Читаем сначала кэш, при промахе берём из БД и кладём в кэш; при записи ключ удаляем |
-| Снимок (snapshot) | Копия данных на момент события, например название и цена товара в заказе |
-| Contract-first | Контракт (OpenAPI, схема события) пишется до кода |
-| Contract test | Тест, проверяющий, что сервис соответствует контракту |
-| FR / NFR | Функциональное / нефункциональное требование |
-| Walking skeleton | Минимальный сквозной срез системы, проходящий через все слои |
+## Architecture and data
 
-## События и согласованность
+| Term | Russian | Meaning |
+|------|---------|---------|
+| ADR | — | Architecture Decision Record — a record of an architecture decision |
+| Aggregate | агрегат | A cluster of domain objects with one consistency boundary |
+| Bounded context | ограниченный контекст | A boundary inside which the model and the terms are unambiguous; the basis of service boundaries |
+| API Gateway | шлюз | The single entry point for clients: routing, authentication, limits |
+| BFF | — | Backend for Frontend — a server-side layer for a specific client; here the Gateway performs the sign-in and keeps the tokens on the server ([ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md)) |
+| Database per service | БД на сервис | Each service owns its database; another service's database cannot be reached |
+| Cache-aside | — | Read the cache first; on a miss, read the database and put the value in the cache; on a write, delete the key |
+| Snapshot | снимок | A copy of data at the moment of an event, for example the product name and price in an order |
+| Contract-first | — | The contract (OpenAPI, event schema) is written before the code |
+| Contract test | контрактный тест | A test that checks that a service matches its contract |
+| FR / NFR | функциональное / нефункциональное требование | Functional / non-functional requirement |
+| Walking skeleton | — | A minimal end-to-end slice of the system that goes through all layers |
 
-| Термин | Значение |
-|--------|----------|
-| Событие (event) | Факт в прошедшем времени, который уже произошёл (`order.created`) |
-| Outbox | Запись события в ту же транзакцию БД, что и изменение данных, с последующей публикацией в брокер |
-| Idempotency | Повторное выполнение операции даёт тот же результат, что и однократное |
-| At-least-once | Гарантия доставки «минимум один раз»: возможны дубликаты |
-| Consumer group | Группа потребителей Kafka, делящих партиции топика |
-| Партиция | Упорядоченная часть топика Kafka; порядок гарантирован только внутри неё |
-| DLQ | Dead-letter queue — топик для сообщений, которые не удалось обработать после повторов |
-| Сага (saga) | Бизнес-процесс из локальных транзакций нескольких сервисов, где согласованность достигается компенсациями, а не распределённой транзакцией ([07-order-saga.md](07-order-saga.md)) |
-| Choreography | Сага, где сервисы реагируют на события друг друга без координатора |
-| Orchestration | Сага, где координатор (state machine) управляет шагами |
-| Compensation | Действие, отменяющее эффект выполненного шага саги |
-| Команда (command) | Просьба конкретному сервису выполнить действие; в отличие от события её можно отклонить, и отправитель ждёт ответа. В саге — сообщения оркестратора в топики `*.commands.v1` ([06](06-api-and-event-conventions.md), ADR-0022) |
-| Резерв (reservation) | Остаток, выделенный под конкретный заказ: уже не доступен другим заказам, но возвращается при отмене (FR-INV-02) |
-| Дедлайн саги | Срок, после которого незавершённый заказ отменяется владельцем (Order), даже если ответ от другого сервиса так и не пришёл (FR-ORD-07) |
-| Eventual consistency | Данные в разных сервисах согласуются не мгновенно, а через некоторое время |
+## Events and consistency
 
-## Безопасность
+| Term | Russian | Meaning |
+|------|---------|---------|
+| Event | событие | A fact in the past tense that has already happened (`order.created`) |
+| Outbox | — | Writing an event in the same database transaction as the data change, with publishing to the broker afterwards |
+| Idempotency | идемпотентность | Running an operation again gives the same result as running it once |
+| At-least-once | хотя бы один раз | A "at least once" delivery guarantee: duplicates are possible |
+| Consumer group | группа потребителей | A group of Kafka consumers that share the partitions of a topic |
+| Partition | партиция | An ordered part of a Kafka topic; order is guaranteed only inside it |
+| DLQ | — | Dead-letter queue — a topic for messages that could not be processed after retries |
+| Saga | сага | A business process made of local transactions in several services, where consistency is reached by compensations, not by a distributed transaction ([07-order-saga.md](07-order-saga.md)) |
+| Choreography | хореография | A saga where services react to each other's events without a coordinator |
+| Orchestration | оркестрация | A saga where a coordinator (a state machine) drives the steps |
+| Compensation | компенсация | An action that undoes the effect of a completed saga step |
+| Command | команда | A request to a specific service to perform an action; unlike an event it can be refused, and the sender waits for a reply. In the saga, the orchestrator's messages to the `*.commands.v1` topics ([06](06-api-and-event-conventions.md), ADR-0022) |
+| Reservation | резерв | Stock set aside for a specific order: no longer available to other orders, but returned on cancellation (FR-INV-02) |
+| Saga deadline | дедлайн саги | The time after which an unfinished order is cancelled by its owner (Order), even if the reply from another service never arrived (FR-ORD-07) |
+| Eventual consistency | согласованность в конечном счёте | Data in different services becomes consistent not at once, but after some time |
 
-| Термин | Значение |
-|--------|----------|
-| OIDC / OAuth2 | Протоколы аутентификации и авторизации |
-| PKCE | Расширение Authorization Code flow для публичных клиентов |
-| JWT | Подписанный токен с утверждениями (claims) |
-| JWKS | Набор публичных ключей, по которым проверяется подпись JWT |
-| Client Credentials | Получение токена сервисом от своего имени, без пользователя |
-| CSRF | Подделка запроса от имени пользователя; защита обязательна при cookie-сессиях |
+## Security
 
-## Эксплуатация и Kubernetes
+| Term | Russian | Meaning |
+|------|---------|---------|
+| OIDC / OAuth2 | — | Authentication and authorisation protocols |
+| PKCE | — | An extension of the Authorization Code flow for public clients |
+| JWT | — | A signed token with statements (claims) |
+| JWKS | — | A set of public keys used to verify a JWT signature |
+| Client Credentials | — | A service getting a token on its own behalf, without a user |
+| CSRF | — | Forging a request on behalf of a user; protection is mandatory with cookie sessions |
 
-| Термин | Значение |
-|--------|----------|
-| Pod | Минимальная единица запуска в Kubernetes, обычно один контейнер |
-| Node | Машина (VM), на которой работают поды; за неё платим в облаке |
-| Control plane | «Мозг» Kubernetes (API, планировщик). В AKS управляется Azure, на Free-уровне бесплатен |
-| AKS | Azure Kubernetes Service — управляемый Kubernetes от Microsoft |
-| Ingress | Входная точка кластера: внешний балансировщик HTTP-трафика. Как ресурс Kubernetes (`Ingress`) заморожен; в проекте используется преемник — Gateway API (ADR-0021) |
-| Gateway API | Преемник `Ingress`: `GatewayClass` (какой контроллер), `Gateway` (экземпляр входной точки, листенеры), `HTTPRoute` (правила хост/путь → Service). Не путать с Gateway (YARP, ADR-0004) |
-| Envoy Gateway | Контроллер Gateway API на основе прокси Envoy; реализует входную точку локального кластера (ADR-0021) |
-| HPA | Horizontal Pod Autoscaler — автоматическое изменение числа подов по нагрузке |
-| Probe (liveness / readiness) | Проверки, по которым Kubernetes решает перезапустить под или направлять на него трафик |
-| Kustomize | Сборка манифестов Kubernetes без шаблонов: общий `base` + `overlay` на среду, который патчит base и добавляет своё (ADR-0020) |
-| Overlay | Слой Kustomize для конкретной среды (`overlays/local`, позже `overlays/azure`): секреты, ресурсы, HPA, входная точка поверх общего `base` |
-| PVC | PersistentVolumeClaim — запрос пода на постоянный том; данные переживают перезапуск пода |
-| Job | Ресурс Kubernetes для одноразовой задачи до успешного завершения; в проекте — миграции и seed |
-| Requests / limits | `requests` — сколько CPU/памяти планировщик резервирует под контейнер (и база для % у HPA); `limits` — потолок, при превышении памяти контейнер убивается (OOMKilled) |
-| Rolling update | Обновление Deployment постепенной заменой подов: новый проходит readiness до удаления старого, трафик не прерывается |
-| metrics-server | Кластерный компонент, собирающий CPU/память подов для `kubectl top` и HPA |
-| k6 | Инструмент нагрузочного тестирования (сценарии на JavaScript); в проекте запускается распределённо внутри кластера |
-| Teardown | Полное удаление созданных облачных ресурсов после сессии |
-| Bicep | Язык описания инфраструктуры Azure как кода |
-| YARP | Yet Another Reverse Proxy — .NET-библиотека для gateway |
+## Operations and Kubernetes
 
-## Наблюдаемость и тесты
+| Term | Russian | Meaning |
+|------|---------|---------|
+| Pod | под | The smallest unit that runs in Kubernetes, usually one container |
+| Node | нода, узел | A machine (VM) the pods run on; we pay for it in the cloud |
+| Control plane | — | The "brain" of Kubernetes (API, scheduler). In AKS it is managed by Azure and is free on the Free tier |
+| AKS | — | Azure Kubernetes Service — Microsoft's managed Kubernetes |
+| Ingress | входная точка | The cluster's entry point: an external load balancer for HTTP traffic. As a Kubernetes resource (`Ingress`) it is frozen; the project uses its successor, the Gateway API (ADR-0021) |
+| Gateway API | — | The successor of `Ingress`: `GatewayClass` (which controller), `Gateway` (an entry point instance, listeners), `HTTPRoute` (host/path rules → Service). Not to be confused with the Gateway (YARP, ADR-0004) |
+| Envoy Gateway | — | A Gateway API controller based on the Envoy proxy; it implements the entry point of the local cluster (ADR-0021) |
+| HPA | — | Horizontal Pod Autoscaler — changes the number of pods automatically by load |
+| Probe (liveness / readiness) | проба | Checks Kubernetes uses to decide whether to restart a pod or to send traffic to it |
+| Kustomize | — | Building Kubernetes manifests without templates: a shared `base` + an `overlay` per environment that patches the base and adds its own parts (ADR-0020) |
+| Overlay | — | A Kustomize layer for a specific environment (`overlays/local`, later `overlays/azure`): secrets, resources, HPA, the entry point on top of the shared `base` |
+| PVC | — | PersistentVolumeClaim — a pod's request for a persistent volume; the data survives a pod restart |
+| Job | — | A Kubernetes resource for a one-off task that runs until it succeeds; in the project, migrations and seed |
+| Requests / limits | — | `requests` — how much CPU/memory the scheduler reserves for a container (and the base for the HPA %); `limits` — the ceiling; when memory goes over it, the container is killed (OOMKilled) |
+| Rolling update | — | Updating a Deployment by replacing pods gradually: a new one passes readiness before the old one is removed, traffic is not interrupted |
+| metrics-server | — | A cluster component that collects the CPU/memory of pods for `kubectl top` and HPA |
+| k6 | — | A load testing tool (scenarios in JavaScript); in the project it runs distributed inside the cluster |
+| Teardown | — | Deleting all created cloud resources after a session |
+| Bicep | — | A language for describing Azure infrastructure as code |
+| YARP | — | Yet Another Reverse Proxy — a .NET library for a gateway |
 
-| Термин | Значение |
-|--------|----------|
-| OTel | OpenTelemetry — стандарт трейсов, метрик и логов |
-| OTLP | Протокол передачи телеметрии OpenTelemetry |
-| Trace / traceId | Сквозная цепочка операций одного запроса и её идентификатор |
-| Span | Один именованный отрезок трейса (например, один HTTP-вызов или публикация в Kafka); у span'а есть родитель, кроме корневого |
-| RED | Метрики Rate, Errors, Duration |
-| Circuit breaker | Предохранитель на исходящем вызове: после серии отказов на время «размыкается» и сразу отдаёт ошибку/деградацию, не дожидаясь новых таймаутов зависимости |
-| Testcontainers | Библиотека, запускающая настоящие БД и брокеры в контейнерах внутри тестов |
-| Seed | Начальные тестовые данные, загружаемые скриптом |
+## Observability and tests
+
+| Term | Russian | Meaning |
+|------|---------|---------|
+| OTel | — | OpenTelemetry — the standard for traces, metrics and logs |
+| OTLP | — | The OpenTelemetry protocol for sending telemetry |
+| Trace / traceId | трейс | The end-to-end chain of operations of one request and its identifier |
+| Span | спан | One named segment of a trace (for example, one HTTP call or one publish to Kafka); a span has a parent, except the root one |
+| RED | — | The Rate, Errors, Duration metrics |
+| Circuit breaker | предохранитель | A fuse on an outgoing call: after a series of failures it "opens" for a while and returns an error/degradation at once, without waiting for new timeouts of the dependency |
+| Testcontainers | — | A library that starts real databases and brokers in containers inside tests |
+| Seed | начальные данные | The initial test data loaded by a script |
+
+## Common words in these documents
+
+| English | Russian |
+|---------|---------|
+| basket | корзина |
+| order | заказ |
+| checkout | оформление заказа |
+| stock | остаток (на складе) |
+| customer | покупатель |
+| refund / charge | возврат / списание |
+| retry | повтор |
+| backlog | список отложенного |
+| exit criteria | критерии выхода (из фазы) |
+| trade-off | компромисс |

@@ -7,7 +7,7 @@ namespace Order.Infrastructure.Tests;
 
 // The transition runner against real PostgreSQL: the order, its saga, the
 // commands and processed_messages commit together; xmin conflicts on either
-// row and the retry that re-reads the winner (docs/07 "Оркестрация").
+// row and the retry that re-reads the winner (docs/07 "Orchestration").
 public sealed class OrderTransitionTests : PostgresIntegrationTestBase
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 2, 12, 0, 0, TimeSpan.Zero);

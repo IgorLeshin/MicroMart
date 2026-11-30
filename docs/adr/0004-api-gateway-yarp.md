@@ -1,24 +1,25 @@
-# ADR-0004: API Gateway на YARP (BFF-функции входа в нём же)
+# ADR-0004: API Gateway on YARP (with the BFF sign-in functions in it)
 
-- Статус: Accepted (2026-09-21)
-- Дата: 2026-09-21
-- Связано: NFR-ARC-02, NFR-SEC-01, NFR-SEC-03
+- Status: Accepted (2026-09-21)
+- Date: 2026-09-21
+- Related: NFR-ARC-02, NFR-SEC-01, NFR-SEC-03
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-SPA не должно знать про внутренние сервисы. Проверку токенов, rate limiting и маршрутизацию лучше делать в одной точке.
+The SPA must not know about internal services. Token validation, rate limiting and routing are best done in one place.
 
-## Варианты
+## Options
 
-1. YARP (.NET reverse proxy): код на C#, гибкая конфигурация, тот же стек, легко тестировать.
-2. Ocelot: проще, но менее активно развивается.
-3. Готовый gateway (Kong, Envoy, NGINX Ingress): мощный, но снаружи .NET-стека; часть функций уйдёт в Kubernetes ingress в фазе 5.
-4. Отдельный BFF для React: полезен, когда экраны требуют агрегации из нескольких сервисов.
+1. YARP (.NET reverse proxy): C# code, flexible configuration, the same stack, easy to test.
+2. Ocelot: simpler, but less actively developed.
+3. An off-the-shelf gateway (Kong, Envoy, NGINX Ingress): powerful, but outside the .NET stack; some of its functions will move to the Kubernetes ingress in phase 5.
+4. A separate BFF for React: useful when screens need data aggregated from several services.
 
-## Решение (предложение)
+## Decision (proposal)
 
-YARP как gateway (маршрутизация, JWT, rate limiting). **BFF-функции входа и сессий (cookie, токены на сервере) размещаются в этом же Gateway**, потому что это вопрос безопасности SPA, а не только агрегации: см. [ADR-0014](0014-spa-auth-bff-and-service-auth.md). Агрегацию данных для сложных экранов (например, «мои заказы») добавим в Gateway или выделим отдельным сервисом, когда она понадобится.
+YARP as the gateway (routing, JWT, rate limiting). **The BFF functions for sign-in and sessions (cookie, tokens kept on the server) live in the same Gateway**, because this is a question of SPA security, not only of aggregation: see [ADR-0014](0014-spa-auth-bff-and-service-auth.md). Data aggregation for complex screens (for example, "my orders") will be added to the Gateway or moved to a separate service when it is needed.
 
-## Последствия
+## Consequences
 
-Одна точка входа и единое место для сквозных политик. Gateway становится критичным компонентом: нужны health checks и отсутствие бизнес-логики. В фазе 5 ingress-controller Kubernetes будет стоять перед gateway как внешний балансировщик.
+One entry point and one place for cross-cutting policies. The Gateway becomes a critical component: it needs health checks and must have no business logic. In phase 5 the Kubernetes ingress controller will stand in front of the gateway as the external load balancer.

@@ -1,31 +1,32 @@
-# ADR-0007: Брокер сообщений — Kafka
+# ADR-0007: The message broker is Kafka
 
-- Статус: Accepted (2026-09-25)
-- Дата: 2026-09-21
-- Связано: NFR-ARC-03, NFR-ARC-04, ADR-0010
+- Status: Accepted (2026-09-25)
+- Date: 2026-09-21
+- Related: NFR-ARC-03, NFR-ARC-04, ADR-0010
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужен брокер для доменных событий, outbox и позже саги. Цели: обучение и минимальные затраты в Azure.
+We need a broker for domain events, the outbox and later the saga. Goals: learning and minimal Azure costs.
 
-## Варианты
+## Options
 
 | | Kafka | RabbitMQ | Azure Service Bus |
 |---|-------|----------|-------------------|
-| Модель | Распределённый лог, партиции, consumer groups, replay | Очереди и exchange, push-доставка | Очереди и topics, управляемый сервис |
-| Учебная ценность | Высокая (партиции, ordering, offsets, replay, широко востребован) | Средняя (классические паттерны обмена) | Низкая, привязка к Azure |
-| Локально | Docker, режим KRaft, 1 брокер | Docker, легковесный | Только эмулятор |
-| Ресурсы | Заметные (память) | Небольшие | — |
-| Затраты в Azure | Свой под в AKS, нужна память ноды (может потребовать ноду побольше) | Свой под, дешевле по памяти | Basic очень дёшев, Standard с месячной платой; сессионное использование возможно |
+| Model | Distributed log, partitions, consumer groups, replay | Queues and exchanges, push delivery | Queues and topics, a managed service |
+| Learning value | High (partitions, ordering, offsets, replay, widely in demand) | Medium (classic messaging patterns) | Low, tied to Azure |
+| Locally | Docker, KRaft mode, 1 broker | Docker, lightweight | Emulator only |
+| Resources | Noticeable (memory) | Small | — |
+| Azure costs | Own pod in AKS, needs node memory (may require a bigger node) | Own pod, cheaper in memory | Basic is very cheap, Standard has a monthly fee; session-based use is possible |
 
-## Решение (предложение)
+## Decision (proposal)
 
-**Kafka** (KRaft, один брокер): вы назвали её изначально, у неё наибольшая учебная ценность и она стандарт индустрии для событийных систем. Доступ к брокеру изолируем интерфейсом порта, чтобы замена не затрагивала домен.
+**Kafka** (KRaft, one broker): you named it from the start, it has the highest learning value, and it is the industry standard for event-driven systems. Access to the broker is isolated behind a port interface, so that replacing it does not affect the domain.
 
-**Риски и компромисс:** Kafka тяжелее RabbitMQ; в фазе 7 может потребоваться нода большего размера. Если стоимость окажется неприемлемой, для Azure-сессии допустимо заменить брокер (отдельный ADR).
+**Risks and trade-off:** Kafka is heavier than RabbitMQ; phase 7 may need a bigger node. If the cost turns out to be unacceptable, the broker may be replaced for the Azure session (a separate ADR).
 
-## Последствия
+## Consequences
 
-Придётся осознанно работать с ключами партиционирования, порядком, идемпотентностью и at-least-once. Выбор клиентской библиотеки — открытый вопрос Q6.
+We will have to work deliberately with partition keys, ordering, idempotency and at-least-once delivery. The choice of client library is the open question Q6.
 
-**Пояснение (2026-09-25, стоимость в Azure перед принятием):** и Kafka (KRaft, один брокер), и RabbitMQ по плану фазы 7 (`05-cost-policy.md`) работают как под внутри AKS, а не как управляемый сервис — значит нет отдельной построчной платы за брокер, только память ноды. Разница по факту — джава-процесс Kafka резервирует заметно больше памяти, чем Erlang-процесс RabbitMQ, и это может подтолкнуть выбор размера ноды на следующий класс во время короткой, снимаемой после себя сессии фазы 7; это разница в несколько долларов за сессию, не повторяющийся счёт. Управляемые варианты (Service Bus Standard, Event Hubs) сознательно не рассматриваются — у них фиксированная месячная плата, которая продолжает капать между сессиями и не совместима с моделью «поднял из Bicep → снёс ресурсную группу целиком» из `05-cost-policy.md`. Итог: разница в цене между Kafka и RabbitMQ в Azure незначительна и вторична по сравнению с фактическим замером всего стека в фазе 5; решение принято по исходной аргументации (учебная ценность, индустриальный стандарт), не по стоимости.
+**Clarification (2026-09-25, Azure cost before acceptance):** under the phase 7 plan (`05-cost-policy.md`) both Kafka (KRaft, one broker) and RabbitMQ run as a pod inside AKS, not as a managed service — so there is no separate line-item charge for the broker, only node memory. The real difference is that the Kafka Java process reserves noticeably more memory than the RabbitMQ Erlang process, and this may push the node size to the next class during a short phase 7 session that is torn down afterwards; that is a difference of a few dollars per session, not a recurring bill. Managed options (Service Bus Standard, Event Hubs) are deliberately not considered — they have a fixed monthly fee that keeps running between sessions and does not fit the "create from Bicep → delete the whole resource group" model of `05-cost-policy.md`. Result: the price difference between Kafka and RabbitMQ in Azure is small and secondary to the actual measurement of the whole stack in phase 5; the decision is made on the original arguments (learning value, industry standard), not on cost.

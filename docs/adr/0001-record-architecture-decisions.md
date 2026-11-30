@@ -1,16 +1,17 @@
-# ADR-0001: Записываем архитектурные решения в ADR
+# ADR-0001: Record architecture decisions in ADRs
 
-- Статус: Accepted
-- Дата: 2026-09-21
+- Status: Accepted
+- Date: 2026-09-21
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Проект учебный и document-driven: важно помнить не только что решили, но и почему, и какие альтернативы отвергли.
+The project is a learning project and document-driven: it matters to remember not only what we decided, but also why, and which alternatives we rejected.
 
-## Решение
+## Decision
 
-Каждое значимое решение оформляется отдельным файлом `docs/adr/NNNN-slug.md` по шаблону `0000-template.md`. Принятые ADR не переписываются: решение меняется новым ADR со статусом `Supersedes`.
+Every significant decision is written as a separate file `docs/adr/NNNN-slug.md` using the template `0000-template.md`. Accepted ADRs are not rewritten: a decision is changed by a new ADR with the status `Supersedes`.
 
-## Последствия
+## Consequences
 
-Небольшие накладные расходы на документирование; взамен прозрачная история решений и материал для обучения.
+A small documentation overhead; in return, a clear history of decisions and material for learning.

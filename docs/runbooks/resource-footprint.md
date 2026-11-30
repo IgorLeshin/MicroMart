@@ -1,63 +1,63 @@
-# Ресурсы компонентов (фаза 5)
+# Component resources (phase 5)
 
-Фактические requests/limits и потребление каждого компонента MicroMart в локальном кластере — выход фазы 5 ([roadmap](../02-roadmap.md#фаза-5-kubernetes-локально)) и вход для выбора размера узлов в фазе 7. Правила, по которым заданы значения: [04-engineering-handbook.md](../04-engineering-handbook.md) → «Ресурсы (requests/limits)», «HPA». Значения в манифестах: [`deploy/k8s/overlays/local/resources.yaml`](../../deploy/k8s/overlays/local/resources.yaml).
+The actual requests/limits and consumption of each MicroMart component in the local cluster — an output of phase 5 ([roadmap](../02-roadmap.md#phase-5-kubernetes-locally)) and an input for choosing the node size in phase 7. The rules by which the values are set: [04-engineering-handbook.md](../04-engineering-handbook.md) → "Resources (requests/limits)", "HPA". The values in the manifests: [`deploy/k8s/overlays/local/resources.yaml`](../../deploy/k8s/overlays/local/resources.yaml).
 
-## Как снято
+## How it was measured
 
-- **Среда:** Docker Desktop Kubernetes 1.36.1, один узел (22 vCPU, 32 GiB), 2026-09-30. Все значения — `kubectl top pod` (metrics-server, окно ~15–30 с).
-- **Покой:** через 3 мин после окончания нагрузки, без трафика.
-- **Под нагрузкой:** снимок на 2/3 прогона `deploy/k8s/k6/run-load-test.sh` — 100 RPS на `GET /api/v1/products` через Envoy → `web` → `gateway` → `catalog-api` → `postgres-catalog` (NFR-PERF-01; итог прогона: p95 4.6 мс, 0 ошибок). Сценарий нагружает только путь каталога — у остальных компонентов «под нагрузкой» совпадает с покоем.
-- **С уже выставленными лимитами:** лимит памяти меняет поведение рантайма (потолок GC heap у .NET, heap JVM Keycloak как % лимита), замер без лимитов завышал память до 2 раз (PR-0073).
+- **Environment:** Docker Desktop Kubernetes 1.36.1, one node (22 vCPU, 32 GiB), 2026-09-30. All values are from `kubectl top pod` (metrics-server, a window of ~15–30 s).
+- **Idle:** 3 min after the load ended, no traffic.
+- **Under load:** a snapshot at 2/3 of a run of `deploy/k8s/k6/run-load-test.sh` — 100 RPS on `GET /api/v1/products` through Envoy → `web` → `gateway` → `catalog-api` → `postgres-catalog` (NFR-PERF-01; the run's result: p95 4.6 ms, 0 errors). The scenario loads only the catalog path — for the other components "under load" is the same as idle.
+- **With the limits already set:** a memory limit changes the runtime's behaviour (the GC heap ceiling in .NET, the Keycloak JVM heap as a % of the limit); a measurement without limits overstated memory up to 2 times (PR-0073).
 
-## По компонентам
+## By component
 
-CPU — millicores (m), память — MiB. Лимита CPU нет ни у кого (осознанно, см. docs/04).
+CPU in millicores (m), memory in MiB. No component has a CPU limit (deliberately, see docs/04).
 
-| Компонент | Реплики | CPU request | Mem request | Mem limit | Покой CPU / Mem | 100 RPS CPU / Mem | Примечание |
+| Component | Replicas | CPU request | Mem request | Mem limit | Idle CPU / Mem | 100 RPS CPU / Mem | Note |
 |---|---|---|---|---|---|---|---|
-| `catalog-api` | 1–3 (HPA) | 200 | 128 | 384 | 2–5 / 77–97 на под | 48–148 на под, 277 всего / 56–96 | 3 реплики под нагрузкой, см. «HPA» ниже |
-| `basket-api` | 1–3 (HPA) | 100 | 128 | 384 | 2 / 93 | — | не нагружался |
-| `order-api` | 1 | 100 | 128 | 384 | 3 / 109 | — | без HPA (outbox relay) |
-| `inventory-api` | 1 | 100 | 128 | 384 | 3 / 92 | — | не нагружался; с фазы 6 без HPA (outbox relay, PR-0081) |
-| `payment-api` | 1 | 100 | 128 | 384 | 10 / 103 | — | фаза 6: замер в покое после выкатки, без HPA (outbox relay) |
-| `gateway` | 1 | 150 | 96 | 384 | 9 / 68 | 132 / 69 | без HPA (BFF-сессии в памяти) |
+| `catalog-api` | 1–3 (HPA) | 200 | 128 | 384 | 2–5 / 77–97 per pod | 48–148 per pod, 277 in total / 56–96 | 3 replicas under load, see "HPA" below |
+| `basket-api` | 1–3 (HPA) | 100 | 128 | 384 | 2 / 93 | — | not loaded |
+| `order-api` | 1 | 100 | 128 | 384 | 3 / 109 | — | no HPA (outbox relay) |
+| `inventory-api` | 1 | 100 | 128 | 384 | 3 / 92 | — | not loaded; no HPA since phase 6 (outbox relay, PR-0081) |
+| `payment-api` | 1 | 100 | 128 | 384 | 10 / 103 | — | phase 6: measured idle after rollout, no HPA (outbox relay) |
+| `gateway` | 1 | 150 | 96 | 384 | 9 / 68 | 132 / 69 | no HPA (BFF sessions in memory) |
 | `web` (nginx) | 1 | 50 | 32 | 128 | 1 / 16 | 33 / 16 | |
-| `postgres-catalog` | 1 | 100 | 96 | 384 | 5 / 29 | 62 / 70 | список не кэшируется — каждый запрос в БД |
-| `postgres-basket` / `-order` / `-inventory` / `-payment` / `-keycloak` | 1 каждый | 50 | 64 | 384 | 4–5 / 25–26 | — | |
-| `kafka` | 1 | 50 | 512 | 1024 | 27 / 415 | 14 / 391 | JVM `-Xmx512M`; было ~255m до исправления probes |
-| `keycloak` | 1 | 100 | 640 | 1536 | 2 / 599 | — | JVM heap 70% от лимита; холодный старт — секунды CPU |
+| `postgres-catalog` | 1 | 100 | 96 | 384 | 5 / 29 | 62 / 70 | the list is not cached — every request goes to the database |
+| `postgres-basket` / `-order` / `-inventory` / `-payment` / `-keycloak` | 1 each | 50 | 64 | 384 | 4–5 / 25–26 | — | |
+| `kafka` | 1 | 50 | 512 | 1024 | 27 / 415 | 14 / 391 | JVM `-Xmx512M`; was ~255m before the probes fix |
+| `keycloak` | 1 | 100 | 640 | 1536 | 2 / 599 | — | JVM heap 70% of the limit; a cold start takes seconds of CPU |
 | `redis` | 1 | 25 | 32 | 128 | 4 / 5 | — | |
-| `aspire-dashboard` | 1 | 50 | 256 | 512 | 6 / 207 | 39 / 209 | принимает телеметрию всех сервисов — растёт с трафиком |
+| `aspire-dashboard` | 1 | 50 | 256 | 512 | 6 / 207 | 39 / 209 | receives the telemetry of all services — grows with traffic |
 
-## Итого по namespace `micromart`
+## Total for the `micromart` namespace
 
-| | 1 реплика везде | HPA на максимуме (catalog/basket/inventory ×3) |
+| | 1 replica everywhere | HPA at maximum (catalog/basket/inventory ×3) |
 |---|---|---|
 | CPU requests | 1225m | 2025m |
 | Memory requests | 2432 MiB | 3200 MiB |
 | Memory limits | 7168 MiB | 9472 MiB |
-| Фактически, покой | ~80m / ~1.8 GiB | — |
-| Фактически, 100 RPS | ~590m / ~2.0 GiB (при 3 репликах `catalog-api`) | — |
+| Actual, idle | ~80m / ~1.8 GiB | — |
+| Actual, 100 RPS | ~590m / ~2.0 GiB (with 3 `catalog-api` replicas) | — |
 
-## Кластерная инфраструктура (вне приложения)
+## Cluster infrastructure (outside the application)
 
-Ставится `deploy/k8s/install-cluster-infra.sh`, requests — значения по умолчанию из upstream-манифестов, не калибровались.
+Installed by `deploy/k8s/install-cluster-infra.sh`; the requests are the defaults from the upstream manifests and were not calibrated.
 
-| Компонент | CPU request | Mem request | Mem limit | Покой CPU / Mem |
+| Component | CPU request | Mem request | Mem limit | Idle CPU / Mem |
 |---|---|---|---|---|
-| Envoy Gateway (контроллер) | 100 | 256 | 1024 | 2 / 36 |
+| Envoy Gateway (controller) | 100 | 256 | 1024 | 2 / 36 |
 | Envoy proxy (`envoy` + `shutdown-manager`) | 100 + 10 | 512 + 32 | — | 11 / 46 |
 | metrics-server | 100 | 200 | — | 3 / 26 |
 
-Envoy proxy запрашивает 544 MiB при фактических 46 — в фазе 7 стоит задать свои значения через ресурс `EnvoyProxy`, иначе они войдут в расчёт размера узла как есть.
+Envoy proxy requests 544 MiB while actually using 46 — in phase 7 we should set our own values through the `EnvoyProxy` resource, otherwise they go into the node size calculation as is.
 
-## HPA и балансировка
+## HPA and load balancing
 
-- **Калибровка CPU request `catalog-api` 100m → 200m:** при 100m нагрузка NFR сразу упиралась в максимум (3 реплики, 71–116% от request). При 200m: 1 → 2 → 3 реплики с утилизацией 37–40% на трёх — по формуле HPA (⌈3 × 0.38 / 0.7⌉ = 2) при продолжающейся нагрузке он вернулся бы к 2 после окна стабилизации scale-down (5 мин; 3-минутный прогон этого не показывает — вывод, не замер). Переход на 3 — переходный эффект scale-up: новый под прогревает JIT, а метрики запаздывают на 15–30 с.
-- **Балансировка по соединениям:** Gateway (YARP) пересоздаёт соединения к API каждые 30 с (`Gateway:UpstreamConnectionLifetimeSeconds`, PR-0076) — без этого новые реплики не получали трафик совсем. При 100 RPS трафик всё равно в каждый момент идёт в основном на один под и перескакивает между подами (см. разброс 48–148m в таблице) — распределение только в среднем за время. Поштучная балансировка — в backlog roadmap.
+- **Calibrating the `catalog-api` CPU request 100m → 200m:** at 100m the NFR load hit the maximum at once (3 replicas, 71–116% of the request). At 200m: 1 → 2 → 3 replicas with 37–40% utilisation on three — by the HPA formula (⌈3 × 0.38 / 0.7⌉ = 2), under continued load it would go back to 2 after the scale-down stabilisation window (5 min; a 3-minute run does not show this — a conclusion, not a measurement). The step to 3 is a transient scale-up effect: a new pod warms up its JIT, and the metrics lag by 15–30 s.
+- **Balancing by connections:** the Gateway (YARP) recreates its connections to the APIs every 30 s (`Gateway:UpstreamConnectionLifetimeSeconds`, PR-0076) — without this the new replicas got no traffic at all. At 100 RPS the traffic at any given moment still goes mostly to one pod and jumps between pods (see the 48–148m spread in the table) — the distribution is even only on average over time. Per-request balancing is in the roadmap backlog.
 
-## Что это значит для фазы 7
+## What this means for phase 7
 
-- Сумма requests приложения — ~1.2 vCPU и ~2.4 GiB, с HPA на максимуме — ~2 vCPU и ~3.2 GiB; плюс кластерная инфраструктура (~0.3 vCPU и ~1 GiB requests по upstream-умолчаниям) и системные поды AKS. Фактическое потребление заметно ниже requests — requests задают место при планировании, а не прогноз нагрузки.
-- Крупнейшие потребители памяти — JVM (Keycloak ~600 MiB, Kafka ~400 MiB) и Aspire Dashboard (~200 MiB); в фазе 7 для части из них возможна замена управляемыми сервисами — отдельные решения с cost pre-flight по [05-cost-policy.md](../05-cost-policy.md).
-- Значения сняты на одном локальном узле, где k6, Envoy и система делят CPU, — это замер этой среды, не прогноз для AKS; в фазе 7 прогон `run-load-test.sh` повторяется там.
+- The sum of the application's requests is ~1.2 vCPU and ~2.4 GiB, with HPA at maximum ~2 vCPU and ~3.2 GiB; plus the cluster infrastructure (~0.3 vCPU and ~1 GiB of requests by the upstream defaults) and the AKS system pods. The actual consumption is noticeably lower than the requests — requests reserve room for scheduling, they are not a load forecast.
+- The largest memory consumers are the JVMs (Keycloak ~600 MiB, Kafka ~400 MiB) and Aspire Dashboard (~200 MiB); in phase 7 some of them may be replaced by managed services — separate decisions with a cost pre-flight according to [05-cost-policy.md](../05-cost-policy.md).
+- The values were measured on one local node where k6, Envoy and the system share the CPU — this is a measurement of this environment, not a forecast for AKS; in phase 7 the `run-load-test.sh` run is repeated there.

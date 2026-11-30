@@ -1,22 +1,23 @@
-# ADR-0015: Локальная оркестрация — Docker Compose (Aspire Dashboard как просмотрщик телеметрии)
+# ADR-0015: Local orchestration — Docker Compose (Aspire Dashboard as the telemetry viewer)
 
-- Статус: Accepted (2026-09-21)
-- Дата: 2026-09-21
-- Связано: NFR-OPS-01, фазы 1, 4, 5
+- Status: Accepted (2026-09-21)
+- Date: 2026-09-21
+- Related: NFR-OPS-01, phases 1, 4, 5
+- Translated to English: 2026-11-29 (ADR-0023)
 
-## Контекст
+## Context
 
-Нужен способ запускать всю систему локально одной командой. Для .NET есть .NET Aspire (AppHost на C#, dashboard, встроенная телеметрия).
+We need a way to run the whole system locally with one command. For .NET there is .NET Aspire (an AppHost in C#, a dashboard, built-in telemetry).
 
-## Варианты
+## Options
 
-1. **Docker Compose:** универсален, близок к Kubernetes-манифестам (образы, переменные окружения, сети, тома), не привязан к .NET.
-2. **.NET Aspire AppHost:** отличный опыт разработчика (F5, dashboard, service discovery), но скрывает инфраструктурные детали и привязан к .NET; для Kubernetes нужен отдельный шаг манифестов.
+1. **Docker Compose:** universal, close to Kubernetes manifests (images, environment variables, networks, volumes), not tied to .NET.
+2. **.NET Aspire AppHost:** an excellent developer experience (F5, dashboard, service discovery), but it hides infrastructure details and is tied to .NET; Kubernetes needs a separate manifest step.
 
-## Решение
+## Decision
 
-**Docker Compose** как основной способ запуска. Целью обучения являются контейнеры и оркестрация, и Compose показывает их без слоя абстракции. В фазе 4 используем **Aspire Dashboard как отдельный контейнер** (принимает OTLP, бесплатен, ничего не требует от AppHost). Aspire AppHost можно рассмотреть позднее как необязательное дополнение.
+**Docker Compose** as the main way to run the system. The learning goal is containers and orchestration, and Compose shows them without an abstraction layer. In phase 4 we use **Aspire Dashboard as a separate container** (it accepts OTLP, is free and needs nothing from an AppHost). The Aspire AppHost may be considered later as an optional extra.
 
-## Последствия
+## Consequences
 
-F5-запуск нескольких сервисов настраивается через compound launch-конфигурации IDE и Compose `watch` или профили; чуть менее удобно, зато честно отражает будущую среду. Затрат Azure нет.
+An F5 start of several services is set up through compound IDE launch configurations and Compose `watch` or profiles; slightly less convenient, but it honestly reflects the future environment. No Azure costs.

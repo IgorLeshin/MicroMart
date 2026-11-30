@@ -3,7 +3,7 @@ using Order.Domain;
 namespace Order.Application;
 
 // Pairs a CustomerOrder transition with an OrderSaga step (docs/07
-// "Оркестрация"). Both always move together in one transaction, so a
+// "Orchestration"). Both always move together in one transaction, so a
 // disagreement between them is a bug, not a race - it throws, and the
 // message is retried and dead-lettered instead of being half-applied.
 internal static class SagaSteps

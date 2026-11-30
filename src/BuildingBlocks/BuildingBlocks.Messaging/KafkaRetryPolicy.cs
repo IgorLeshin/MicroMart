@@ -1,6 +1,6 @@
 namespace BuildingBlocks.Messaging;
 
-// docs/06 "Доставка и потребители" (phase 4): up to MaxAttempts attempts
+// docs/06 "Delivery and consumers" (phase 4): up to MaxAttempts attempts
 // with exponential backoff 1s/2s/4s/8s, then the message is dead-lettered.
 // An instance rather than static constants (as it was in Inventory until
 // phase 6) only so tests can run KafkaConsumerService without real waits -

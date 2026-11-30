@@ -124,7 +124,7 @@ public sealed class FakeOrderRepository : IOrderRepository
     }
 
     // An order that reached a final status before orchestration existed
-    // (docs/07 "Переход") - or a deliberately broken pairing in a test.
+    // (docs/07 "Transition from choreography") - or a deliberately broken pairing in a test.
     public CustomerOrder SeedWithoutSaga(OrderStatus status, DateTimeOffset createdAt, Guid? userId = null)
     {
         var order = CustomerOrder.Create(

@@ -8,7 +8,7 @@ using Order.Infrastructure;
 
 namespace Order.Api.Tests;
 
-// docs/06-api-and-event-conventions.md: "издатель валидирует исходящее" -
+// docs/06-api-and-event-conventions.md: "the publisher validates what it sends" -
 // proves the actual outbox payload CreateOrderHandler builds is valid
 // against docs/api/events/schemas/reserve-stock.v1.json, not just that
 // Inventory's parser happens to accept whatever Order currently sends.

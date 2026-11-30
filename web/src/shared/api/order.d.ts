@@ -97,7 +97,7 @@ export interface paths {
         };
         /**
          * Saga orchestrator state of an order (admin only, ADR-0022)
-         * @description Where the order saga stands, in one place (docs/07-order-saga.md, "Оркестрация"): the step it waits for and which compensations are still unconfirmed. Read-only, for operators and E2E. 404 when the order does not exist or has no saga (orders that were already Cancelled/Completed before orchestration was introduced).
+         * @description Where the order saga stands, in one place (docs/07-order-saga.md, "Orchestration"): the step it waits for and which compensations are still unconfirmed. Read-only, for operators and E2E. 404 when the order does not exist or has no saga (orders that were already Cancelled/Completed before orchestration was introduced).
          */
         get: operations["getOrderSaga"];
         put?: never;

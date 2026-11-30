@@ -4,7 +4,7 @@ using Order.Domain;
 
 namespace Order.Infrastructure;
 
-// order_sagas (docs/07 "Оркестрация"): one row per order, in the same
+// order_sagas (docs/07 "Orchestration"): one row per order, in the same
 // database as orders, so a saga step and the order transition commit
 // together (ADR-0022, 3a).
 public sealed class OrderSagaConfiguration : IEntityTypeConfiguration<OrderSaga>

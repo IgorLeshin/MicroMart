@@ -30,7 +30,7 @@ public static class OrderTransitionEndpoints
         ToResult(await handler.HandleAsync(id, cancellationToken));
 
     // 404 also for an order without a saga (final before orchestration,
-    // docs/07 "Переход").
+    // docs/07 "Transition from choreography").
     private static async Task<IResult> GetOrderSaga(Guid id, GetOrderSagaHandler handler, CancellationToken cancellationToken) =>
         await handler.HandleAsync(id, cancellationToken) is { } saga
             ? Results.Ok(saga.ToDto())

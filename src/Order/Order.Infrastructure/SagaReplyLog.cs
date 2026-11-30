@@ -26,7 +26,7 @@ internal static partial class SagaReplyLog
         }
     }
 
-    // SagaState is null for an order without a saga (docs/07 "Переход").
+    // SagaState is null for an order without a saga (docs/07 "Transition from choreography").
     [LoggerMessage(Level = LogLevel.Information, Message = "{EventType} for order {OrderId} ignored: saga is {SagaState} (docs/07 races).")]
     private static partial void Ignored(ILogger logger, string eventType, Guid orderId, Order.Domain.SagaState? sagaState);
 
