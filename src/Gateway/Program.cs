@@ -295,8 +295,9 @@ var app = builder.Build();
 // two environments have different threat models for the alternative:
 //   - A single IP (KnownProxies) - Compose's web has one pinned address
 //     (172.28.0.254). Compose also publishes Gateway's own port directly
-//     (ADR-0014 - non-browser clients, e.g. a future mobile app, are meant
-//     to call it directly), and trusting the whole bridge subnet instead
+//     (local convenience only: a direct caller gets no extra access, the
+//     Authorization header it sends is removed - ADR-0014, clarification
+//     of 2026-12-01), and trusting the whole bridge subnet instead
 //     (tried first, proven wrong by live testing) let a direct external
 //     caller spoof X-Forwarded-For: Docker's port-publishing NAT makes such
 //     a caller appear to connect FROM the bridge gateway address, which
