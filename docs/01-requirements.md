@@ -1,6 +1,6 @@
 # 01. Requirements
 
-Status: Draft · Updated: 2026-10-04
+Status: Draft · Updated: 2026-12-01
 
 Priorities: **M** — must (needed within its phase), **S** — should, **C** — could. The "Phase" column refers to [02-roadmap.md](02-roadmap.md).
 
@@ -41,7 +41,7 @@ Priorities: **M** — must (needed within its phase), **S** — should, **C** �
 | FR-ORD-01 | Checkout from the basket | M | 3 |
 | FR-ORD-02 | Order statuses: `Created` → `Confirmed` (the stock reservation is received) → `Paid` → `Completed`; `Cancelled` is possible before `Completed` (with a reason: `OutOfStock`, `PaymentFailed`, `Timeout`, `CustomerRequest`). The transitions are the saga, [07-order-saga.md](07-order-saga.md); before phase 6 the order stays in `Created` | M | 3 (fully 6) |
 | FR-ORD-03 | The customer's order history | M | 3 |
-| FR-ORD-04 | Resending an order creation request does not create a duplicate (the `Idempotency-Key` header) | M | 3 |
+| FR-ORD-04 | Resending an order creation request does not create a duplicate (the `Idempotency-Key` header), also when the service crashes between the steps of the request or when two requests with the same key run at the same time. A key belongs to the user who sent it: the same key from another user is a different key (FR-IDN-03) | M | 3 |
 | FR-ORD-05 | An administrator moves a paid order to `Completed` (delivery is not modelled) | M | 6 |
 | FR-ORD-06 | A customer cancels their own order in the `Created`, `Confirmed` or `Paid` status (an administrator — any order); the reservation is released, a paid order is refunded (FR-PAY-02). Cancelling a `Completed` order is `409`; cancelling an already cancelled order again gives no error and no repeated compensation | M | 6 |
 | FR-ORD-07 | An order does not hang in an intermediate status: an order in `Created`/`Confirmed` for longer than a configurable timeout (5 min by default) is cancelled with the reason `Timeout` and compensated | M | 6 |

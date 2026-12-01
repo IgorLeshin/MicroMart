@@ -1,12 +1,10 @@
 namespace Order.Application;
 
 // FR-ORD-04: a repeat POST /orders with the same Idempotency-Key returns the
-// same order instead of creating a second one, for 24h. This port only
-// remembers "this key already produced this orderId" - CreateOrderHandler
-// decides what happens with that (re-fetch and return the same order).
+// same order instead of creating a second one. A key belongs to the user who
+// sent it (FR-IDN-03). Lookup only: the key is written by
+// IOrderRepository.AddAsync, in the order's own transaction.
 public interface IIdempotencyStore
 {
-    Task<Guid?> FindOrderIdAsync(Guid idempotencyKey, CancellationToken cancellationToken);
-
-    Task RecordAsync(Guid idempotencyKey, Guid orderId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<Guid?> FindOrderIdAsync(Guid userId, Guid idempotencyKey, CancellationToken cancellationToken);
 }

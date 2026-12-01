@@ -17,13 +17,14 @@ public sealed class FakeOrderRepository : IOrderRepository
     public int ConflictsToThrow { get; set; }
     public HashSet<Guid> FailingOrderIds { get; } = [];
 
-    public Task AddAsync(
-        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task<bool> AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, Guid idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
         Orders.Add(order.Id, order);
         Sagas.Add(saga.OrderId, saga);
         Outbox.AddRange(messages);
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
 
     public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>

@@ -23,7 +23,7 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
         // use TimeProvider.System) - the outbox is read in OccurredAt order.
         var occurredAt = TimeProvider.System.GetUtcNow();
         var messages = commands.Select(c => OrderCommands.Build(c, order, null, occurredAt)).ToList();
-        await new OrderRepository(context).AddAsync(order, saga, messages, occurredAt, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, saga, messages, Guid.CreateVersion7(), occurredAt, CancellationToken.None);
         return order;
     }
 
@@ -205,9 +205,10 @@ public sealed class OrderTransitionTests : PostgresIntegrationTestBase
     {
         public bool Interfered { get; private set; }
 
-        public Task AddAsync(
-            CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken) =>
-            inner.AddAsync(order, saga, messages, now, cancellationToken);
+        public Task<bool> AddAsync(
+            CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, Guid idempotencyKey,
+            DateTimeOffset now, CancellationToken cancellationToken) =>
+            inner.AddAsync(order, saga, messages, idempotencyKey, now, cancellationToken);
 
         public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) => inner.GetByIdAsync(id, cancellationToken);
 

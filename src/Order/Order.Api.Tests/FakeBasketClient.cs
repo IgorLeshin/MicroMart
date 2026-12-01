@@ -11,6 +11,7 @@ public sealed class FakeBasketClient : IBasketClient
     private readonly Dictionary<string, List<BasketLine>> _basketsByToken = [];
     private readonly HashSet<string> _clearedTokens = [];
     private readonly HashSet<string> _unavailableTokens = [];
+    private readonly Dictionary<string, Func<Task>> _hooksByToken = [];
 
     public void SeedBasket(string bearerToken, params BasketLine[] lines) => _basketsByToken[bearerToken] = [.. lines];
 
@@ -21,14 +22,24 @@ public sealed class FakeBasketClient : IBasketClient
 
     public bool WasCleared(string bearerToken) => _clearedTokens.Contains(bearerToken);
 
-    public Task<IReadOnlyList<BasketLine>> GetBasketItemsAsync(string bearerToken, CancellationToken cancellationToken)
+    // Runs in every GetBasketItemsAsync of this caller before the basket is
+    // read - after CreateOrderHandler looked the idempotency key up and
+    // before it saved anything. Lets a test stage a lost race.
+    public void OnGetBasket(string bearerToken, Func<Task> hook) => _hooksByToken[bearerToken] = hook;
+
+    public async Task<IReadOnlyList<BasketLine>> GetBasketItemsAsync(string bearerToken, CancellationToken cancellationToken)
     {
+        if (_hooksByToken.TryGetValue(bearerToken, out var hook))
+        {
+            await hook();
+        }
+
         if (_unavailableTokens.Contains(bearerToken))
         {
             throw new DependencyUnavailableException("basket", new HttpRequestException("Simulated Basket outage."));
         }
 
-        return Task.FromResult<IReadOnlyList<BasketLine>>(_basketsByToken.GetValueOrDefault(bearerToken, []));
+        return _basketsByToken.GetValueOrDefault(bearerToken, []);
     }
 
     public Task ClearBasketAsync(string bearerToken, CancellationToken cancellationToken)

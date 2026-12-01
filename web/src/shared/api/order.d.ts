@@ -240,7 +240,7 @@ export interface components {
         };
     };
     parameters: {
-        /** @description UUID chosen by the caller. Order stores the key with its result for 24h (06-api-and-event-conventions.md); a repeat within that window returns the stored result instead of placing a second order (FR-ORD-04). */
+        /** @description UUID chosen by the caller. Order stores the key with its result, in one transaction, for at least 24h (06-api-and-event-conventions.md); a repeat within that window, concurrent ones included, returns the stored result instead of placing a second order (FR-ORD-04). The key belongs to the caller: the same key from another user is a different key (FR-IDN-03). */
         IdempotencyKey: string;
         OrderId: string;
     };
@@ -282,7 +282,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description UUID chosen by the caller. Order stores the key with its result for 24h (06-api-and-event-conventions.md); a repeat within that window returns the stored result instead of placing a second order (FR-ORD-04). */
+                /** @description UUID chosen by the caller. Order stores the key with its result, in one transaction, for at least 24h (06-api-and-event-conventions.md); a repeat within that window, concurrent ones included, returns the stored result instead of placing a second order (FR-ORD-04). The key belongs to the caller: the same key from another user is a different key (FR-IDN-03). */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;

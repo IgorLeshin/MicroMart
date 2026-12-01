@@ -21,7 +21,7 @@ public sealed class SagaMessageHandlerTests : PostgresIntegrationTestBase
         var order = CustomerOrder.Create(
             Guid.CreateVersion7(), [new OrderItem(Guid.CreateVersion7(), "Widget", 1, Money.Create(10m, "EUR"))], now);
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, now).Saga, [], now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, now).Saga, [], Guid.CreateVersion7(), now, CancellationToken.None);
         return order.Id;
     }
 

@@ -14,13 +14,9 @@ public sealed class CreateOrderHandler(
     {
         // FR-ORD-04: checked first, before touching Basket/Catalog at all -
         // a replay should be cheap and side-effect-free.
-        var existingOrderId = await idempotencyStore.FindOrderIdAsync(idempotencyKey, cancellationToken);
-        if (existingOrderId is not null)
+        if (await FindReplayAsync(userId, idempotencyKey, cancellationToken) is { } replayed)
         {
-            var existing = await orderRepository.GetByIdAsync(existingOrderId.Value, cancellationToken)
-                ?? throw new InvalidOperationException(
-                    $"Idempotency key {idempotencyKey} points at order {existingOrderId.Value}, which no longer exists.");
-            return CreateOrderResult.Replayed(existing);
+            return replayed;
         }
 
         var dependencies = await LoadBasketAndCatalogAsync(basketBearerToken, cancellationToken);
@@ -32,23 +28,17 @@ public sealed class CreateOrderHandler(
         var (basketLines, products) = dependencies.Value;
         if (basketLines.Count == 0)
         {
-            return CreateOrderResult.Failed(CreateOrderFailureReason.BasketEmpty);
+            // Looked up again: a concurrent request with the same key may
+            // have placed the order and emptied the basket since the check
+            // above - "basket empty" would then hide an order that exists.
+            return await FindReplayAsync(userId, idempotencyKey, cancellationToken)
+                ?? CreateOrderResult.Failed(CreateOrderFailureReason.BasketEmpty);
         }
 
-        var productsById = products.ToDictionary(p => p.Id);
-
-        var items = new List<OrderItem>();
-        foreach (var line in basketLines)
+        var items = SnapshotItems(basketLines, products);
+        if (items is null)
         {
-            // FR-BSK-05 already warns the customer about this before they
-            // reach checkout - this is the backend refusing rather than
-            // silently charging for fewer items than the customer saw.
-            if (!productsById.TryGetValue(line.ProductId, out var product) || !product.IsVisible)
-            {
-                return CreateOrderResult.Failed(CreateOrderFailureReason.ItemUnavailable);
-            }
-
-            items.Add(new OrderItem(line.ProductId, product.Name, line.Quantity, Money.Create(product.Amount, product.Currency)));
+            return CreateOrderResult.Failed(CreateOrderFailureReason.ItemUnavailable);
         }
 
         var now = timeProvider.GetUtcNow();
@@ -60,8 +50,12 @@ public sealed class CreateOrderHandler(
         var (saga, commands) = OrderSaga.Start(order.Id, now);
         var messages = commands.Select(c => OrderCommands.Build(c, order, causationId: null, now)).ToList();
 
-        await orderRepository.AddAsync(order, saga, messages, now, cancellationToken);
-        await idempotencyStore.RecordAsync(idempotencyKey, order.Id, now, cancellationToken);
+        if (!await orderRepository.AddAsync(order, saga, messages, idempotencyKey, now, cancellationToken))
+        {
+            return await FindReplayAsync(userId, idempotencyKey, cancellationToken)
+                ?? throw new InvalidOperationException(
+                    $"Idempotency key {idempotencyKey} was reported as taken, but no order is stored under it.");
+        }
 
         // ADR-0013: no retry/circuit breaker yet (phase 4) - if this throws,
         // the order is already durably created and its first command already queued;
@@ -69,6 +63,42 @@ public sealed class CreateOrderHandler(
         await basketClient.ClearBasketAsync(basketBearerToken, cancellationToken);
 
         return CreateOrderResult.Created(order);
+    }
+
+    private async Task<CreateOrderResult?> FindReplayAsync(Guid userId, Guid idempotencyKey, CancellationToken cancellationToken)
+    {
+        var orderId = await idempotencyStore.FindOrderIdAsync(userId, idempotencyKey, cancellationToken);
+        if (orderId is null)
+        {
+            return null;
+        }
+
+        var existing = await orderRepository.GetByIdAsync(orderId.Value, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Idempotency key {idempotencyKey} points at order {orderId.Value}, which no longer exists.");
+        return CreateOrderResult.Replayed(existing);
+    }
+
+    // Null when a product is gone or hidden. FR-BSK-05 already warns the
+    // customer about this before they reach checkout - this is the backend
+    // refusing rather than silently charging for fewer items than the
+    // customer saw.
+    private static List<OrderItem>? SnapshotItems(IReadOnlyList<BasketLine> basketLines, IReadOnlyList<CatalogProductSummary> products)
+    {
+        var productsById = products.ToDictionary(p => p.Id);
+
+        var items = new List<OrderItem>();
+        foreach (var line in basketLines)
+        {
+            if (!productsById.TryGetValue(line.ProductId, out var product) || !product.IsVisible)
+            {
+                return null;
+            }
+
+            items.Add(new OrderItem(line.ProductId, product.Name, line.Quantity, Money.Create(product.Amount, product.Currency)));
+        }
+
+        return items;
     }
 
     // docs/04 Polly section: a dependency outage here must fail checkout

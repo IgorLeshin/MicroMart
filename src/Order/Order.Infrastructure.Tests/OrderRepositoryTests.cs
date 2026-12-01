@@ -19,7 +19,7 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [MakePendingEvent(order.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [MakePendingEvent(order.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         var persisted = await verifyContext.Orders.SingleAsync(o => o.UserId == userId);
@@ -36,7 +36,7 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
+        await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         // No aliases needed: this context has UseSnakeCaseNamingConvention(),
@@ -66,17 +66,47 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(firstOrder, OrderSaga.Start(firstOrder.Id, Now).Saga, [MakePendingEvent(firstOrder.Id, sharedOutboxId)], Now, CancellationToken.None);
+        await repository.AddAsync(firstOrder, OrderSaga.Start(firstOrder.Id, Now).Saga, [MakePendingEvent(firstOrder.Id, sharedOutboxId)], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         var secondOrder = CustomerOrder.Create(Guid.CreateVersion7(), [MakeItem()], Now);
         await using var secondContext = CreateContext();
         var secondRepository = new OrderRepository(secondContext);
 
         await Should.ThrowAsync<DbUpdateException>(() =>
-            secondRepository.AddAsync(secondOrder, OrderSaga.Start(secondOrder.Id, Now).Saga, [MakePendingEvent(secondOrder.Id, sharedOutboxId)], Now, CancellationToken.None));
+            secondRepository.AddAsync(secondOrder, OrderSaga.Start(secondOrder.Id, Now).Saga, [MakePendingEvent(secondOrder.Id, sharedOutboxId)], Guid.CreateVersion7(), Now, CancellationToken.None));
 
         await using var verifyContext = CreateContext();
         (await verifyContext.Orders.AnyAsync(o => o.Id == secondOrder.Id)).ShouldBeFalse();
+    }
+
+    // FR-ORD-04: the loser of a race on one key leaves nothing behind, and
+    // the same repository can still be used afterwards.
+    [Fact]
+    public async Task AddAsync_WhenTheUsersKeyIsTaken_ReturnsFalseAndPersistsNothing()
+    {
+        var userId = Guid.CreateVersion7();
+        var key = Guid.CreateVersion7();
+        var winner = CustomerOrder.Create(userId, [MakeItem()], Now);
+        var loser = CustomerOrder.Create(userId, [MakeItem()], Now);
+        var loserCommand = MakePendingEvent(loser.Id);
+        await using (var context = CreateContext())
+        {
+            (await new OrderRepository(context).AddAsync(
+                winner, OrderSaga.Start(winner.Id, Now).Saga, [MakePendingEvent(winner.Id)], key, Now, CancellationToken.None)).ShouldBeTrue();
+        }
+
+        await using var loserContext = CreateContext();
+        var added = await new OrderRepository(loserContext).AddAsync(
+            loser, OrderSaga.Start(loser.Id, Now).Saga, [loserCommand], key, Now, CancellationToken.None);
+
+        added.ShouldBeFalse();
+        loserContext.ChangeTracker.Entries().ShouldBeEmpty();
+        await using var verifyContext = CreateContext();
+        (await verifyContext.Orders.Select(o => o.Id).ToListAsync()).ShouldBe([winner.Id]);
+        (await verifyContext.Sagas.Select(s => s.OrderId).ToListAsync()).ShouldBe([winner.Id]);
+        (await verifyContext.Database
+            .SqlQuery<Guid>($"SELECT id AS \"Value\" FROM outbox_messages WHERE id = {loserCommand.Id}")
+            .ToListAsync()).ShouldBeEmpty();
     }
 
     private static PendingEvent MakePendingEvent(Guid orderId, Guid? id = null) =>
@@ -94,9 +124,9 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(older, OrderSaga.Start(older.Id, Now).Saga, [MakePendingEvent(older.Id)], Now, CancellationToken.None);
-        await repository.AddAsync(newer, OrderSaga.Start(newer.Id, Now).Saga, [MakePendingEvent(newer.Id)], Now, CancellationToken.None);
-        await repository.AddAsync(someoneElses, OrderSaga.Start(someoneElses.Id, Now).Saga, [MakePendingEvent(someoneElses.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(older, OrderSaga.Start(older.Id, Now).Saga, [MakePendingEvent(older.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
+        await repository.AddAsync(newer, OrderSaga.Start(newer.Id, Now).Saga, [MakePendingEvent(newer.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
+        await repository.AddAsync(someoneElses, OrderSaga.Start(someoneElses.Id, Now).Saga, [MakePendingEvent(someoneElses.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         var page = await new OrderRepository(verifyContext).ListAsync(userId, status: null, page: 1, pageSize: 20, CancellationToken.None);
@@ -114,7 +144,7 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
         for (var i = 0; i < 3; i++)
         {
             var order = CustomerOrder.Create(userId, [MakeItem()], Now.AddMinutes(i));
-            await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [MakePendingEvent(order.Id)], Now, CancellationToken.None);
+            await repository.AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [MakePendingEvent(order.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
         }
 
         await using var verifyContext = CreateContext();
@@ -134,8 +164,8 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(created, OrderSaga.Start(created.Id, Now).Saga, [MakePendingEvent(created.Id)], Now, CancellationToken.None);
-        await repository.AddAsync(confirmed, OrderSaga.Start(confirmed.Id, Now).Saga, [MakePendingEvent(confirmed.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(created, OrderSaga.Start(created.Id, Now).Saga, [MakePendingEvent(created.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
+        await repository.AddAsync(confirmed, OrderSaga.Start(confirmed.Id, Now).Saga, [MakePendingEvent(confirmed.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         var page = await new OrderRepository(verifyContext).ListAsync(userId, OrderStatus.Confirmed, page: 1, pageSize: 20, CancellationToken.None);
@@ -154,8 +184,8 @@ public sealed class OrderRepositoryTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(first, OrderSaga.Start(first.Id, Now).Saga, [MakePendingEvent(first.Id)], Now, CancellationToken.None);
-        await repository.AddAsync(second, OrderSaga.Start(second.Id, Now).Saga, [MakePendingEvent(second.Id)], Now, CancellationToken.None);
+        await repository.AddAsync(first, OrderSaga.Start(first.Id, Now).Saga, [MakePendingEvent(first.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
+        await repository.AddAsync(second, OrderSaga.Start(second.Id, Now).Saga, [MakePendingEvent(second.Id)], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         await using var verifyContext = CreateContext();
         var page = await new OrderRepository(verifyContext).ListAsync(userId: null, status: null, page: 1, pageSize: 2, CancellationToken.None);

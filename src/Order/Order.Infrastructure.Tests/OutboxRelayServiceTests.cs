@@ -22,7 +22,7 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
         var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         var publisher = Substitute.For<IEventPublisher>();
         var service = CreateService(publisher);
@@ -51,7 +51,7 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
         var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         var firstPublisher = Substitute.For<IEventPublisher>();
         await CreateService(firstPublisher).RunOnceAsync(CancellationToken.None);
@@ -75,8 +75,8 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
 
         await using var context = CreateContext();
         var repository = new OrderRepository(context);
-        await repository.AddAsync(unknownOrder, OrderSaga.Start(unknownOrder.Id, Now).Saga, [unknownEvent], Now, CancellationToken.None);
-        await repository.AddAsync(knownOrder, OrderSaga.Start(knownOrder.Id, Now).Saga, [knownEvent], Now, CancellationToken.None);
+        await repository.AddAsync(unknownOrder, OrderSaga.Start(unknownOrder.Id, Now).Saga, [unknownEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
+        await repository.AddAsync(knownOrder, OrderSaga.Start(knownOrder.Id, Now).Saga, [knownEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         var publisher = Substitute.For<IEventPublisher>();
         await CreateService(publisher).RunOnceAsync(CancellationToken.None);
@@ -95,7 +95,7 @@ public sealed class OutboxRelayServiceTests : PostgresIntegrationTestBase
         var pendingEvent = new PendingEvent(Guid.CreateVersion7(), "reserve-stock", order.Id.ToString(), "{}");
 
         await using var context = CreateContext();
-        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Now, CancellationToken.None);
+        await new OrderRepository(context).AddAsync(order, OrderSaga.Start(order.Id, Now).Saga, [pendingEvent], Guid.CreateVersion7(), Now, CancellationToken.None);
 
         var brokenPublisher = Substitute.For<IEventPublisher>();
         brokenPublisher

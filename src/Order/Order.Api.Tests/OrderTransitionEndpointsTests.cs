@@ -30,7 +30,7 @@ public sealed class OrderTransitionEndpointsTests(OrderApiFactory factory) : ICl
         }
 
         using var scope = factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<IOrderRepository>().AddAsync(order, saga, [], now, CancellationToken.None);
+        await scope.ServiceProvider.GetRequiredService<IOrderRepository>().AddAsync(order, saga, [], Guid.CreateVersion7(), now, CancellationToken.None);
         return order;
     }
 

@@ -4,12 +4,15 @@ namespace Order.Application;
 
 public interface IOrderRepository
 {
-    // Persists the order, its saga and the saga's first commands in one
-    // transaction (NFR-ARC-03) - this port only promises atomicity; it does
-    // not know or construct envelopes itself, that is the caller's job
-    // (CreateOrderHandler, OrderCommands).
-    Task AddAsync(
-        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken);
+    // Persists the order, its saga, the saga's first commands (NFR-ARC-03)
+    // and the idempotency key (FR-ORD-04) in one transaction - this port only
+    // promises atomicity; it does not know or construct envelopes itself,
+    // that is the caller's job (CreateOrderHandler, OrderCommands). False,
+    // with nothing persisted, when this user's key already belongs to an
+    // order: a concurrent request with the same key committed first.
+    Task<bool> AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, Guid idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken);
 
     // Null, not throw, when the id doesn't exist - used both for the idempotent
     // replay path (FR-ORD-04) and by getOrderById (GetOrderByIdHandler adds

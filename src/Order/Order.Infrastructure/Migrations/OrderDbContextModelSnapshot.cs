@@ -163,8 +163,11 @@ namespace Order.Infrastructure.Migrations
 
             modelBuilder.Entity("Order.Infrastructure.IdempotencyRecord", b =>
                 {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.Property<Guid>("IdempotencyKey")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("idempotency_key");
 
@@ -176,7 +179,7 @@ namespace Order.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
 
-                    b.HasKey("IdempotencyKey")
+                    b.HasKey("UserId", "IdempotencyKey")
                         .HasName("pk_order_idempotency_keys");
 
                     b.ToTable("order_idempotency_keys", (string)null);

@@ -10,15 +10,36 @@ public sealed class OrderRepository(OrderDbContext context) : IOrderRepository
 {
     private static readonly SagaState[] InFlight = [SagaState.Reserving, SagaState.Charging];
 
-    // One SaveChangesAsync call, one transaction (NFR-ARC-03): the order,
-    // its saga and the first commands either all commit or none does.
-    public async Task AddAsync(
-        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, DateTimeOffset now, CancellationToken cancellationToken)
+    // One SaveChangesAsync call, one transaction (NFR-ARC-03, FR-ORD-04): the
+    // order, its saga, the first commands and the idempotency key either all
+    // commit or none does.
+    public async Task<bool> AddAsync(
+        CustomerOrder order, OrderSaga saga, IReadOnlyList<PendingEvent> messages, Guid idempotencyKey,
+        DateTimeOffset now, CancellationToken cancellationToken)
     {
         context.Orders.Add(order);
         context.Sagas.Add(saga);
         AddToOutbox(messages, now);
-        await context.SaveChangesAsync(cancellationToken);
+        context.IdempotencyRecords.Add(
+            new IdempotencyRecord { UserId = order.UserId, IdempotencyKey = idempotencyKey, OrderId = order.Id, CreatedAt = now });
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: IdempotencyRecordConfiguration.PrimaryKeyName,
+        })
+        {
+            // Only this constraint: any other violation (an outbox id, an
+            // order id) is a defect, not a lost race. Clear, so that the
+            // rolled-back rows are not inserted by a later save.
+            context.ChangeTracker.Clear();
+            return false;
+        }
     }
 
     public Task<CustomerOrder?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>

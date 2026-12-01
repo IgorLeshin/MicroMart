@@ -1,3 +1,5 @@
+using Order.Domain;
+
 namespace Order.Infrastructure.Tests;
 
 public sealed class IdempotencyStoreTests : PostgresIntegrationTestBase
@@ -7,27 +9,50 @@ public sealed class IdempotencyStoreTests : PostgresIntegrationTestBase
     [Fact]
     public async Task FindOrderIdAsync_WithUnknownKey_ReturnsNull()
     {
-        await using var context = CreateContext();
-        var store = new IdempotencyStore(context);
-
-        var result = await store.FindOrderIdAsync(Guid.CreateVersion7(), CancellationToken.None);
-
-        result.ShouldBeNull();
+        (await FindAsync(Guid.CreateVersion7(), Guid.CreateVersion7())).ShouldBeNull();
     }
 
     [Fact]
-    public async Task RecordAsync_ThenFindOrderIdAsync_ReturnsTheRecordedOrderId()
+    public async Task FindOrderIdAsync_ReturnsTheOrderSavedUnderTheKey()
     {
-        var idempotencyKey = Guid.CreateVersion7();
-        var orderId = Guid.CreateVersion7();
+        var key = Guid.CreateVersion7();
+        var order = await AddOrderAsync(Guid.CreateVersion7(), key);
 
+        (await FindAsync(order.UserId, key)).ShouldBe(order.Id);
+    }
+
+    [Fact]
+    public async Task FindOrderIdAsync_WithAnotherUsersKey_ReturnsNull()
+    {
+        var key = Guid.CreateVersion7();
+        await AddOrderAsync(Guid.CreateVersion7(), key);
+
+        (await FindAsync(Guid.CreateVersion7(), key)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TheSameKeyOfTwoUsers_PointsAtEachUsersOwnOrder()
+    {
+        var key = Guid.CreateVersion7();
+        var first = await AddOrderAsync(Guid.CreateVersion7(), key);
+        var second = await AddOrderAsync(Guid.CreateVersion7(), key);
+
+        (await FindAsync(first.UserId, key)).ShouldBe(first.Id);
+        (await FindAsync(second.UserId, key)).ShouldBe(second.Id);
+    }
+
+    private async Task<Guid?> FindAsync(Guid userId, Guid key)
+    {
         await using var context = CreateContext();
-        var store = new IdempotencyStore(context);
-        await store.RecordAsync(idempotencyKey, orderId, Now, CancellationToken.None);
+        return await new IdempotencyStore(context).FindOrderIdAsync(userId, key, CancellationToken.None);
+    }
 
-        await using var verifyContext = CreateContext();
-        var result = await new IdempotencyStore(verifyContext).FindOrderIdAsync(idempotencyKey, CancellationToken.None);
-
-        result.ShouldBe(orderId);
+    private async Task<CustomerOrder> AddOrderAsync(Guid userId, Guid key)
+    {
+        var order = CustomerOrder.Create(userId, [new OrderItem(Guid.CreateVersion7(), "Widget", 1, Money.Create(10m, "EUR"))], Now);
+        await using var context = CreateContext();
+        (await new OrderRepository(context).AddAsync(
+            order, OrderSaga.Start(order.Id, Now).Saga, [], key, Now, CancellationToken.None)).ShouldBeTrue();
+        return order;
     }
 }
