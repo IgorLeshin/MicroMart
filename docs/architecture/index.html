@@ -135,12 +135,12 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
 <main lang="en" data-lang="en">
   <header>
     <h1>MicroMart Architecture</h1>
-    <p>The target picture of the system: services, data stores and how they interact. Each roadmap phase contains only part of this picture. The source of truth is <code>docs/03-architecture-overview.md</code> and the ADRs.</p>
+    <p>The target picture of the system: services, data stores and how they interact. Each roadmap phase contains only part of this picture. Phases 1–6.1 are built; phases 7 (Azure) and 8 (Notification, MongoDB, Elasticsearch) are planned. The source of truth is <code>docs/03-architecture-overview.md</code> and the ADRs.</p>
   </header>
 
   <section aria-labelledby="h-main-en">
     <h2 id="h-main-en">Target architecture and when components appear</h2>
-    <p class="lead">Pick a phase and the components that don't exist yet in it will fade out. This shows exactly what each phase adds.</p>
+    <p class="lead">Pick a phase and the components that don't exist yet in it will fade out. This shows what each phase adds. The labels inside the boxes describe the target state.</p>
     <div class="phases" role="group" aria-label="Roadmap phase" data-all="all" data-word="phase">
       <span class="k">phase</span>
     </div>
@@ -148,7 +148,7 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
 
     <div class="panel scroll">
       <figure class="wide-main">
-        <svg class="main-svg" viewBox="0 0 1020 570" role="img" aria-label="The client reaches services through the API Gateway. Each service owns its own PostgreSQL database. Order, Inventory, Payment and Notification exchange events through Kafka. Keycloak issues tokens.">
+        <svg class="main-svg" viewBox="0 0 1020 570" role="img" aria-label="The client reaches services through the API Gateway. Each service owns its own PostgreSQL database. Order, Inventory and Payment exchange commands and events through Kafka; Notification will consume events. Keycloak issues tokens.">
           <!-- Row A: client + Keycloak -->
           <g class="n" data-phase="1">
             <rect class="ext" x="10" y="16" width="220" height="64" rx="4"/>
@@ -162,16 +162,16 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
             <line class="l-sync" x1="230" y1="48" x2="780" y2="48" marker-end="url(#m-sync)"/>
             <text class="lbl lbl-sync" x="505" y="42" text-anchor="middle">sign-in: OIDC Authorization Code (redirect)</text>
             <line class="l-sync ret" x1="895" y1="130" x2="895" y2="80" marker-end="url(#m-sync)"/>
-            <text class="lbl lbl-sync" x="887" y="110" text-anchor="end">JWKS</text>
+            <text class="lbl lbl-sync" x="887" y="110" text-anchor="end">tokens · JWKS</text>
           </g>
 
           <!-- Gateway -->
           <g class="n" data-phase="1">
             <rect class="gw" x="10" y="130" width="1000" height="48" rx="4"/>
             <text class="t" x="30" y="159">API Gateway · YARP</text>
-            <text class="s" x="330" y="159">routing · BFF (sign-in, sessions) · JWT validation · rate limiting</text>
+            <text class="s" x="330" y="159">routing · BFF (sign-in, sessions) · CSRF · rate limiting</text>
             <line class="l-sync" x1="120" y1="80" x2="120" y2="130" marker-end="url(#m-sync)"/>
-            <text class="lbl lbl-sync" x="128" y="110">HTTPS · cookie session</text>
+            <text class="lbl lbl-sync" x="128" y="110">HTTP(S) · cookie session</text>
           </g>
 
           <!-- Gateway -> services -->
@@ -184,6 +184,10 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
           </g>
           <g class="n" data-phase="3">
             <line class="l-sync" x1="422" y1="178" x2="422" y2="240" marker-end="url(#m-sync)"/>
+            <line class="l-sync" x1="598" y1="178" x2="598" y2="240" marker-end="url(#m-sync)"/>
+          </g>
+          <g class="n" data-phase="6">
+            <line class="l-sync" x1="774" y1="178" x2="774" y2="240" marker-end="url(#m-sync)"/>
           </g>
 
           <!-- Services -->
@@ -199,7 +203,7 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
           <g class="n" data-phase="2">
             <rect class="svc" x="186" y="240" width="120" height="74" rx="4"/>
             <text class="t" x="246" y="264" text-anchor="middle">Basket</text>
-            <text class="s" x="246" y="282" text-anchor="middle">REST · cache-aside</text>
+            <text class="s" x="246" y="282" text-anchor="middle">REST · cache</text>
             <text class="s" x="246" y="302" text-anchor="middle">phase 2</text>
             <line class="l-data" x1="246" y1="314" x2="246" y2="352" marker-end="url(#m-data)"/>
             <rect class="db" x="208" y="352" width="76" height="34" rx="3"/>
@@ -207,24 +211,26 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
             <path class="l-data ret" d="M294 314 L294 415 L284 415" marker-end="url(#m-data)"/>
             <rect class="db-soft" x="208" y="398" width="76" height="34" rx="3"/>
             <text class="d" x="246" y="419" text-anchor="middle">Redis cache</text>
-            <line class="l-sync" x1="186" y1="277" x2="130" y2="277" marker-end="url(#m-sync)"/>
-            <text class="lbl lbl-sync" x="158" y="270" text-anchor="middle">prices</text>
+            <g class="n" data-phase="3"><line class="l-sync" x1="186" y1="277" x2="130" y2="277" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="158" y="270" text-anchor="middle">prices</text></g>
           </g>
           <g class="n" data-phase="3">
             <rect class="svc" x="362" y="240" width="120" height="74" rx="4"/>
             <text class="t" x="422" y="264" text-anchor="middle">Order</text>
-            <text class="s" x="422" y="282" text-anchor="middle">REST · outbox</text>
+            <text class="s" x="422" y="282" text-anchor="middle">saga · outbox</text>
             <text class="s" x="422" y="302" text-anchor="middle">phase 3</text>
             <line class="l-data" x1="422" y1="314" x2="422" y2="352" marker-end="url(#m-data)"/>
             <rect class="db" x="384" y="352" width="76" height="36" rx="3"/>
             <text class="d" x="422" y="374" text-anchor="middle">PG orders</text>
             <line class="l-evt" x1="470" y1="314" x2="470" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
-            <text class="lbl lbl-evt" x="478" y="430">pub/sub</text>
+            <text class="lbl lbl-evt" x="478" y="430">commands / replies</text>
+            <line class="l-sync" x1="362" y1="277" x2="306" y2="277" marker-end="url(#m-sync)"/>
+            <text class="lbl lbl-sync" x="334" y="270" text-anchor="middle">basket</text>
           </g>
           <g class="n" data-phase="3">
             <rect class="svc" x="538" y="240" width="120" height="74" rx="4"/>
             <text class="t" x="598" y="264" text-anchor="middle">Inventory</text>
-            <text class="s" x="598" y="282" text-anchor="middle">events · stock</text>
+            <text class="s" x="598" y="282" text-anchor="middle">REST · stock</text>
             <text class="s" x="598" y="302" text-anchor="middle">phase 3</text>
             <line class="l-data" x1="598" y1="314" x2="598" y2="352" marker-end="url(#m-data)"/>
             <rect class="db" x="560" y="352" width="76" height="36" rx="3"/>
@@ -249,25 +255,25 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
             <line class="l-data" x1="950" y1="314" x2="950" y2="352" marker-end="url(#m-data)"/>
             <rect class="db" x="912" y="352" width="76" height="36" rx="3"/>
             <text class="d" x="950" y="374" text-anchor="middle">PG notif</text>
-            <line class="l-evt" x1="998" y1="314" x2="998" y2="480" marker-start="url(#m-evt)" marker-end="url(#m-evt)"/>
+            <line class="l-evt" x1="998" y1="314" x2="998" y2="480" marker-start="url(#m-evt)"/>
           </g>
 
           <!-- Kafka -->
           <g class="n" data-phase="3">
             <rect class="kf" x="10" y="480" width="1000" height="50" rx="4"/>
             <text class="t" x="30" y="510">Apache Kafka</text>
-            <text class="s" x="180" y="510">events: OrderCreated · StockReserved · PaymentSucceeded · … | outbox, idempotent consumers</text>
+            <text class="s" x="180" y="510">commands: reserve-stock · charge-payment · … | replies: reservation.created · … | outbox, idempotent consumers</text>
           </g>
 
           <!-- Legend -->
           <line class="l-sync" x1="10" y1="553" x2="46" y2="553" marker-end="url(#m-sync)"/>
           <text class="s" x="54" y="557">synchronous call (HTTP)</text>
           <line class="l-evt" x1="290" y1="553" x2="326" y2="553" marker-end="url(#m-evt)"/>
-          <text class="s" x="334" y="557">event via Kafka (asynchronous)</text>
+          <text class="s" x="334" y="557">message via Kafka (asynchronous)</text>
           <rect class="db" x="640" y="544" width="30" height="18" rx="3"/>
           <text class="s" x="678" y="557">store owned by one service; dashed = cache</text>
         </svg>
-        <figcaption>The client talks only to the Gateway. Each service owns its database, and other services' databases are off limits (NFR-ARC-01). Services talk to each other either synchronously (Basket and Order ask Catalog for prices; only the Basket link is drawn) or through events in Kafka. The Gateway handles sign-in as a BFF: tokens stay on the server and the browser only gets a cookie session (ADR-0014). JWT signatures are checked against Keycloak's keys (JWKS), without calling Keycloak on every request.</figcaption>
+        <figcaption>The browser loads the SPA from nginx (the <code>web</code> container), which forwards API and sign-in requests to the Gateway; the services are not exposed outside (NFR-ARC-02). Only the sign-in and sign-out redirects go to Keycloak directly. Each service owns its database, and other services' databases are off limits (NFR-ARC-01). Synchronous calls between services: Basket and Order ask Catalog for prices (the Order → Catalog link is not drawn), and Order reads and empties the basket at checkout. The order saga uses commands and events in Kafka. The Gateway handles sign-in as a BFF: tokens stay on the server and the browser only gets a cookie session (ADR-0014). The Gateway adds the access token to proxied requests, and every service checks the JWT signature itself with Keycloak's keys (JWKS), without calling Keycloak on every request. Not drawn: Aspire Dashboard, which receives telemetry from the Gateway and the services.</figcaption>
       </figure>
     </div>
   </section>
@@ -285,7 +291,7 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
             <rect class="db" x="345" y="8" width="110" height="32" rx="4"/><text class="t" x="400" y="29" text-anchor="middle">PostgreSQL</text>
             <line class="ll" x1="60" y1="40" x2="60" y2="236"/><line class="ll" x1="230" y1="40" x2="230" y2="236"/><line class="ll" x1="400" y1="40" x2="400" y2="236"/>
             <line class="l-sync" x1="60" y1="78" x2="230" y2="78" marker-end="url(#m-sync)"/>
-            <text class="lbl" x="145" y="71" text-anchor="middle">1 GET basket:42</text>
+            <text class="lbl" x="145" y="71" text-anchor="middle">1 GET basket:{userId}</text>
             <line class="l-sync ret" x1="230" y1="106" x2="60" y2="106" marker-end="url(#m-sync)"/>
             <text class="lbl" x="145" y="99" text-anchor="middle">2 hit: return it</text>
             <rect class="alt" x="20" y="122" width="420" height="108" rx="4"/>
@@ -302,7 +308,7 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
       <div class="panel scroll">
         <h3>Changing the basket</h3>
         <figure>
-          <svg viewBox="0 0 460 170" role="img" aria-label="Write: Basket API commits the change to PostgreSQL first, then deletes the key in Redis.">
+          <svg viewBox="0 0 460 170" role="img" aria-label="Write: Basket API commits the change to PostgreSQL first, then writes the new value to Redis with a TTL.">
             <rect class="ext" x="5" y="8" width="110" height="32" rx="4"/><text class="t" x="60" y="29" text-anchor="middle">Basket API</text>
             <rect class="db" x="175" y="8" width="110" height="32" rx="4"/><text class="t" x="230" y="29" text-anchor="middle">PostgreSQL</text>
             <rect class="db-soft" x="345" y="8" width="110" height="32" rx="4"/><text class="t" x="400" y="29" text-anchor="middle">Redis</text>
@@ -312,12 +318,12 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
             <line class="l-sync ret" x1="230" y1="106" x2="60" y2="106" marker-end="url(#m-sync)"/>
             <text class="lbl" x="145" y="99" text-anchor="middle">2 ok</text>
             <line class="l-data" x1="60" y1="142" x2="400" y2="142" marker-end="url(#m-data)"/>
-            <text class="lbl lbl-mute" x="315" y="135" text-anchor="middle">3 DEL basket:42</text>
+            <text class="lbl lbl-mute" x="315" y="135" text-anchor="middle">3 SET basket:{userId}</text>
           </svg>
         </figure>
       </div>
     </div>
-    <p class="lead" style="font-size:13.5px">The cache-aside pattern. On write the key is deleted rather than overwritten: the next read refills the cache with fresh data, and there is no risk of writing a stale value into the cache. A guest basket (Redis only) is in the backlog, FR-BSK-06.</p>
+    <p class="lead" style="font-size:13.5px">Reads use the cache-aside pattern. A change always reads the basket from PostgreSQL, commits it there and then writes the new value to Redis (write-through) with a TTL of 10 minutes, because a customer usually looks at the basket right after changing it. If Redis is unavailable, a cache error counts as a miss and the basket keeps working from PostgreSQL (NFR-REL-03). If only the cache write fails, the shown basket can be stale until the TTL expires. Baskets not changed for 90 days (the default) are deleted. A guest basket (Redis only) is in the backlog, FR-BSK-06.</p>
   </section>
 
   <section aria-labelledby="h-outbox-en">
@@ -353,11 +359,11 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
       </figure>
     </div>
     <ol class="steps">
-      <li>One transaction: the order row and the event row in <code>outbox</code>. Either both exist or neither does.</li>
+      <li>One transaction: the order, its saga and the first command in <code>outbox_messages</code>. Either all exist or none does.</li>
       <li>The relay reads unpublished outbox rows.</li>
-      <li>It publishes the event to Kafka and marks the row as sent. If a failure happens between these two steps, the event is sent again.</li>
-      <li>Kafka delivers the event to the consumer at least once (at-least-once), so duplicates are possible.</li>
-      <li>In one transaction the consumer writes the <code>messageId</code> to <code>processed_messages</code> and applies the change. A repeated message with the same id is ignored (idempotency).</li>
+      <li>It publishes the message to Kafka and marks the row as processed. If a failure happens between these two steps, the message is sent again.</li>
+      <li>Kafka delivers the message to the consumer at least once (at-least-once), so duplicates are possible.</li>
+      <li>In one transaction the consumer writes the <code>eventId</code> to <code>processed_messages</code> and applies the change. A repeated message with the same id is ignored (idempotency).</li>
     </ol>
 
     <details class="deep" id="outbox-details-en">
@@ -365,228 +371,265 @@ details.deep > summary .hint { font-weight: 400; color: var(--muted); font-size:
       <div class="deep-body">
 
         <h3>The problem: dual write</h3>
-        <p>Order has to save the order in <code>PG orders</code> and publish <code>OrderCreated</code> to Kafka. These are two separate systems with no shared transaction: PostgreSQL and Kafka don't take part in a common 2PC. Whichever order you do the two actions in, something breaks:</p>
+        <p>Order has to save the order in <code>PG orders</code> and send the <code>reserve-stock</code> command to Kafka. These are two separate systems with no shared transaction. Whichever order you do the two actions in, something breaks:</p>
         <div class="tbl-wrap"><table>
           <thead><tr><th>Order of actions</th><th>Where it failed</th><th>Result</th></tr></thead>
           <tbody>
-            <tr><td>DB commit → send to Kafka</td><td>process crashed or Kafka was down after the commit</td><td class="bad">the order exists but there's no event: Inventory never reserves stock, the saga hangs</td></tr>
-            <tr><td>send to Kafka → DB commit</td><td>the commit rolled back (constraint, timeout, crash)</td><td class="bad">an event about an order that doesn't exist: stock is reserved for nothing</td></tr>
+            <tr><td>DB commit → send to Kafka</td><td>the process crashed or Kafka was down after the commit</td><td class="bad">the order exists but there is no command: Inventory never reserves stock and the order waits until the saga deadline</td></tr>
+            <tr><td>send to Kafka → DB commit</td><td>the commit rolled back (constraint, timeout, crash)</td><td class="bad">a command for an order that does not exist: stock is reserved for nothing</td></tr>
           </tbody>
         </table></div>
-        <p>The outbox removes the problem: the business operation never writes to Kafka at all. It writes only to its own database, and a separate process takes care of sending.</p>
+        <p>The outbox removes the problem: the business operation never writes to Kafka. It writes only to its own database, and a background process does the sending. Commands and events use the same outbox.</p>
 
-        <h3>Step 1. Order and event in one transaction</h3>
-        <p>Next to the orders table, in the same database, there's an <code>outbox</code> table:</p>
-<pre><code>CREATE TABLE outbox (
-    id            uuid PRIMARY KEY,        <span class="c">-- also the messageId for consumers</span>
-    aggregate_id  uuid        NOT NULL,    <span class="c">-- orderId, becomes the Kafka message key</span>
-    type          text        NOT NULL,    <span class="c">-- 'OrderCreated'</span>
-    payload       jsonb       NOT NULL,
-    created_at    timestamptz NOT NULL DEFAULT now(),
-    published_at  timestamptz NULL         <span class="c">-- NULL = not sent yet</span>
+        <h3>Step 1. Order and command in one transaction</h3>
+        <p>Each publishing service (Order, Inventory, Payment) has its own <code>outbox_messages</code> table in its own database:</p>
+<pre><code>CREATE TABLE outbox_messages (
+    id            uuid PRIMARY KEY,          <span class="c">-- also the eventId in the message</span>
+    type          varchar(200) NOT NULL,     <span class="c">-- 'reserve-stock'</span>
+    key           varchar(200) NOT NULL,     <span class="c">-- orderId, becomes the Kafka message key</span>
+    payload       text         NOT NULL,     <span class="c">-- the whole JSON envelope</span>
+    occurred_at   timestamptz  NOT NULL,
+    processed_at  timestamptz  NULL          <span class="c">-- NULL = not sent yet</span>
 );
-CREATE INDEX ix_outbox_unpublished ON outbox (created_at) WHERE published_at IS NULL;</code></pre>
-        <p>The command handler adds both rows and calls <code>SaveChanges</code> once; EF Core runs it in a single transaction:</p>
-<pre><code>var order = Order.Create(cmd);
-db.Orders.Add(order);
-db.Outbox.Add(new OutboxMessage {
-    Id          = Guid.NewGuid(),
-    AggregateId = order.Id,
-    Type        = nameof(OrderCreated),
-    Payload     = JsonSerializer.Serialize(new OrderCreated(order.Id, order.Lines))
-});
-await db.SaveChangesAsync(ct);   <span class="c">// both rows or neither</span></code></pre>
-        <p>After the commit the event is "accepted for sending": it sits on disk next to the order and survives a service crash. So the API can answer the client with <code>201 Created</code> right away without waiting for Kafka.</p>
+CREATE INDEX ix_outbox_messages_processed_at ON outbox_messages (processed_at);</code></pre>
+        <p>The repository adds all rows and calls <code>SaveChanges</code> once; EF Core runs it in a single transaction:</p>
+<pre><code>context.Orders.Add(order);
+context.Sagas.Add(saga);
+AddToOutbox(messages, now);                      <span class="c">// reserve-stock</span>
+await context.SaveChangesAsync(cancellationToken);   <span class="c">// all rows or none</span></code></pre>
+        <p>After the commit the command is stored next to the order and survives a crash of the service. The API does not wait for Kafka before it answers <code>201 Created</code>.</p>
 
         <h3>Steps 2–3. Relay: read and publish</h3>
-        <p>The relay is a background process (a <code>BackgroundService</code> inside Order). In a loop it runs:</p>
-<pre><code>BEGIN;
-SELECT * FROM outbox
-WHERE published_at IS NULL
-ORDER BY created_at
-LIMIT 100
-FOR UPDATE SKIP LOCKED;   <span class="c">-- Order replicas won't grab the same rows</span>
-<span class="c">-- for each row: produce to Kafka, wait for the ack</span>
-UPDATE outbox SET published_at = now() WHERE id = ANY(@sentIds);
-COMMIT;</code></pre>
+        <p>The relay is <code>OutboxRelayService</code>, a <code>BackgroundService</code> in <code>BuildingBlocks.Messaging</code>. It runs every 2 seconds (shortened):</p>
+<pre><code>var pending = await context.Set&lt;OutboxMessage&gt;()
+    .Where(m =&gt; m.ProcessedAt == null)
+    .OrderBy(m =&gt; m.OccurredAt)
+    .ToListAsync(cancellationToken);
+
+foreach (var message in pending)
+{
+    await publisher.PublishAsync(topic, message.Key, message.Payload, cancellationToken);   <span class="c">// waits for the broker</span>
+    message.ProcessedAt = timeProvider.GetUtcNow();
+}
+await context.SaveChangesAsync(cancellationToken);   <span class="c">// marks the whole pass</span></code></pre>
         <ul>
-          <li><b>Send first, then mark.</b> If the relay crashes after sending but before the <code>UPDATE</code>, the event is sent again after restart. You get a duplicate, not a loss. In the reverse order the same failure would lose the event. The outbox deliberately trades the risk of loss for the risk of a duplicate, because duplicates are filtered out by the consumer.</li>
-          <li><b>Wait for the broker's acknowledgement.</b> The producer is configured with <code>acks=all</code> and <code>EnableIdempotence=true</code>. A row is marked as sent only after the ack.</li>
-          <li><b>The message key is <code>aggregate_id</code>.</b> All events for one order land in the same partition and are read in the order they were created.</li>
-          <li><b><code>outbox.id</code> goes into the message header as <code>messageId</code>.</b> It's generated once when the row is written, so it stays the same when the event is resent. The consumer uses it to spot repeats.</li>
-          <li><b>Latency.</b> Polling every 100–500 ms adds the same delay to events. The alternative is CDC: Debezium reads the PostgreSQL WAL and publishes outbox rows without polling. It's faster but adds another component.</li>
-          <li><b>Cleanup.</b> Sent rows are deleted periodically, for example after 7 days.</li>
+          <li><b>Send first, then mark.</b> If the relay fails after sending but before <code>SaveChanges</code>, the messages of that pass are sent again. You get duplicates, not a loss; the consumer filters duplicates out.</li>
+          <li><b>Wait for the broker.</b> The producer uses the Confluent.Kafka defaults (<code>acks=all</code>). A message is marked only after the broker has confirmed it.</li>
+          <li><b>The message key is <code>orderId</code>.</b> All messages about one order in one topic land in the same partition and are read in the order they were written.</li>
+          <li><b>The <code>eventId</code> in the envelope is the outbox <code>id</code>.</b> It is created once, so it stays the same when the message is sent again. The message headers carry only <code>traceparent</code> data.</li>
+          <li><b>One replica.</b> The query takes no locks, so two replicas would send the same rows twice and could mix their order. That is why Order, Inventory and Payment run as one replica each (two only briefly, during a rolling update). A concurrent relay (<code>FOR UPDATE SKIP LOCKED</code>) is in the backlog.</li>
+          <li><b>Latency.</b> A message waits up to 2 seconds for the next pass.</li>
+          <li><b>No cleanup yet.</b> Sent rows stay in the table.</li>
         </ul>
 
         <h3>Step 4. Kafka: at least once</h3>
-        <p>The consumer commits its offset only after successful processing. If it crashes between processing and committing the offset, it gets the same message again after restart. Committing the offset before processing would give at-most-once delivery, with losses. So duplicates come from two sources: the relay (step 3) and redelivery (step 4). That's why the consumer must be idempotent.</p>
+        <p>Auto-commit is off. The consumer commits its offset only after the database transaction. If it crashes in between, it gets the same message again. So duplicates come from two places: the relay (step 3) and redelivery (step 4). A message that keeps failing is tried 5 times with pauses of 1, 2, 4 and 8 seconds and then goes to <code>&lt;topic&gt;.dlq</code>.</p>
 
         <h3>Step 5. Idempotent consumer (inbox)</h3>
 <pre><code>CREATE TABLE processed_messages (
-    message_id   uuid PRIMARY KEY,
-    processed_at timestamptz NOT NULL DEFAULT now()
+    event_id     uuid PRIMARY KEY,
+    processed_at timestamptz NOT NULL
 );</code></pre>
-<pre><code>await using var tx = await db.Database.BeginTransactionAsync(ct);
+<pre><code><span class="c">// Inventory: ReserveStockHandler (shortened)</span>
+await using var transaction = await repository.BeginAsync(cancellationToken);
+if (await transaction.IsProcessedAsync(command.EventId, cancellationToken))
+    return ReserveStockOutcome.Duplicate;            <span class="c">// already processed, skip</span>
 
-var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
-    $"INSERT INTO processed_messages (message_id) VALUES ({messageId}) ON CONFLICT DO NOTHING", ct);
-if (inserted == 0) { await tx.RollbackAsync(ct); return; }   <span class="c">// already processed — skip</span>
-
-stock.Reserve(evt.OrderId, evt.Lines);                        <span class="c">// business change</span>
-db.Outbox.Add(new OutboxMessage { /* StockReserved */ });     <span class="c">// the reply goes through the outbox too</span>
-await db.SaveChangesAsync(ct);
-await tx.CommitAsync(ct);
-<span class="c">// only after this — commit the Kafka offset</span></code></pre>
-        <p>The message marker and the reservation are committed or rolled back together. If the message arrives a second time, the primary key won't let the same <code>messageId</code> be inserted, and processing is skipped. Together, at-least-once delivery and idempotent processing give an "exactly once" effect (effectively-once).</p>
-        <p>Inventory sends its reply event <code>StockReserved</code> through its own outbox as well. Every saga service is both a consumer with an inbox and a producer with an outbox. That's how the reliable chain Order → Inventory → Payment → Notification is built.</p>
+var outcome = await ReserveAsync(transaction, command, now, cancellationToken);   <span class="c">// reserve + reservation.created or rejected in the outbox</span>
+transaction.MarkProcessed(command.EventId, now);
+await transaction.CommitAsync(cancellationToken);
+<span class="c">// only after this: commit the Kafka offset</span></code></pre>
+        <p>The <code>eventId</code> marker, the reservation and the reply in the outbox are committed or rolled back together. If two copies of a message are processed at the same time, the primary key rejects the second insert, its transaction rolls back, and the retry sees a duplicate. At-least-once delivery plus idempotent processing has the effect of processing once. Order and Payment also keep <code>processed_messages</code>; Payment calls its provider outside the transaction and deduplicates by <code>orderId</code> as well.</p>
 
         <h3>What happens on each failure</h3>
         <div class="tbl-wrap"><table>
           <thead><tr><th>Where it failed</th><th>Result</th></tr></thead>
           <tbody>
-            <tr><td>Order before commit</td><td class="ok">no order and no event; the client gets an error and can retry</td></tr>
-            <tr><td>Order after commit, Kafka is down</td><td class="ok">the event waits in the outbox; the relay sends it once Kafka is back</td></tr>
-            <tr><td>relay between sending and marking</td><td class="ok">resent; the duplicate is dropped by <code>processed_messages</code></td></tr>
+            <tr><td>Order before commit</td><td class="ok">no order and no command; the client gets an error and can retry</td></tr>
+            <tr><td>Order after commit, Kafka is down</td><td class="ok">the command waits in the outbox; the relay sends it once Kafka is back</td></tr>
+            <tr><td>relay between sending and marking</td><td class="ok">sent again; the duplicate is dropped by <code>processed_messages</code></td></tr>
             <tr><td>Inventory between DB commit and offset commit</td><td class="ok">redelivered; the duplicate is dropped</td></tr>
-            <tr><td>Inventory in the middle of processing</td><td class="ok">transaction rolled back, offset not committed, the message comes again</td></tr>
+            <tr><td>Inventory in the middle of processing</td><td class="ok">transaction rolled back, offset not committed, the message is tried again</td></tr>
           </tbody>
         </table></div>
 
         <h3>Implementation and monitoring</h3>
-        <p>In .NET, ready-made outbox and inbox are available in MassTransit (EF Core Outbox), Wolverine and DotNetCore.CAP. For learning purposes, a hand-written implementation following the scheme above shows the mechanics better. The key metric is the age of the oldest unsent outbox row. If it keeps growing, the relay is stuck.</p>
+        <p>MicroMart uses its own implementation on top of Confluent.Kafka, because that shows the mechanics better (ADR-0016). The counter <code>micromart.kafka.dead_lettered</code> shows messages in the DLQ. The age of the oldest unsent outbox row would show a stuck relay; it is not measured yet.</p>
       </div>
     </details>
   </section>
 
   <section aria-labelledby="h-saga-en">
-    <h2 id="h-saga-en">Order saga: choreography and compensation</h2>
-    <p class="lead">Phase 6. There's no central coordinator: each service reacts to an event and publishes its own. If payment is declined, the steps already done are undone with compensating events. Later we'll rewrite the same logic as orchestration and compare.</p>
+    <h2 id="h-saga-en">Order saga: orchestration and compensation</h2>
+    <p class="lead">Phase 6. The orchestrator is a module inside Order (ADR-0022). It sends commands to Inventory and Payment, waits for their replies and decides the next step. If payment is declined or the order is cancelled, it sends compensating commands and waits until each one is confirmed. The first version was choreography; it is kept in the git tag <code>saga-choreography</code>.</p>
     <div class="panel scroll">
       <figure class="wide-saga">
-        <svg viewBox="0 0 680 440" role="img" aria-label="Order saga. Success: OrderCreated, StockReserved, PaymentSucceeded, order paid. Failure: PaymentFailed, the warehouse releases the reservation, StockReleased, order cancelled.">
-          <rect class="ext" x="25" y="8" width="130" height="34" rx="4"/><text class="t" x="90" y="30" text-anchor="middle">Order</text>
+        <svg viewBox="0 0 680 724" role="img" aria-label="Order saga. Success: reserve-stock, reservation.created, charge-payment, payment.succeeded, Paid. Payment declined: payment.failed, release-reservation, reservation.released, Compensated. Customer cancels after payment: release-reservation and refund-payment, both confirmed, Compensated.">
+          <rect class="ext" x="25" y="8" width="130" height="34" rx="4"/><text class="t" x="90" y="30" text-anchor="middle">Order · saga</text>
           <rect class="svc" x="275" y="8" width="130" height="34" rx="4"/><text class="t" x="340" y="30" text-anchor="middle">Inventory</text>
           <rect class="svc" x="525" y="8" width="130" height="34" rx="4"/><text class="t" x="590" y="30" text-anchor="middle">Payment</text>
-          <line class="ll" x1="90" y1="42" x2="90" y2="436"/><line class="ll" x1="340" y1="42" x2="340" y2="436"/><line class="ll" x1="590" y1="42" x2="590" y2="436"/>
+          <line class="ll" x1="90" y1="42" x2="90" y2="720"/><line class="ll" x1="340" y1="42" x2="340" y2="720"/><line class="ll" x1="590" y1="42" x2="590" y2="720"/>
 
-          <rect class="alt" x="8" y="60" width="664" height="164" rx="4"/>
+          <rect class="alt" x="8" y="60" width="664" height="234" rx="4"/>
           <text class="lbl lbl-mute" x="18" y="77">success</text>
-          <line class="l-evt" x1="90" y1="104" x2="340" y2="104" marker-end="url(#m-evt)"/>
-          <text class="lbl lbl-evt" x="215" y="97" text-anchor="middle">OrderCreated</text>
-          <line class="l-evt" x1="340" y1="140" x2="590" y2="140" marker-end="url(#m-evt)"/>
-          <text class="lbl lbl-evt" x="465" y="133" text-anchor="middle">StockReserved</text>
-          <line class="l-evt" x1="590" y1="176" x2="90" y2="176" marker-end="url(#m-evt)"/>
-          <text class="lbl lbl-evt" x="340" y="169" text-anchor="middle">PaymentSucceeded</text>
-          <rect class="note" x="40" y="188" width="100" height="26" rx="3"/><text class="d" x="90" y="205" text-anchor="middle">Paid</text>
+          <rect class="note" x="40" y="84" width="100" height="24" rx="3"/><text class="d" x="90" y="100" text-anchor="middle">Reserving</text>
+          <line class="l-evt" x1="90" y1="130" x2="340" y2="130" style="stroke-dasharray:none" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="215" y="123" text-anchor="middle">reserve-stock</text>
+          <line class="l-evt" x1="340" y1="160" x2="90" y2="160" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="215" y="153" text-anchor="middle">reservation.created</text>
+          <rect class="note" x="40" y="170" width="100" height="24" rx="3"/><text class="d" x="90" y="186" text-anchor="middle">Charging</text>
+          <line class="l-evt" x1="90" y1="220" x2="590" y2="220" style="stroke-dasharray:none" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="340" y="213" text-anchor="middle">charge-payment</text>
+          <line class="l-evt" x1="590" y1="250" x2="90" y2="250" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="340" y="243" text-anchor="middle">payment.succeeded</text>
+          <rect class="note" x="40" y="260" width="100" height="24" rx="3"/><text class="d" x="90" y="276" text-anchor="middle">Paid</text>
 
-          <rect class="alt" x="8" y="240" width="664" height="192" rx="4"/>
-          <text class="lbl lbl-mute" x="18" y="257">payment declined (after StockReserved)</text>
-          <line class="l-bad" x1="590" y1="286" x2="340" y2="286" marker-end="url(#m-bad)"/>
-          <text class="lbl lbl-bad" x="465" y="279" text-anchor="middle">PaymentFailed</text>
-          <rect class="note" x="262" y="300" width="156" height="26" rx="3"/><text class="d" x="340" y="317" text-anchor="middle">release reservation</text>
-          <line class="l-bad" x1="340" y1="356" x2="90" y2="356" marker-end="url(#m-bad)"/>
-          <text class="lbl lbl-bad" x="215" y="349" text-anchor="middle">StockReleased</text>
-          <rect class="note" x="40" y="376" width="100" height="26" rx="3"/><text class="d" x="90" y="393" text-anchor="middle">Cancelled</text>
+          <rect class="alt" x="8" y="310" width="664" height="180" rx="4"/>
+          <text class="lbl lbl-mute" x="18" y="327">payment declined (in Charging)</text>
+          <line class="l-evt" x1="590" y1="356" x2="90" y2="356" marker-end="url(#m-evt)"/>
+          <text class="lbl lbl-evt" x="340" y="349" text-anchor="middle">payment.failed</text>
+          <rect class="note" x="40" y="366" width="100" height="24" rx="3"/><text class="d" x="90" y="382" text-anchor="middle">Compensating</text>
+          <line class="l-bad" x1="90" y1="416" x2="340" y2="416" style="stroke-dasharray:none" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="215" y="409" text-anchor="middle">release-reservation</text>
+          <line class="l-bad" x1="340" y1="446" x2="90" y2="446" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="215" y="439" text-anchor="middle">reservation.released</text>
+          <rect class="note" x="40" y="456" width="100" height="24" rx="3"/><text class="d" x="90" y="472" text-anchor="middle">Compensated</text>
+
+          <rect class="alt" x="8" y="506" width="664" height="210" rx="4"/>
+          <text class="lbl lbl-mute" x="18" y="523">customer cancels after payment (in Paid)</text>
+          <rect class="note" x="40" y="532" width="100" height="24" rx="3"/><text class="d" x="90" y="548" text-anchor="middle">Compensating</text>
+          <line class="l-bad" x1="90" y1="582" x2="340" y2="582" style="stroke-dasharray:none" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="215" y="575" text-anchor="middle">release-reservation</text>
+          <line class="l-bad" x1="90" y1="612" x2="590" y2="612" style="stroke-dasharray:none" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="340" y="605" text-anchor="middle">refund-payment</text>
+          <line class="l-bad" x1="340" y1="642" x2="90" y2="642" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="215" y="635" text-anchor="middle">reservation.released</text>
+          <line class="l-bad" x1="590" y1="672" x2="90" y2="672" marker-end="url(#m-bad)"/>
+          <text class="lbl lbl-bad" x="340" y="665" text-anchor="middle">payment.refunded</text>
+          <rect class="note" x="40" y="682" width="100" height="24" rx="3"/><text class="d" x="90" y="698" text-anchor="middle">Compensated</text>
         </svg>
-        <figcaption>Orange dashes are regular events, red are compensations. Every arrow goes through Kafka, not directly between services. The weak spot of choreography: the order logic is spread across three services, and the full scenario is visible only from traces and documentation. That's exactly what we'll later compare with orchestration.</figcaption>
+        <figcaption>Solid orange arrows are commands from the orchestrator, dashed orange arrows are replies. Red arrows are compensations: solid for the command, dashed for its confirmation. Every arrow goes through Kafka. The boxes on the Order line are saga states. Inventory and Payment know nothing about each other.</figcaption>
       </figure>
     </div>
 
     <details class="deep" id="saga-details-en">
-      <summary>More detail: how the saga works <span class="hint">statuses, subscriptions, compensations, timeouts, isolation</span></summary>
+      <summary>More detail: how the saga works <span class="hint">commands, states, compensations, timeouts, races</span></summary>
       <div class="deep-body">
 
         <h3>Why a saga</h3>
-        <p>Placing an order touches three databases: <code>PG orders</code>, <code>PG inventory</code> and <code>PG payment</code>. There's no single ACID transaction across all three: each service has its own database (NFR-ARC-01), and distributed transactions (2PC) between them aren't used. A saga replaces one big transaction with a chain of local ones. Each step is an ordinary transaction in its own database that ends by publishing an event through the outbox. The next service reacts to that event with its own local transaction.</p>
-        <p>A saga has no <code>ROLLBACK</code>: earlier steps are already committed in other databases. Instead of a rollback it runs <b>compensating transactions</b>. These are new operations that undo the effect in business terms, for example "release the reservation" rather than "undo the insert".</p>
+        <p>Placing an order touches three databases: <code>PG orders</code>, <code>PG inventory</code> and <code>PG payment</code>. Each service has its own database (NFR-ARC-01), so there is no single ACID transaction across them, and distributed transactions (2PC) are not used. A saga replaces one big transaction with a chain of local ones connected by messages through the outbox.</p>
+        <p>A saga has no <code>ROLLBACK</code>: earlier steps are already committed in other databases. Instead it runs <b>compensating transactions</b>, which undo the effect in business terms, for example "release the reservation" or "refund the payment".</p>
 
-        <h3>Choreography: who subscribes to what</h3>
-        <p>There's no coordinator. Each service knows only its own subscriptions: which event to listen to, what to do and what to publish in reply. The whole scenario emerges from these rules.</p>
+        <h3>Orchestration: commands and replies</h3>
+        <p>The orchestrator sends commands, and each participant answers with an event. There is one command topic per recipient, and the message key is <code>orderId</code>.</p>
         <div class="tbl-wrap"><table>
-          <thead><tr><th>Event</th><th>Listener</th><th>Local transaction</th><th>Publishes</th></tr></thead>
+          <thead><tr><th>Command</th><th>Topic</th><th>Recipient</th><th>Reply</th></tr></thead>
           <tbody>
-            <tr><td><code>OrderCreated</code></td><td>Inventory</td><td>reserve stock</td><td><code>StockReserved</code> or <code>StockReservationFailed</code>*</td></tr>
-            <tr><td><code>StockReserved</code></td><td>Payment</td><td>charge via the fake provider</td><td><code>PaymentSucceeded</code> or <code>PaymentFailed</code></td></tr>
-            <tr><td><code>StockReserved</code></td><td>Order</td><td>status → <code>AwaitingPayment</code></td><td>—</td></tr>
-            <tr><td><code>PaymentSucceeded</code></td><td>Order</td><td>status → <code>Paid</code></td><td>—</td></tr>
-            <tr><td><code>PaymentSucceeded</code></td><td>Inventory*</td><td>turn the reservation into a final deduction</td><td>—</td></tr>
-            <tr><td><code>PaymentFailed</code></td><td>Inventory</td><td class="bad">compensation: release the reservation</td><td><code>StockReleased</code></td></tr>
-            <tr><td><code>StockReleased</code></td><td>Order</td><td class="bad">status → <code>Cancelled</code></td><td><code>OrderCancelled</code>*</td></tr>
-            <tr><td><code>StockReservationFailed</code>*</td><td>Order</td><td>status → <code>Cancelled</code> (nothing to compensate)</td><td><code>OrderCancelled</code>*</td></tr>
+            <tr><td><code>reserve-stock</code></td><td><code>inventory.commands.v1</code></td><td>Inventory</td><td><code>reservation.created</code> or <code>reservation.rejected</code></td></tr>
+            <tr><td><code>charge-payment</code></td><td><code>payments.commands.v1</code></td><td>Payment</td><td><code>payment.succeeded</code> or <code>payment.failed</code></td></tr>
+            <tr><td class="bad"><code>release-reservation</code></td><td><code>inventory.commands.v1</code></td><td>Inventory</td><td><code>reservation.released</code>: <code>Released</code> / <code>NothingToRelease</code></td></tr>
+            <tr><td class="bad"><code>refund-payment</code></td><td><code>payments.commands.v1</code></td><td>Payment</td><td><code>payment.refunded</code>: <code>Refunded</code> / <code>NothingToRefund</code></td></tr>
           </tbody>
         </table></div>
-        <p style="color:var(--muted);font-size:13px">* These events and subscriptions aren't on the diagram above, but the scenario is incomplete without them. They should be recorded in the saga ADR.</p>
 
-        <h3>The order as a state machine</h3>
-        <p>Order stores the order status and allows only valid transitions. This protects against duplicates and against events that arrive at the wrong time:</p>
-<pre><code>Pending ──StockReserved──▶ AwaitingPayment ──PaymentSucceeded──▶ Paid
-   │                              │
-   │ StockReservationFailed       │ StockReleased (after PaymentFailed)
-   ▼                              ▼
-Cancelled ◀───────────────────────┘          <span class="c">Paid and Cancelled are final</span></code></pre>
-<pre><code>public void MarkPaid()
+        <h3>The saga as a state machine</h3>
+        <p>The <code>order_sagas</code> table in the Order database stores the state and two flags, <code>release_pending</code> and <code>refund_pending</code>. The saga step, the order status, the commands in the outbox and <code>processed_messages</code> are written in one transaction.</p>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>State</th><th>Trigger</th><th>New state</th><th>Order status</th><th>Commands</th></tr></thead>
+          <tbody>
+            <tr><td>—</td><td><code>POST /orders</code></td><td><code>Reserving</code></td><td><code>Created</code></td><td><code>reserve-stock</code></td></tr>
+            <tr><td><code>Reserving</code></td><td><code>reservation.created</code></td><td><code>Charging</code></td><td><code>Confirmed</code></td><td><code>charge-payment</code></td></tr>
+            <tr><td><code>Reserving</code></td><td><code>reservation.rejected</code></td><td><code>Rejected</code></td><td><code>Cancelled</code></td><td>—</td></tr>
+            <tr><td><code>Charging</code></td><td><code>payment.succeeded</code></td><td><code>Paid</code></td><td><code>Paid</code></td><td>—</td></tr>
+            <tr><td><code>Charging</code></td><td><code>payment.failed</code></td><td><code>Compensating</code></td><td><code>Cancelled</code></td><td class="bad"><code>release-reservation</code></td></tr>
+            <tr><td><code>Reserving</code></td><td>customer cancels / deadline</td><td><code>Compensating</code></td><td><code>Cancelled</code></td><td class="bad"><code>release-reservation</code></td></tr>
+            <tr><td><code>Charging</code></td><td>customer cancels / deadline</td><td><code>Compensating</code></td><td><code>Cancelled</code></td><td class="bad"><code>release-reservation</code>, <code>refund-payment</code></td></tr>
+            <tr><td><code>Paid</code></td><td>customer cancels</td><td><code>Compensating</code></td><td><code>Cancelled</code></td><td class="bad"><code>release-reservation</code>, <code>refund-payment</code></td></tr>
+            <tr><td><code>Compensating</code>, <code>Compensated</code>, no refund pending</td><td>late <code>payment.succeeded</code></td><td><code>Compensating</code></td><td><code>Cancelled</code></td><td class="bad"><code>refund-payment</code> again</td></tr>
+            <tr><td><code>Compensating</code></td><td>the last expected confirmation</td><td><code>Compensated</code></td><td><code>Cancelled</code></td><td>—</td></tr>
+            <tr><td><code>Paid</code></td><td>admin completes the order</td><td><code>Completed</code></td><td><code>Completed</code></td><td>—</td></tr>
+          </tbody>
+        </table></div>
+        <p>The final states are <code>Completed</code>, <code>Rejected</code> and <code>Compensated</code>. <code>Paid</code> is not final: the customer can still cancel and get a refund. A reply that does not fit the current state is ignored.</p>
+<pre><code><span class="c">// Order.Domain/OrderSaga.cs (shortened)</span>
+public SagaStep OnReserved(DateTimeOffset now) =&gt;
+    Move(SagaState.Reserving, SagaState.Charging, now, SagaCommand.ChargePayment);
+
+public SagaStep Cancel(DateTimeOffset now) =&gt; State switch
 {
-    if (Status == OrderStatus.Paid) return;                  <span class="c">// duplicate event — do nothing</span>
-    if (Status != OrderStatus.AwaitingPayment)
-        throw new InvalidStateTransition(Status, OrderStatus.Paid);
-    Status = OrderStatus.Paid;
-}</code></pre>
-        <p>The <code>Pending</code> or <code>AwaitingPayment</code> status acts as a <b>semantic lock</b>: while the saga is running, the order can't be changed or cancelled through the regular API. The client sees the order as "processing".</p>
+    SagaState.Reserving =&gt; Compensate(now, refund: false),
+    SagaState.Charging or SagaState.Paid =&gt; Compensate(now, refund: true),
+    _ =&gt; SagaStep.Ignored,
+};</code></pre>
 
-        <h3>Step types and the point of no return</h3>
+        <h3>Who leads a step</h3>
         <ul>
-          <li><b>Compensatable</b> — steps before the point of no return: creating the order and reserving stock. Each has an inverse operation.</li>
-          <li><b>Pivot</b> — payment. If it succeeds, the saga must run to completion. If it fails, all previous steps are compensated.</li>
-          <li><b>Retriable</b> — steps after the pivot: moving the order to <code>Paid</code>, the final stock deduction, later the email from Notification. They don't need to be undone; they're retried until they succeed.</li>
+          <li><b>A participant's reply</b> is led by the saga: it decides whether the reply fits the state, and the order follows.</li>
+          <li><b>An HTTP cancellation or completion, and the deadline</b> are led by the order: its rules decide whether the change is allowed, and the saga follows with commands.</li>
+          <li>If the order and the saga disagree, that is a bug. An exception is thrown, and nothing is applied halfway.</li>
+          <li>Both rows have an <code>xmin</code> version token. When two changes meet, the loser reads the rows again and checks the state again.</li>
         </ul>
-        <p>Hence the ordering rule: everything that's easy to undo happens before payment, and everything that's hard or impossible to undo (an email to the customer, shipping) happens after it.</p>
 
         <h3>Requirements for a compensation</h3>
         <ul>
-          <li><b>Idempotent.</b> <code>PaymentFailed</code> may arrive twice, but the reservation is released once. Protection is the inbox (<code>processed_messages</code>) plus a check of the reservation's state.</li>
-          <li><b>Cannot "fail".</b> A compensation never ends with a business error: on technical failures it's retried until it goes through. If releasing the reservation is impossible in principle, that's a bug, and the message goes to the DLQ for manual review.</li>
-          <li><b>Undoes the meaning, not the data.</b> Releasing a reservation returns the reserved quantity; it doesn't restore the old stock value, because other orders may have changed stock in the meantime.</li>
+          <li><b>Idempotent.</b> A repeated command with the same <code>eventId</code> is dropped by <code>processed_messages</code> and is not answered twice. In Inventory, a lock per order also stops two overlapping releases from returning the stock twice.</li>
+          <li><b>Confirmed.</b> Every compensation gets a reply, even when there was nothing to undo. The saga becomes <code>Compensated</code> only when every expected confirmation has arrived.</li>
+          <li><b>Ordered.</b> A compensating command goes to the same topic with the same key as the forward command, so the participant receives it after the forward command.</li>
+          <li><b>Undoes the meaning, not the data.</b> Releasing a reservation returns the reserved units; it does not restore an old stock value.</li>
         </ul>
-<pre><code><span class="c">// Inventory: PaymentFailed handler (inside the inbox transaction, as in the outbox section)</span>
-var reservation = await db.Reservations.SingleOrDefaultAsync(r =&gt; r.OrderId == evt.OrderId, ct);
-if (reservation is null || reservation.Status == ReservationStatus.Released)
-    return;                                     <span class="c">// nothing to release, or already released</span>
+<pre><code><span class="c">// Inventory: release-reservation handler (shortened, one transaction)</span>
+if (await transaction.IsProcessedAsync(command.EventId, ct))
+    return ReleaseReservationOutcome.Duplicate;        <span class="c">// already answered</span>
 
-reservation.Release();                          <span class="c">// available += reserved, status Released</span>
-db.Outbox.Add(OutboxMessage.From(new StockReleased(evt.OrderId)));
-await db.SaveChangesAsync(ct);</code></pre>
+var outcome = ReleaseReservationOutcome.NothingToRelease;
+var reservation = await transaction.GetReservationAsync(command.OrderId, ct);
+if (reservation is not null)
+{
+    var stocks = await transaction.LockStocksAsync(productIds, ct);
+    if (reservation.Release(stocks, now))
+        outcome = ReleaseReservationOutcome.Released;
+}
+transaction.Enqueue(InventoryEvents.ReservationReleased(command.OrderId, outcome, command.EventId, now), now);
+transaction.MarkProcessed(command.EventId, now);
+await transaction.CommitAsync(ct);</code></pre>
 
         <h3>When no reply ever comes: timeouts</h3>
-        <p>Choreography describes scenarios where an event arrives well. It's harder when Payment hangs and answers neither success nor failure. The stock then stays reserved forever. Deadlines are needed:</p>
         <ul>
-          <li>A reservation in Inventory stores <code>expires_at</code>, for example 15 minutes. A background job releases expired reservations and publishes <code>StockReleased</code>.</li>
-          <li>Order uses the same deadline to move a stuck order to <code>Cancelled</code>.</li>
-          <li>This creates a race: payment went through, but the reservation was already released by the timeout. It has to be handled explicitly: either Payment checks the deadline before charging, or a late <code>PaymentSucceeded</code> for a cancelled order triggers a refund (another compensation).</li>
+          <li><b>The saga deadline (FR-ORD-07).</b> A background job in Order runs every 15 seconds. It cancels sagas that are still in <code>Reserving</code> or <code>Charging</code> 5 minutes after they were created (the defaults) and starts compensation.</li>
+          <li><b>A stuck compensation</b> is not repeated automatically, because the command is still in its topic or in the DLQ. If a saga stays in <code>Compensating</code> without changes longer than the same period, Order logs a warning for it, once per process.</li>
         </ul>
+
+        <h3>Races</h3>
+        <div class="tbl-wrap"><table>
+          <thead><tr><th>Race</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>cancellation before the reservation is made</td><td class="ok"><code>release-reservation</code> is behind <code>reserve-stock</code> in the same partition: Inventory reserves (or refuses), then releases</td></tr>
+            <tr><td>cancellation while the charge is in progress</td><td class="ok"><code>refund-payment</code> is processed after <code>charge-payment</code>: the answer is <code>Refunded</code> or <code>NothingToRefund</code></td></tr>
+            <tr><td>the charge succeeded after <code>NothingToRefund</code> (possible during a rolling update of Payment)</td><td class="ok">the orchestrator sees the late <code>payment.succeeded</code> and sends <code>refund-payment</code> again</td></tr>
+            <tr><td>an HTTP cancellation and a reply at the same time</td><td class="ok"><code>xmin</code> lets one of them win; no command is lost</td></tr>
+          </tbody>
+        </table></div>
 
         <h3>What a saga doesn't give you: isolation</h3>
-        <p>A saga gives eventual atomicity (everything done or everything compensated) and consistency, but not isolation. Intermediate states are visible to others. While payment is in progress, stock is already reduced by the reservation, and another customer may see "out of stock" even though the reservation will be released a minute later. That's normal and expected. Countermeasures:</p>
-        <ul>
-          <li><b>Semantic lock</b> — intermediate statuses (<code>Pending</code>, <code>Reserved</code>) that other operations treat with care.</li>
-          <li><b>Reservation instead of deduction</b> — "available" and "reserved" are stored separately, so releasing a reservation doesn't overwrite other changes.</li>
-          <li><b>Row versions</b> (<code>xmin</code>/<code>RowVersion</code> in EF Core) — optimistic locking on stock rows for concurrent reservations.</li>
-        </ul>
+        <p>A saga gives eventual atomicity (everything done or everything compensated), but not isolation. While payment is in progress, the stock is already reduced by the reservation, and another customer may see "out of stock" even though the reservation is released a minute later. Inventory locks the stock rows (<code>SELECT … FOR UPDATE</code>) while it reserves, so two orders cannot take the same units.</p>
 
         <h3>How to trace a saga</h3>
-        <p>Since the logic is distributed, every event carries <code>orderId</code> as a correlation id and a <code>traceparent</code> header. With OpenTelemetry (phase 4) the whole saga shows up as one trace across Order → Inventory → Payment. Useful metrics: number of orders stuck in intermediate statuses for longer than N minutes, share of compensations, and DLQ size.</p>
+        <p>An administrator reads the saga state with <code>GET /api/v1/orders/{id}/saga</code>. Every message has <code>correlationId</code> = <code>orderId</code>, and a <code>traceparent</code> header links the publish and process spans in OpenTelemetry.</p>
 
         <h3>Choreography vs orchestration</h3>
         <div class="tbl-wrap"><table>
-          <thead><tr><th></th><th>Choreography (now)</th><th>Orchestration (later)</th></tr></thead>
+          <thead><tr><th></th><th>Choreography (before)</th><th>Orchestration (now)</th></tr></thead>
           <tbody>
-            <tr><td>Where the scenario logic lives</td><td>spread across service subscriptions</td><td>in one orchestrator (state machine)</td></tr>
-            <tr><td>Coupling</td><td>services don't know about each other, only about events</td><td>the orchestrator knows every participant</td></tr>
-            <tr><td>Timeouts and compensations</td><td>each service implements its own</td><td>described in one place</td></tr>
-            <tr><td>Understanding the scenario</td><td>from traces and documentation</td><td>from the orchestrator code</td></tr>
-            <tr><td>When it fits</td><td>2–4 steps, a simple linear flow</td><td>many steps, branching, complex compensations</td></tr>
+            <tr><td>Where the logic lives</td><td>spread across three services</td><td>one transition table in Order</td></tr>
+            <tr><td>What participants know</td><td>Order's events</td><td>only their own commands and replies</td></tr>
+            <tr><td>Topics</td><td>3</td><td>4</td></tr>
+            <tr><td>Messages on success</td><td>4</td><td>4</td></tr>
+            <tr><td>Messages on cancellation after payment</td><td>1</td><td>4 (2 commands + 2 confirmations)</td></tr>
+            <tr><td>Is the saga finished?</td><td>nobody knows</td><td>an explicit final state</td></tr>
+            <tr><td>A stuck compensation</td><td>not visible</td><td>visible: <code>Compensating</code> past the deadline</td></tr>
           </tbody>
         </table></div>
-        <p>In .NET, orchestration is usually built with MassTransit Saga State Machine or Wolverine sagas. The saga state is stored in the orchestrator's database, and it talks to participants through the same outbox and inbox.</p>
+        <p>Both versions passed the same E2E scenarios on the same infrastructure. Orchestration stays in <code>main</code>: a process with money, compensations and a deadline gains more from an explicit state than it loses from central coupling. The full comparison is in <code>docs/07-order-saga.md</code>. The state machine is our own code on top of <code>BuildingBlocks.Messaging</code>; Wolverine was considered and not chosen.</p>
       </div>
     </details>
   </section>
@@ -599,11 +642,11 @@ await db.SaveChangesAsync(ct);</code></pre>
       1: "Phase 1. React SPA, Gateway, Catalog and PostgreSQL. Everything runs with docker compose.",
       2: "Phase 2. Adds Keycloak (OIDC sign-in) and Basket with PostgreSQL and a Redis cache.",
       3: "Phase 3. Adds Order, Inventory and Kafka: the first events, outbox and idempotency.",
-      4: "Phase 4. No new boxes: observability (OpenTelemetry) and resilience (Polly) are added across all services.",
-      5: "Phase 5. The same set in local Kubernetes: ingress in front of the Gateway, pods, probes, HPA.",
-      6: "Phase 6. Adds Payment (a stub) and the saga between Order, Inventory and Payment.",
-      7: "Phase 7. The same system in Azure (AKS): databases, Redis and Kafka as pods. Short paid sessions with mandatory teardown.",
-      8: "Phase 8. Adds Notification; later MongoDB and Elasticsearch for notifications and search." }
+      4: "Phase 4. No new boxes on the diagram: observability (OpenTelemetry, with Aspire Dashboard as a local container), resilience of HTTP calls (Polly), and retries with a DLQ for Kafka consumers.",
+      5: "Phase 5. The same set in local Kubernetes: Envoy Gateway (Gateway API) as the entry point in front of web and Keycloak, pods, probes, HPA for Catalog and Basket.",
+      6: "Phase 6. Adds Payment (a stub) and the order saga: first choreography, now an orchestrator inside Order. Phase 6.1 adds the SPA pages for baskets, orders and administration.",
+      7: "Phase 7 (planned). The same system in Azure (AKS): databases, Redis and Kafka as pods. Short paid sessions with mandatory teardown.",
+      8: "Phase 8 (planned). Adds Notification, Elasticsearch for catalog search and MongoDB for a fitting case; the choice of stores needs an ADR." }
   };
   var MAX = { all: 99, 1: 1, 2: 2, 3: 3, 4: 3, 5: 3, 6: 6, 7: 6, 8: 8 };
   var ORDER = ["all", "1", "2", "3", "4", "5", "6", "7", "8"];
