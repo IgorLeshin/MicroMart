@@ -1,6 +1,6 @@
 # Glossary
 
-Status: Draft · Updated: 2026-11-29
+Status: Draft · Updated: 2026-12-01
 
 The "Russian" column gives the Russian word used for the term, to help read the English documents (ADR-0023); "—" means the English term is used as is.
 
@@ -14,7 +14,7 @@ The "Russian" column gives the Russian word used for the term, to help read the 
 | API Gateway | шлюз | The single entry point for clients: routing, authentication, limits |
 | BFF | — | Backend for Frontend — a server-side layer for a specific client; here the Gateway performs the sign-in and keeps the tokens on the server ([ADR-0014](adr/0014-spa-auth-bff-and-service-auth.md)) |
 | Database per service | БД на сервис | Each service owns its database; another service's database cannot be reached |
-| Cache-aside | — | Read the cache first; on a miss, read the database and put the value in the cache; on a write, delete the key |
+| Cache-aside | — | Read the cache first; on a miss, read the database and put the value in the cache. On a write, the classic variant deletes the key; Basket updates it instead: it commits to PostgreSQL, then writes the new value to Redis |
 | Snapshot | снимок | A copy of data at the moment of an event, for example the product name and price in an order |
 | Contract-first | — | The contract (OpenAPI, event schema) is written before the code |
 | Contract test | контрактный тест | A test that checks that a service matches its contract |
@@ -25,7 +25,7 @@ The "Russian" column gives the Russian word used for the term, to help read the 
 
 | Term | Russian | Meaning |
 |------|---------|---------|
-| Event | событие | A fact in the past tense that has already happened (`order.created`) |
+| Event | событие | A fact in the past tense that has already happened (`reservation.created`) |
 | Outbox | — | Writing an event in the same database transaction as the data change, with publishing to the broker afterwards |
 | Idempotency | идемпотентность | Running an operation again gives the same result as running it once |
 | At-least-once | хотя бы один раз | A "at least once" delivery guarantee: duplicates are possible |

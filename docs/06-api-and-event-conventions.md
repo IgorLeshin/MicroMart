@@ -1,6 +1,6 @@
 # 06. API and Event Conventions
 
-Status: Draft · Updated: 2026-10-04
+Status: Draft · Updated: 2026-12-01
 
 Shared rules for contracts. They apply to all services; a deviation is recorded in an ADR. The basis: [ADR-0012](adr/0012-contract-first.md).
 
@@ -56,7 +56,7 @@ In meaning it is compatible with CloudEvents 1.0 (`id`, `type`, `source`, `time`
   "eventType": "reservation.created",
   "eventVersion": 1,
   "occurredAt": "2026-09-21T10:15:00Z",
-  "producer": "order-service",
+  "producer": "inventory-service",
   "correlationId": "0192f0c8-....",
   "causationId": "0192f0c7-....",
   "data": { }
@@ -84,7 +84,7 @@ In meaning it is compatible with CloudEvents 1.0 (`id`, `type`, `source`, `time`
 
 - **At-least-once** delivery: duplicates are unavoidable, so a consumer is idempotent (the `processed_messages` table, keyed by `eventId`).
 - The publisher uses a transactional outbox (NFR-ARC-03).
-- Retries on error (phase 4; since phase 6 the shared `BuildingBlocks.Messaging.KafkaConsumerService`, the DLQ topic is `<topic of the original message>.dlq`; the DLQ topics and the topics themselves are created by the broker on the first write — `auto.create.topics.enable=true`, the Kafka default, checked on the phase 5 cluster; if it is switched off, `*.dlq` must be created in advance, otherwise a poison message blocks its partition in a "DLQ unavailable" loop): up to 5 attempts (`KafkaRetryPolicy.Default.MaxAttempts`) with an exponential pause between them (1s/2s/4s/8s, without Polly — this is not an HTTP call but a blocking `IConsumer.Consume` loop; the retries are counted in memory by `TopicPartitionOffset` and are reset when the process restarts). After the 5th failed attempt the payload goes as is to `<topic>.dlq` with the headers `x-original-topic`/`x-attempts`/`x-failure-reason` (only the exception type, not the `Message` — NFR-SEC-06), the offset is committed, consumption continues. If publishing to the DLQ itself fails (the broker is unavailable), the offset is not committed — the attempt is not lost but is repeated on the next poll; because there is one consumer and it reads the partition in order, this deliberately means a pause for *all* following `order.created` messages, not only for the problem one (the at-least-once guarantee matters more than the DLQ's own availability — an unavailable DLQ already means a wider broker failure, not an isolated problem). The DLQ is monitored by the counter `micromart.kafka.dead_lettered` (`System.Diagnostics.Metrics`, exported to Aspire Dashboard through `BuildingBlocks.Observability`).
+- Retries on error (phase 4; since phase 6 the shared `BuildingBlocks.Messaging.KafkaConsumerService`, the DLQ topic is `<topic of the original message>.dlq`; the DLQ topics and the topics themselves are created by the broker on the first write — `auto.create.topics.enable=true`, the Kafka default, checked on the phase 5 cluster; if it is switched off, `*.dlq` must be created in advance, otherwise a poison message blocks its partition in a "DLQ unavailable" loop): up to 5 attempts (`KafkaRetryPolicy.Default.MaxAttempts`) with an exponential pause between them (1s/2s/4s/8s, without Polly — this is not an HTTP call but a blocking `IConsumer.Consume` loop; the retries are counted in memory by `TopicPartitionOffset` and are reset when the process restarts). After the 5th failed attempt the payload goes as is to `<topic>.dlq` with the headers `x-original-topic`/`x-attempts`/`x-failure-reason` (only the exception type, not the `Message` — NFR-SEC-06), the offset is committed, consumption continues. If publishing to the DLQ itself fails (the broker is unavailable), the offset is not committed — the attempt is not lost but is repeated on the next poll; because there is one consumer and it reads the partition in order, this deliberately means a pause for *all* following messages of that partition, not only for the problem one (the at-least-once guarantee matters more than the DLQ's own availability — an unavailable DLQ already means a wider broker failure, not an isolated problem). The DLQ is monitored by the counter `micromart.kafka.dead_lettered` (`System.Diagnostics.Metrics`, exported to Aspire Dashboard through `BuildingBlocks.Observability`).
 - Order is guaranteed only within one partition, that is, one aggregate. The logic must not depend on the order between different aggregates.
 - **Dispatching by `eventType` (since phase 6).** One topic holds several message types (`inventory.reservation.v1`: `reservation.created`, `reservation.rejected`, `reservation.released`; the command topics as well), and every consumer sees all of them. A consumer first reads `eventType` and only then parses `data` by the schema of that type; a type it does not handle is acknowledged (commit offset) with no action and no DLQ — this is a normal situation, not an error. A new type is published to an existing topic only after all its consumers can skip unknown types. The saga topics and events: [07-order-saga.md](07-order-saga.md#topics-and-events).
 
