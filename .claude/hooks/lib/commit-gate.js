@@ -1,9 +1,20 @@
 // Pure logic for the PreToolUse commit gate (see check-prompt-journal.js).
+// The prompt journal is local only (not in git): a code commit must carry a
+// 'Prompt: PR-NNNN' trailer that names an entry of the local journal.
 
-const JOURNAL_PATTERN = /^docs\/prompts\/phase-[^/]+\.md$/;
-const TRAILER_PATTERN = /Prompt:\s*PR-\d{4}/;
+const JOURNAL_PREFIX = "docs/prompts/";
+const TRAILER_PATTERN = /Prompt:\s*(PR-\d{4})\b/g;
+const ENTRY_HEADING = /^##\s+(PR-\d{4})\b/gm;
 const EXEMPT_PREFIXES = ["docs/", ".claude/", ".github/"];
-const EXEMPT_FILES = new Set(["README.md", "CLAUDE.md", ".gitignore", ".gitattributes", ".editorconfig"]);
+const EXEMPT_FILES = new Set([
+  "README.md",
+  "CLAUDE.md",
+  "LICENSE",
+  "SECURITY.md",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+]);
 
 function isGitCommit(command) {
   return /\bgit\s+commit\b/.test(command);
@@ -19,27 +30,35 @@ function isExempt(file) {
   return EXEMPT_FILES.has(file) || EXEMPT_PREFIXES.some((p) => file.startsWith(p));
 }
 
-function evaluateCommit({ command, files }) {
+// The entry IDs of a journal file: only the '## PR-NNNN' headings count.
+function journalIds(text) {
+  return new Set([...text.matchAll(ENTRY_HEADING)].map((m) => m[1]));
+}
+
+function block(reason) {
+  return { allow: false, reason };
+}
+
+function evaluateCommit({ command, files, journalIds: known }) {
   if (!isGitCommit(command)) return { allow: true };
+
+  if (files.some((f) => f.startsWith(JOURNAL_PREFIX))) {
+    return block("Blocked: the prompt journal (docs/prompts/) is local only and must not be committed. Unstage it.");
+  }
   if (files.every(isExempt)) return { allow: true };
 
-  if (!files.some((f) => JOURNAL_PATTERN.test(f))) {
-    return {
-      allow: false,
-      reason:
-        "Blocked: the commit changes code but no prompt journal (docs/prompts/phase-*.md) " +
-        "is part of it. Add or update the journal entry for this work first.",
-    };
+  const trailers = [...command.matchAll(TRAILER_PATTERN)].map((m) => m[1]);
+  if (trailers.length === 0) {
+    return block("Blocked: the commit changes code; its message needs a trailer 'Prompt: PR-NNNN' (e.g. Prompt: PR-0007).");
   }
-  if (!TRAILER_PATTERN.test(command)) {
-    return {
-      allow: false,
-      reason:
-        "Blocked: the commit message needs a trailer 'Prompt: PR-NNNN' " +
-        "referencing the journal entry (e.g. Prompt: PR-0007).",
-    };
+  const missing = trailers.filter((id) => !known.has(id));
+  if (missing.length > 0) {
+    return block(
+      `Blocked: ${missing.join(", ")} has no entry in the local prompt journal (docs/prompts/phase-*.md). ` +
+        "Add the entry first.",
+    );
   }
   return { allow: true };
 }
 
-module.exports = { isGitCommit, stagesInline, evaluateCommit };
+module.exports = { isGitCommit, stagesInline, evaluateCommit, journalIds };

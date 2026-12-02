@@ -11,8 +11,8 @@ node_modules/
 dist/
 coverage/
 
-# Prompt journal: raw capture is local only
-docs/prompts/.raw/
+# Prompt journal: local only, including the raw capture (ADR-0024)
+docs/prompts/
 
 # Russian reading mirror: generated locally by /ru (ADR-0023)
 docs/.ru/

@@ -1,6 +1,6 @@
 # 02. Roadmap
 
-Status: Draft · Updated: 2026-12-01
+Status: Draft · Updated: 2026-12-02
 
 Estimates in "days" are working days of ~4 hours. The estimates are rough and the deadlines are not critical; in total about 56–76 working days (3–4 calendar months) without a buffer. A phase is closed only when its **exit criteria** are met and the documents are in sync with the code.
 
@@ -46,7 +46,7 @@ A phase does not start while its decisions are in the Proposed status.
 ## Phase 0. Documentation and preparation
 
 **Goal:** record the requirements, the architecture and the decisions before the code.
-**Content:** documents 00–06, the glossary, ADRs 0001–0016, CLAUDE.md, `git init`, `.gitattributes`, `.editorconfig`, the prompt journal with hooks (`docs/prompts/`, `.claude/hooks/`).
+**Content:** documents 00–06, the glossary, ADRs 0001–0016, CLAUDE.md, `git init`, `.gitattributes`, `.editorconfig`, the prompt journal with hooks (`docs/prompts/`, `.claude/hooks/`; the journal is local only since 2026-12-02, ADR-0024).
 **Exit:** the project owner has accepted the documents; the ADRs marked "before phase 1" are accepted; the first commit is made.
 
 ## Phase 1. Walking skeleton

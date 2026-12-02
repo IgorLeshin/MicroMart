@@ -9,18 +9,17 @@ A learning e-commerce system built from microservices. The goal is learning, not
 - **Pace:** ~4 hours a day, deadlines are not critical. We work in small steps by the phases of [docs/02-roadmap.md](docs/02-roadmap.md). We do not run ahead into the next phase.
 - **Language ([ADR-0023](docs/adr/0023-english-repository-language.md)):**
   - Talk to the user in **Russian**: chat replies, explanations, questions, review summaries.
-  - Everything written into the repository is in **English**: documents, ADRs, contracts, code, comments, log messages, commit messages, the prompt journal. Plain technical English — short sentences, no idioms, one term for one concept ([glossary](docs/glossary.md)). Verbatim prompts quoted in the journal stay in the language they were written in.
+  - Everything written into the repository is in **English**: documents, ADRs, contracts, code, comments, log messages, commit messages, and also the local prompt journal. Plain technical English — short sentences, no idioms, one term for one concept ([glossary](docs/glossary.md)). Verbatim prompts quoted in the journal stay in the language they were written in.
   - A code comment that cites a document quotes its English heading.
   - The Russian reading copy of the documentation is `docs/.ru/` (local, not in git, never edited by hand). After changing an English document, offer the user `/ru <file>` to refresh its copy; `node .claude/skills/ru/ru-mirror.js status` lists stale copies.
 
 ## Prompt journal
 
-How it works is described in [docs/prompts/README.md](docs/prompts/README.md). What Claude does:
+The whole journal `docs/prompts/` is **local only**: it is in `.gitignore` and was removed from the git history ([ADR-0024](docs/adr/0024-public-repository.md)). How it works is described in the local file `docs/prompts/README.md`. What Claude does:
 
-- After an implementation prompt (a feature, a fix, a refactoring) has been carried out, Claude adds an entry to `docs/prompts/phase-*.md` using the [template](docs/prompts/TEMPLATE.md): the ID `PR-NNNN` (the next in order), the phase, the requirements, the verbatim prompt from `docs/prompts/.raw/`, the outcome, the lessons. Discussions and questions are not logged.
-- A code commit includes the updated journal and the trailer `Prompt: PR-NNNN` in the message, otherwise the hook blocks the commit.
+- After an implementation prompt (a feature, a fix, a refactoring) has been carried out, Claude adds an entry to `docs/prompts/phase-*.md` using the template `docs/prompts/TEMPLATE.md`: the ID `PR-NNNN` (the next in order), the phase, the requirements, the verbatim prompt from `docs/prompts/.raw/`, the outcome, the lessons. Discussions and questions are not logged.
+- A code commit has the trailer `Prompt: PR-NNNN` in the message, and that entry must exist in the local journal; otherwise the hook blocks the commit. The hook also blocks a commit that stages anything under `docs/prompts/`.
 - When a new phase starts, Claude updates `docs/prompts/CURRENT_PHASE` and creates the phase journal.
-- The raw log `docs/prompts/.raw/` does not go into git.
 
 ## Contracts and decisions
 

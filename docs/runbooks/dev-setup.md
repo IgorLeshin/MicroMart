@@ -1,6 +1,6 @@
 # Runbook: setting up a work machine
 
-Status: Draft · Updated: 2026-11-29
+Status: Draft · Updated: 2026-12-02
 
 How to set up development on a new machine (for example, on a work laptop) and how to switch between machines safely.
 
@@ -23,7 +23,7 @@ The project hooks (`.claude/hooks/`) and the `/ru` skill (`.claude/skills/ru/`) 
 gh auth login
 gh repo clone IgorLeshin/MicroMart
 cd MicroMart
-node --test ".claude/hooks/__tests__/*.test.js" ".claude/skills/ru/__tests__/*.test.js"   # 30 tests must pass
+node --test ".claude/hooks/__tests__/*.test.js" ".claude/skills/ru/__tests__/*.test.js"   # 37 tests must pass
 ```
 
 Then open the folder in VS Code or start Claude Code in the repository root. Claude Code may ask you to trust the project and its hooks: confirm.
@@ -40,14 +40,14 @@ The first prompt in a new session, so that Claude restores the context:
 |---------------------------|---------------|
 | All documentation, ADRs, the roadmap | Claude's memory (`~/.claude/projects/...`): the main rules are already duplicated in `CLAUDE.md` |
 | `CLAUDE.md`, `.claude/settings.json`, hooks, skills | Personal settings: global ones (`~/.claude/rules/`, `~/.claude/settings.json`) and the project-local `.claude/settings.local.json` (the chat language, `"language": "russian"`): each machine has its own |
-| The prompt journal by phase (`docs/prompts/phase-*.md`) | The raw log `docs/prompts/.raw/` (local, in `.gitignore`) |
-| The current phase file `docs/prompts/CURRENT_PHASE` | The Russian mirror `docs/.ru/` (local, in `.gitignore`, rebuilt with `/ru`) |
+| | The whole prompt journal `docs/prompts/`: the phase journals, `CURRENT_PHASE`, the raw log `.raw/` (local, in `.gitignore`, [ADR-0024](../adr/0024-public-repository.md)); copy the folder by hand to continue on another machine |
+| | The Russian mirror `docs/.ru/` (local, in `.gitignore`, rebuilt with `/ru`) |
 | | The artifact with the architecture diagram (it is in your claude.ai account, reachable by the link in `03-architecture-overview.md`) |
 
 ## Rules for switching between machines
 
-1. **Leaving a machine:** commit and push everything, including unfinished work (in a separate `wip/...` branch if it is not ready).
-2. **Arriving at a machine:** `git pull` before starting work.
+1. **Leaving a machine:** commit and push everything, including unfinished work (in a separate `wip/...` branch if it is not ready). Copy `docs/prompts/` to the other machine (it is not in git).
+2. **Arriving at a machine:** `git pull` before starting work, and put the copied `docs/prompts/` in place. Without it the commit hook blocks code commits, because it cannot find the `PR-NNNN` entry.
 3. We do not work on two machines at once, otherwise the `PR-NNNN` counter in the prompt journal may diverge.
 4. Secrets and `.env` do not move through git; on each machine they are created from `.env.example`.
 
