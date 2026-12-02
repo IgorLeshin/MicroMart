@@ -1,6 +1,6 @@
 # 03. Architecture Overview
 
-Status: Draft · Updated: 2026-11-30
+Status: Draft · Updated: 2026-12-02
 
 The target architecture. It is built step by step following the [roadmap](02-roadmap.md); in each phase only part of it exists. Phases 1–6.1 are built; phases 7 (Azure) and 8 (Notification, MongoDB, Elasticsearch) are planned. A visual version with a phase switch: the artifact "MicroMart architecture" (https://claude.ai/artifact/1CQBbiQ9hLz1UrzXaLgK7Z) and its English copy in the repository, [architecture/index.html](architecture/index.html) (open it in a browser; updated on 2026-11-30). The source of truth is this document.
 
@@ -75,7 +75,7 @@ Our own services today: Gateway, Catalog, Basket, Order, Inventory and Payment. 
 
 | Concern | Approach | Phase |
 |---------|----------|-------|
-| Authentication | Keycloak, OIDC; the Gateway as a BFF for the SPA. The Gateway adds the access token to proxied requests, and each service validates the JWT itself (ADR-0014) | 2 |
+| Authentication | Keycloak, OIDC; the Gateway as a BFF for the SPA. The Gateway adds the access token to proxied requests, and each service validates the JWT itself (ADR-0014). The sign-in step by step, and where the tokens are at each step: the artifact "Token Boundary" (https://claude.ai/artifact/7CBMaJ6u6FvEFJAKu6uvoS) and its English copy in the repository, [architecture/token-boundary.html](architecture/token-boundary.html) (open it in a browser; checked against the code on 2026-12-02) | 2 |
 | Observability | OpenTelemetry (OTLP) in the Gateway and the services; locally Aspire Dashboard (ADR-0019) | 4 |
 | Configuration | Environment variables, secrets outside git | 1 |
 | Database migrations | EF Core migrations, applied by a separate job (a one-off container in Compose, a `Job` in Kubernetes); at startup only with `dotnet run` in Development | 1 |

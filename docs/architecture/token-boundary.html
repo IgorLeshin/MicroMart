@@ -1,0 +1,185 @@
+<!doctype html><html lang="en"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Token Boundary</title>
+<style>
+  :root {
+    --bg: #faf9f6;
+    --surface: #ffffff;
+    --ink: #1f2320;
+    --muted: #5c655f;
+    --border: #ced3cb;
+    --accent: #0f6e64;
+    --accent-soft: #e4f2ef;
+    --mono-bg: #f1efe8;
+    --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171a; --surface: #1b1f22; --ink: #e8eae4; --muted: #98a29a;
+      --border: #333a3d; --accent: #4fd1c5; --accent-soft: #1c3330; --mono-bg: #20252a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171a; --surface: #1b1f22; --ink: #e8eae4; --muted: #98a29a;
+    --border: #333a3d; --accent: #4fd1c5; --accent-soft: #1c3330; --mono-bg: #20252a;
+  }
+
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); }
+  .page { max-width: 880px; margin: 0 auto; padding: 40px 16px 56px; }
+  .eyebrow { margin: 0 0 6px; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0 0 14px; font-size: clamp(28px, 5vw, 36px); font-weight: 600; text-wrap: balance; }
+  .intro { margin: 0 0 32px; max-width: 65ch; font-size: 16px; line-height: 1.55; color: var(--muted); }
+  figure { margin: 0 0 36px; }
+  .diagram-frame { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; overflow-x: auto; }
+  .diagram-frame svg { min-width: 640px; }
+  svg { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: 14px; font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 65ch; }
+
+  .box-title { font: 600 14px var(--font-sans); fill: var(--ink); }
+  .box-sub { font: 400 11.5px var(--font-sans); fill: var(--muted); }
+  .box-sub-mono { font: 400 10px var(--font-mono); fill: var(--muted); }
+  .box-sub-accent { font: 500 11.5px var(--font-sans); fill: var(--accent); }
+  .arrow-label { font: 500 11.5px var(--font-sans); fill: var(--ink); }
+  .arrow-label-muted { font: 400 11px var(--font-sans); fill: var(--muted); }
+  .group-label { font: 500 11px var(--font-sans); fill: var(--muted); font-style: italic; }
+  .legend-label { font: 400 11px var(--font-sans); fill: var(--muted); }
+
+  ol.steps { padding-left: 22px; margin: 0 0 28px; display: flex; flex-direction: column; gap: 12px; }
+  ol.steps li { font-size: 15px; line-height: 1.55; }
+  ol.steps li::marker { font-family: var(--font-mono); color: var(--accent); font-weight: 600; }
+
+  code { font-family: var(--font-mono); font-size: 0.9em; background: var(--mono-bg); padding: 0.1em 0.4em; border-radius: 4px; }
+  .footnote { font-size: 13.5px; line-height: 1.6; color: var(--muted); border-top: 1px solid var(--border); padding-top: 16px; max-width: 65ch; }
+  .footnote + .footnote { border-top: none; padding-top: 0; }
+</style>
+
+<div class="page">
+  <p class="eyebrow">MicroMart · Keycloak integration</p>
+  <h1>Token Boundary</h1>
+  <p class="intro">
+    Keycloak is a separate identity server, not a MicroMart service. The Gateway is its
+    confidential OIDC client and runs the whole sign-in for the SPA (the BFF pattern,
+    ADR-0014). The diagram shows one thing: at each step, where the access token (a JWT)
+    is and who can see it. The setup shown is Docker Compose.
+  </p>
+
+  <figure>
+    <div class="diagram-frame">
+      <svg viewBox="0 0 1000 390" role="img" aria-label="Sequence diagram: the browser signs in through the Gateway, which redirects it to Keycloak, exchanges the returned code for tokens server to server and keeps the tokens out of the browser. The services validate the JWT themselves with Keycloak's signing keys.">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink)"></path>
+          </marker>
+        </defs>
+
+        <!-- group boundary: downstream services -->
+        <rect x="280" y="272" width="490" height="98" rx="14" style="fill:none;stroke:var(--border);stroke-width:1.5;stroke-dasharray:6 5"></rect>
+        <text x="525" y="286" text-anchor="middle" class="group-label">services: each one validates the JWT itself</text>
+
+        <!-- Row 1 boxes -->
+        <rect x="20" y="70" width="190" height="90" rx="12" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"></rect>
+        <text x="115" y="97" text-anchor="middle" class="box-title">Browser (SPA)</text>
+        <text x="115" y="116" text-anchor="middle" class="box-sub">React + TS · no token</text>
+        <text x="115" y="134" text-anchor="middle" class="box-sub-accent">+ Keycloak SSO cookie (step 2)</text>
+
+        <rect x="390" y="70" width="220" height="90" rx="12" style="fill:var(--surface);stroke:var(--accent);stroke-width:2.5"></rect>
+        <text x="500" y="97" text-anchor="middle" class="box-title">Gateway</text>
+        <text x="500" y="116" text-anchor="middle" class="box-sub">YARP + BFF</text>
+        <text x="500" y="134" text-anchor="middle" class="box-sub-accent">holds the tokens (server side)</text>
+
+        <rect x="760" y="70" width="210" height="90" rx="12" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"></rect>
+        <text x="865" y="93" text-anchor="middle" class="box-title">Keycloak</text>
+        <text x="865" y="111" text-anchor="middle" class="box-sub-mono">realm: micromart</text>
+        <text x="865" y="127" text-anchor="middle" class="box-sub-mono">internal :8080 · public :8081</text>
+
+        <!-- Row 2 boxes -->
+        <rect x="300" y="290" width="170" height="70" rx="12" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"></rect>
+        <text x="385" y="318" text-anchor="middle" class="box-title">Catalog · Basket</text>
+        <text x="385" y="335" text-anchor="middle" class="box-sub">validate the JWT</text>
+
+        <rect x="490" y="290" width="270" height="70" rx="12" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"></rect>
+        <text x="625" y="318" text-anchor="middle" class="box-title">Order · Inventory · Payment</text>
+        <text x="625" y="335" text-anchor="middle" class="box-sub">validate the JWT</text>
+
+        <rect x="790" y="290" width="160" height="70" rx="12" style="fill:var(--surface);stroke:var(--border);stroke-width:1.5"></rect>
+        <text x="870" y="318" text-anchor="middle" class="box-title">PostgreSQL</text>
+        <text x="870" y="335" text-anchor="middle" class="box-sub">postgres-keycloak</text>
+
+        <!-- Arrow 1: Browser -> Gateway -->
+        <line x1="210" y1="100" x2="386" y2="100" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <text x="298" y="92" text-anchor="middle" class="arrow-label">1 · GET /bff/login</text>
+
+        <!-- Arrow 5: Gateway -> Browser -->
+        <line x1="390" y1="132" x2="214" y2="132" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <text x="298" y="148" text-anchor="middle" class="arrow-label">5 · Set-Cookie mm.session</text>
+
+        <!-- Arrow 2: Browser -> Keycloak, sign-in redirect -->
+        <path d="M115,70 Q490,10 861,68" style="fill:none;stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></path>
+        <text x="490" y="24" text-anchor="middle" class="arrow-label">2 · redirect → :8081 sign-in page</text>
+
+        <!-- Arrow 3: Keycloak -> Gateway, callback with code -->
+        <path d="M800,70 Q700,38 604,68" style="fill:none;stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></path>
+        <text x="700" y="57" text-anchor="middle" class="arrow-label-muted">3 · ?code=… (via the browser)</text>
+
+        <!-- Arrow 4: Gateway -> Keycloak, code exchange (server to server) -->
+        <line x1="610" y1="145" x2="756" y2="145" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <text x="683" y="160" text-anchor="middle" class="arrow-label-muted">4 · exchange the code (internal :8080)</text>
+
+        <!-- Arrow 6: Gateway -> services -->
+        <line x1="430" y1="160" x2="390" y2="288" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <line x1="570" y1="160" x2="612" y2="288" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <text x="500" y="222" text-anchor="middle" class="arrow-label">6 · Authorization: Bearer &lt;JWT&gt;</text>
+
+        <!-- Arrow 7: services -> Keycloak, JWKS (dashed) -->
+        <line x1="450" y1="290" x2="796" y2="162" style="stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4" marker-end="url(#arrow)"></line>
+        <line x1="710" y1="290" x2="896" y2="162" style="stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4" marker-end="url(#arrow)"></line>
+        <text x="760" y="252" text-anchor="middle" class="arrow-label-muted">7 · signing keys (JWKS, internal :8080)</text>
+
+        <!-- Keycloak -> its own PostgreSQL -->
+        <line x1="865" y1="160" x2="869" y2="288" style="stroke:var(--ink);stroke-width:1.8" marker-end="url(#arrow)"></line>
+        <text x="925" y="228" text-anchor="middle" class="arrow-label-muted">realm, users, sessions</text>
+
+        <!-- legend -->
+        <line x1="24" y1="380" x2="52" y2="380" style="stroke:var(--ink);stroke-width:1.8"></line>
+        <text x="58" y="384" class="legend-label">request / response</text>
+        <line x1="24" y1="366" x2="52" y2="366" style="stroke:var(--muted);stroke-width:1.6;stroke-dasharray:5 4"></line>
+        <text x="58" y="370" class="legend-label">reading the signing keys only</text>
+      </svg>
+    </div>
+    <figcaption>
+      The browser holds only a session cookie. Keycloak issues the tokens. Only the Gateway
+      exchanges the code for them and stores them. Every service validates the JWT again itself
+      and does not simply trust the Gateway. Not drawn: the browser reaches the Gateway through
+      <code>web</code> (nginx, <code>localhost:3000</code>), which forwards <code>/bff/</code>,
+      <code>/signin-oidc</code>, <code>/signout-callback-oidc</code> and <code>/api/v1/</code> to it.
+    </figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li>The browser opens <code>GET /bff/login</code>. This is a full-page navigation (<code>window.location</code>), not a fetch call (<code>src/Gateway/Auth/AuthEndpoints.cs</code>).</li>
+    <li>The Gateway answers with a redirect to the public Keycloak sign-in page (<code>localhost:8081</code>), with PKCE. The browser now talks to Keycloak directly and gets <strong>Keycloak's own SSO cookie</strong>. It is separate from the Gateway session cookie. <code>/bff/logout</code> ends both sessions; without the Keycloak sign-out, the next <code>/bff/login</code> would sign the user in again without showing the form.</li>
+    <li>After the password check, Keycloak redirects the browser back to the Gateway callback (<code>/signin-oidc</code>) with a one-time authorization code in the query string.</li>
+    <li>The Gateway exchanges the code for the tokens (access, refresh, ID). It calls Keycloak directly over the internal Docker network (<code>http://keycloak:8080</code>) and authenticates with the client secret of <code>gateway-bff</code>. This call never goes through the browser.</li>
+    <li>The Gateway sets its own session cookie <code>mm.session</code> (<code>HttpOnly</code>, <code>SameSite=Lax</code>). The cookie holds only a session key. The tokens stay on the server in <code>InMemoryTicketStore</code>, so the JavaScript of the SPA never sees them. A restart of the Gateway signs everyone out.</li>
+    <li>On every later API call the browser sends only its cookie (and the CSRF header for changing requests). The Gateway removes any <code>Authorization</code> header that the client sent, takes the access token from the session and adds it as <code>Authorization: Bearer &lt;JWT&gt;</code> when it proxies the request to a service. The access token lives 5 minutes; the Gateway refreshes it with the refresh token before it expires.</li>
+    <li>Each service validates the JWT signature itself with Keycloak's signing keys (JWKS) and checks the issuer. It reads the keys over the internal network and caches them, so it does not call Keycloak on every request. This is defense in depth: the services do not rely only on the Gateway (ADR-0014).</li>
+  </ol>
+
+  <p class="footnote">
+    The realm is code, not clicks: the roles, the <code>gateway-bff</code> client, the service
+    clients <code>basket-service</code> and <code>order-service</code> (Client Credentials, used by
+    Basket and Order for their calls to Catalog; not drawn) and the test users
+    <code>customer1</code> and <code>admin1</code> are in
+    <code>deploy/compose/keycloak/micromart-realm.json</code>, imported on the first start.
+    Keycloak keeps its data in its own PostgreSQL (<code>postgres-keycloak</code>): the same
+    database-per-service rule as in the rest of MicroMart, and nothing else reads it. To see the
+    flow live, open the <strong>Sessions</strong> and <strong>Events</strong> pages of the Keycloak
+    admin console while you go through steps 1–5.
+  </p>
+  <p class="footnote">
+    Repository copy of the artifact "Token Boundary", checked against the code on 2026-12-02.
+    The source of truth is ADR-0014 and <code>docs/03-architecture-overview.md</code>.
+  </p>
+</div>
+
+</body></html>
