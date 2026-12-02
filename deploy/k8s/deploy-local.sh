@@ -72,10 +72,18 @@ build_and_push web/Dockerfile                          web
 # a workaround.
 echo "==> Deleting any previous migrate/seed Jobs (Job specs are immutable)"
 kubectl delete job -n micromart --ignore-not-found \
-  catalog-init basket-migrate order-migrate inventory-migrate payment-migrate
+  catalog-init basket-migrate order-migrate inventory-migrate payment-migrate kafka-topics
 
 echo "==> Applying deploy/k8s/overlays/local"
 kubectl apply -k deploy/k8s/overlays/local
+
+# docs/04 "Kafka topics" (PR-0103): the consumers must subscribe after their
+# topics exist, otherwise a topic created later reaches them only on the next
+# metadata refresh (5 minutes). A consumer pod is ready without its topics,
+# so readiness cannot order this - wait here, before the restart below
+# recreates the consumer pods.
+echo "==> Waiting for the Kafka topics Job"
+kubectl wait --for=condition=complete --timeout=300s -n micromart job/kafka-topics
 
 # The tag never changes (:local), so `kubectl apply` sees an unchanged pod
 # template and keeps the old pods running the old image - a rebuild alone

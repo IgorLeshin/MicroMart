@@ -254,6 +254,27 @@ services:
       start_period: 30s
       retries: 15
 
+  # docs/04 "Kafka topics" (PR-0103): creates every topic a service
+  # subscribes to before that service starts. With auto-creation alone a
+  # topic appears only on its first write, and a consumer that subscribed
+  # earlier is assigned it only on its next metadata refresh (5 minutes by
+  # default) - on an empty broker (CI) an order stayed Confirmed after the
+  # charge. One partition, replication factor 1: what the broker would create
+  # itself. Keep the list in step with deploy/k8s/base/kafka/topics-job.yaml.
+  kafka-init:
+    image: apache/kafka:3.9.0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        for topic in inventory.commands.v1 payments.commands.v1 inventory.reservation.v1 payments.payment.v1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   postgres-order:
     image: postgres:18-alpine
     environment:
@@ -313,8 +334,8 @@ services:
     depends_on:
       order-migrator:
         condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
       catalog-api:
@@ -375,8 +396,8 @@ services:
     depends_on:
       inventory-migrator:
         condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
 
@@ -437,8 +458,8 @@ services:
     depends_on:
       payment-migrator:
         condition: service_completed_successfully
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       keycloak:
         condition: service_healthy
 

@@ -130,6 +130,16 @@ PostgreSQL (one per service + Keycloak) and Kafka get a `PersistentVolumeClaim` 
 
 Compose uses `depends_on: condition: service_completed_successfully` for one-off containers (`*-migrator`, `catalog-seeder`) — a Kubernetes Deployment has no such waiting primitive. Migrations and seed become `Job` resources. Kustomize cannot order things, so `deploy/k8s/deploy-local.sh` applies the whole overlay (the Jobs and the Deployments at the same time), then waits with `kubectl wait --for=condition=complete` on the Jobs and `rollout status` on the Deployments: until the migration has run, the API pod does not pass readiness (`/health/ready` checks the database) and gets no traffic, and on failure it restarts — this is the replacement for `service_completed_successfully`. *Clarified at the phase close (PR-0077): the original convention described a strict order "Job → wait → apply Deployment"; what is implemented is an order through waiting for readiness.* The EF Core migrations and the seed are already idempotent (PR-0011, PR-0012) — an accidental rerun of a Job is not dangerous.
 
+### Kafka topics
+
+Every topic that a service subscribes to is created before that service starts (PR-0103): `inventory.commands.v1`, `payments.commands.v1`, `inventory.reservation.v1`, `payments.payment.v1` — one partition, replication factor 1, as the broker would create them itself. The reason: with auto-creation, a topic appears only on the first write. A consumer that subscribed before that gets `Unknown topic or partition` and is assigned the topic only on its next metadata refresh (`topic.metadata.refresh.interval.ms`, 5 minutes by default). On an empty broker an order then stays `Confirmed` for minutes after the charge (docs/07, step 11).
+
+- Compose: the one-off container `kafka-init` (the `apache/kafka` image, `kafka-topics.sh --create --if-not-exists`); `order-api`, `inventory-api` and `payment-api` wait for it with `service_completed_successfully`.
+- Kubernetes: the `Job` `kafka-topics` in `base/kafka`. Readiness does not help here, because a consumer pod is ready without its topics. So `deploy-local.sh` waits for this Job **before** `rollout restart`: the restarted pods subscribe when the topics already exist. A plain `kubectl apply -k` without the script leaves the consumers of a brand-new cluster with the 5-minute delay.
+- The list of topics is written twice (compose and the Job) — the same duplication as the rest of the compose and k8s configuration. A new consumed topic is added to both.
+- `--if-not-exists` makes a rerun harmless; the topics live in the Kafka volume/PVC.
+- The `.dlq` topics are not in the list: no service consumes them, and the broker creates them on the first write. Phase 7 switches auto-creation off and adds them (roadmap).
+
 ### Probes
 
 All five .NET services already expose `/health/live` (the process is alive) and `/health/ready` (ready to take traffic, including degraded database/dependencies — `Degraded` does not fail readiness, see phase 4) on port 8080 — no new endpoints are needed for the probes. `livenessProbe` → `/health/live`, `readinessProbe` → `/health/ready`.

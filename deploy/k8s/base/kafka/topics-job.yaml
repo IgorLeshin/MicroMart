@@ -1,0 +1,34 @@
+# docs/04 "Kafka topics" (PR-0103): creates every topic a service subscribes
+# to, same as compose's kafka-init - keep the two lists in step. A consumer
+# pod is ready without its topics, so readiness cannot order this:
+# deploy-local.sh waits for this Job before it restarts the consumers.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topics
+  namespace: micromart
+spec:
+  backoffLimit: 3
+  # Below deploy-local.sh's 300s wait, so the Job fails (and says why) before
+  # the wait times out with a generic message.
+  activeDeadlineSeconds: 240
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: kafka-topics
+          image: apache/kafka:3.9.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              # The broker may still be starting (fresh PVC, image pull);
+              # bounded by activeDeadlineSeconds above.
+              until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1; do
+                sleep 2
+              done
+              for topic in inventory.commands.v1 payments.commands.v1 inventory.reservation.v1 payments.payment.v1; do
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+                  --topic "$topic" --partitions 1 --replication-factor 1
+              done
